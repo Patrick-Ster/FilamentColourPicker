@@ -870,5 +870,40 @@ Af.
 - **Labels in de tegels braken over twee regels** ("Nozzle 1e laag / rest"). Ze zijn ingekort, en de volledige naam staat in de tooltip.
 
 ### Next step
-- **Stack bijwerken in Portainer** ("Update the stack" met re-pull/redeploy) en de nieuwe stijl op je telefoon bekijken.
+- **Stack bijwerken in Portainer** (zie "Tussenstap — update faalde" hieronder) en de nieuwe stijl op je telefoon bekijken.
 - **Feedback:** laat weten wat je anders wilt, zoals de accentkleur, hoeveel nadruk de kleur van het geselecteerde filament krijgt, of compactere tegels.
+
+---
+
+## Tussenstap — update faalde: "pull access denied for filament-wiel"
+
+### The goal
+Bijwerken van de stack in Portainer laten werken.
+
+### Where things stand
+Opgelost in `docker-compose.portainer.yml` en `docker-compose.yml`. De stack in Portainer moet
+één keer opnieuw geplakt worden, want de Web editor haalt de compose niet zelf van GitHub.
+
+### Files involved
+`docker-compose.portainer.yml`, `docker-compose.yml`, `README.md` (Bijwerken, Problemen).
+
+### What changed
+- `pull_policy: build` toegevoegd aan de service:
+  - `docker compose pull` slaat de service nu over ("Skipped") in plaats van Docker Hub te proberen;
+  - `docker compose up` bouwt de image bij elke update opnieuw vanaf GitHub.
+- README: bij "Update the stack" maakt de schakelaar "Re-pull image" nu niet meer uit.
+
+### What failed + why
+- **"Re-pull image and redeploy" faalde.** Compose probeerde `filament-wiel:latest` van Docker Hub te
+  halen, maar die image bestaat alleen lokaal (hij wordt gebouwd).
+- **Fout advies van mijn kant.** In eerdere secties en de README stond "Re-pull image and redeploy" als
+  update-instructie.
+- **Lokaal nagebootst** met Docker 29.9 en Compose 5.7:
+  - zonder `pull_policy`: dezelfde fout;
+  - met `pull_policy: build`: pull "Skipped", en `up -d` bouwt opnieuw met de gewijzigde inhoud.
+
+### Next step
+1. **Compose vervangen:** in Portainer de stack openen → **Editor**, de inhoud vervangen door de
+   nieuwe `docker-compose.portainer.yml` (of alleen de regel `pull_policy: build` onder
+   `image: filament-wiel:latest` toevoegen).
+2. **Bijwerken:** **Update the stack**.

@@ -36,6 +36,7 @@ services:
     build:
       context: https://github.com/Patrick-Ster/FilamentColourPicker.git#main
     image: filament-wiel:latest
+    pull_policy: build
     container_name: filament-wiel
     ports:
       - "8090:8090"
@@ -64,10 +65,17 @@ cd FilamentColourPicker && docker compose up -d --build
 ```
 
 ### Bijwerken
-Portainer: stack openen → **Update the stack** met "Re-pull image and redeploy". Commandline:
+Portainer: stack openen → **Update the stack**. Door `pull_policy: build` bouwt Docker de image opnieuw
+vanaf GitHub. De schakelaar "Re-pull image" maakt dan niet uit.
+
+Zonder `pull_policy: build` (stacks van vóór 4 december 2026) gaat "Re-pull image" mis met
+*pull access denied for filament-wiel*: de image staat niet op Docker Hub, hij wordt lokaal gebouwd.
+Plak dan eerst de compose hierboven opnieuw in de editor.
+
+Commandline:
 
 ```bash
-docker compose build --no-cache && docker compose up -d
+docker compose up -d --build
 ```
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
@@ -184,6 +192,7 @@ JSON-export (zonder foto's).
 | Probleem | Oorzaak / oplossing |
 |---|---|
 | Container start niet: "`/data` is niet schrijfbaar" | `sudo chown -R 1000:1000 <datamap>` of zet `PUID`/`PGID` op de eigenaar |
+| Update: "pull access denied for filament-wiel" | `pull_policy: build` ontbreekt in de stack; zie *Bijwerken* |
 | Lege app na herstart van de server | de datamap stond op een schijf die nog niet gemount was; zet die in `/etc/fstab` |
 | Van buitenaf "Toegang van buitenaf staat uit" | `AUTH_PASSWORD` is niet gezet |
 | Foto-upload faalt | gebruik JPEG, PNG of WebP (HEIC niet), max. 20 MB |

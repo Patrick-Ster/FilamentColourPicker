@@ -3,6 +3,7 @@
 services:
   filament-wiel:
     build: .
+    pull_policy: build   # bij elke "up" opnieuw bouwen, nooit van een registry halen
     container_name: filament-wiel
     ports:
       - "8090:8090"
