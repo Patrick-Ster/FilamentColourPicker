@@ -7,6 +7,8 @@ Bouwvolgorde (spec §10): (1) backend + datamodel + API-tests, (2) Docker, (3) w
 (4) beheerformulier + foto's, (5) import/export, (6) speciale kleuren + mobiel.
 
 ## Where things stand
+**Onderdeel 2 (Docker) is af** — zie de sectie "Onderdeel 2" onderaan.
+
 **Onderdeel 1 (backend + datamodel + API-tests) is af.** 55 tests slagen (`pytest`).
 Handmatig gecontroleerd met een echte uvicorn-server: `/healthz`, POST zonder ID → `F001`, GET via `f1`.
 
@@ -20,7 +22,7 @@ Werkt:
 - Basic auth via `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD`; `/healthz` blijft open voor de Docker-healthcheck.
 
 Nog niet gebouwd (hoort bij latere onderdelen): foto-upload + `/photos/{bestand}` (4), export/import (5),
-`seed/example.csv` (5), Dockerfile/compose (2), de hele frontend (3).
+`seed/example.csv` (5), de hele frontend (3).
 
 ## Files involved
 | Bestand | Inhoud |
@@ -61,9 +63,7 @@ Alles nieuw (repo was leeg). Keuzes die niet letterlijk in de spec stonden:
 - Waarschuwing (geen fout): Starlette meldt dat `httpx` in de TestClient deprecated is ten gunste van `httpx2`.
 
 ## Next step
-**Onderdeel 2: Docker.** `Dockerfile` (`python:3.12-slim`, non-root user, `HEALTHCHECK` op `/healthz`,
-uvicorn op `$PORT`, standaard 8090), `docker-compose.yml` uit de spec, `.dockerignore`. Controleren dat
-`/data` na herstart en na rebuild bewaard blijft.
+**Onderdeel 3: wiel + zoeken + detailkaart** (frontend in `app/static/`).
 
 Nog open beslissingen (spec §8): toegang van buitenaf (basic auth aan?), standaardweergave ringen/filter,
 en of de bestaande samplenummering op `F###` aansluit.
@@ -74,3 +74,44 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev
 pytest
 DATA_DIR=./data uvicorn app.main:app --port 8090
 ```
+
+---
+
+## Onderdeel 2 — Docker
+
+### Where things stand
+Af en getest met een echte Docker-daemon:
+- `docker compose up -d` → container wordt **healthy** (HEALTHCHECK op `/healthz`).
+- Draait als **uid 1000 (`app`)**, niet als root.
+- Filament `F012` aangemaakt → blijft bestaan na `docker compose restart` **en** na `docker compose down` +
+  `up --force-recreate` (named volume `filament-data`).
+- `PORT=8091` + `BASIC_AUTH_USER/PASSWORD` via `docker run`: healthy, zonder login 401, met login 200.
+- `TZ=Europe/Amsterdam` werkt (container-tijd in CET).
+
+### Files involved
+`Dockerfile`, `.dockerignore`, `docker-compose.yml`.
+
+### What changed
+- `Dockerfile`: `python:3.12-slim`, dependencies in een eigen laag (snelle rebuilds), non-root user `app`
+  (uid/gid 1000), `/data` als volume, `HEALTHCHECK` met Python's `urllib` (geen curl nodig in slim),
+  `uvicorn` op `${PORT}` met `--proxy-headers` (voor achter een reverse proxy).
+- `docker-compose.yml`: precies de spec, plus uitgecommentarieerde `BASIC_AUTH_*`-regels.
+- `.dockerignore`: houdt `.venv`, `.git`, tests, data en markdown uit de image.
+
+### What failed + why
+- **Docker Hub gaf `429 Too Many Requests`** bij het ophalen van `python:3.12-slim` (anonieme pull-limiet
+  in deze cloudomgeving). Voor de test opgehaald via `mirror.gcr.io/library/python:3.12-slim` en lokaal
+  getagd. Het `Dockerfile` zelf gebruikt gewoon `python:3.12-slim`; thuis/in Portainer speelt dit niet.
+- In deze sandbox kan een build-container niet zonder de proxy + CA-certificaat van de sandbox bij PyPI.
+  De test-build gebruikte daarom een kopie van de build-context met dat certificaat erbij. **Niets daarvan
+  staat in de repo**; de echte `Dockerfile` heeft dit niet nodig.
+
+### Gebruik in Portainer
+Stacks → Add stack → *Repository* → deze GitHub-repo, compose path `docker-compose.yml`. Of lokaal:
+```bash
+docker compose up -d --build
+```
+Back-up: het volume `filament-data` (of later de JSON-export).
+
+### Next step
+Onderdeel 3: wiel + zoeken + detailkaart.

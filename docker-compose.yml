@@ -1,0 +1,17 @@
+services:
+  filament-wiel:
+    build: .
+    container_name: filament-wiel
+    ports:
+      - "8090:8090"
+    volumes:
+      - filament-data:/data
+    environment:
+      - TZ=Europe/Amsterdam
+      # Voor toegang van buitenaf: zet deze twee om de hele app achter basic auth te zetten.
+      # - BASIC_AUTH_USER=admin
+      # - BASIC_AUTH_PASSWORD=verander-mij
+    restart: unless-stopped
+
+volumes:
+  filament-data:
