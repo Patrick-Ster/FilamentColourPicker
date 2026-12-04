@@ -431,7 +431,9 @@ a.btn.primary { color: var(--ink-fg); }
 }
 .editor .extra-list { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .editor .extra { display: inline-flex; align-items: center; gap: 2px; }
-.editor .check { display: flex; gap: .55rem; align-items: baseline; color: var(--fg); font-weight: 500; }
+.editor .check { display: flex; gap: .55rem; align-items: center; color: var(--fg); font-weight: 500; flex-wrap: wrap; }
+.editor .check .hint-text { flex-basis: 100%; margin-left: 1.65rem; }
+input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); margin: 0; flex: none; }
 .file-btn { display: inline-flex; }
 .photo-edit { display: flex; flex-direction: column; gap: .55rem; }
 .photo-box { position: relative; max-width: 420px; }
@@ -478,6 +480,8 @@ a.btn.primary { color: var(--ink-fg); }
 @media (prefers-color-scheme: dark) {
   /* zwarte filamenten tekenen zich anders niet af tegen de donkere achtergrond */
   .wheel .ring-outline { stroke: color-mix(in oklab, var(--fg) 24%, transparent); }
+  /* donkere kleurbolletjes (zwart filament) zichtbaar houden */
+  .swatch { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28), inset -2px -3px 5px rgb(0 0 0 / .25); }
   .wheel .seg-edge { stroke: color-mix(in oklab, var(--fg) 14%, var(--surface)); }
   .badge.nieuw { background: #173923; color: #a6e3b6; }
   .badge.gewijzigd { background: #1c2a4b; color: #a9c2ff; }

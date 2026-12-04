@@ -907,3 +907,47 @@ Opgelost in `docker-compose.portainer.yml` en `docker-compose.yml`. De stack in 
    nieuwe `docker-compose.portainer.yml` (of alleen de regel `pull_policy: build` onder
    `image: filament-wiel:latest` toevoegen).
 2. **Bijwerken:** **Update the stack**.
+
+---
+
+## Tussenstap — restyle nagelopen: dialogen, donker thema, screenshots
+
+### The goal
+De restyle afmaken: formulier, import en weegdialoog controleren op desktop en mobiel, in licht en
+donker thema, en de verouderde screenshots vervangen.
+
+### Where things stand
+Af.
+- **124 pytest-tests** en **alle browsersuites (114 checks)** slagen.
+- **Bekeken in licht en donker:**
+  - formulier (desktop en mobiel, ook het fotogedeelte);
+  - import met een voorbeeld van fouten en wijzigingen;
+  - weegdialoog op mobiel;
+  - filterweergave;
+  - zoekresultaten.
+- **Geen JS-fouten.**
+
+### Files involved
+- `app/static/style.css`
+- `docs/screenshots/`:
+  - `formulier-desktop.png`, `formulier-mobiel.png`, `formulier-mobiel-foto.png`;
+  - `import-voorbeeld.png`, `import-mobiel.png`;
+  - `desktop-filter.png`, `mobile-dark.png`;
+  - `voorraad-wegen-mobiel.png`, `voorraad-kaart.png`.
+
+### What changed
+- **Donker thema:** kleurbolletjes krijgen een lichte rand, zodat zwart filament in de zoekresultaten zichtbaar blijft.
+- **Vinkjes** (bv. "Gearchiveerd"):
+  - in de stijl van de app (`accent-color`, 1,1 rem);
+  - uitlijning met het label gecorrigeerd;
+  - de uitleg staat eronder.
+- **Screenshots:** de verouderde zijn vervangen door de nieuwe stijl. `login-mobile.png` en `mobile-ingelogd.png`
+  zijn nog uit de oude stijl; `login.png` toont de nieuwe loginpagina.
+
+### What failed + why
+- **Eerste screenshotrun faalde:** de voorbeelddata werd geïmporteerd voordat de testserver klaar was,
+  waardoor de database leeg bleef. Opnieuw gevuld, daarna wel goed.
+
+### Next step
+- **Eenmalig de compose in Portainer aanpassen** (`pull_policy: build`, zie de vorige tussenstap) en de stack bijwerken.
+- **Op je telefoon bekijken** en feedback geven op de stijl.
