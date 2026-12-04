@@ -1,0 +1,16 @@
+id,brand,material,color_name,color_hex,extra_colors,finish,slicer_profile,nozzle_temp_first,nozzle_temp,bed_temp,flow_ratio,pressure_advance,retraction_length,retraction_speed,max_volumetric_speed,dry_temp,dry_hours,calibrated_at,notes,archived
+F001,eSun,PLA+,Zwart,#1A1A1A,,,,215,210,60,0.98,0.035,0.8,40,18,50,6,2026-10-12,,0
+F002,eSun,PLA+,Wit,#F2F2EE,,,,215,210,60,0.97,0.035,0.8,40,18,50,6,2026-10-12,,0
+F003,Polymaker,PLA,Rood,#C62828,,matte,,220,215,60,0.96,0.04,0.8,40,15,55,6,2026-10-20,Polymaker Matte,0
+F004,Sunlu,PLA,Oranje,#EF6C00,,,,215,210,55,,,,,,,,,,0
+F005,Elegoo,PLA,Geel,#FDD835,,,,210,205,60,0.98,0.03,0.8,40,18,50,6,2026-11-02,,0
+F006,Polymaker,PLA,Groen,#2E7D32,,,,215,210,60,0.97,0.04,0.8,40,16,55,6,2026-11-02,,0
+F007,eSun,PLA+,Blauw,#1565C0,,,,215,210,60,0.98,0.035,0.8,40,18,50,6,2026-10-12,,0
+F008,Sunlu,PLA silk,Goud,#D4AF37,,silk,,220,215,60,0.95,0.045,0.6,35,12,50,6,2026-11-10,Langzaam printen voor glans,0
+F009,Sunlu,PLA silk,Regenboog,#E53935,"#FDD835;#43A047;#1E88E5;#8E24AA",multicolor,,220,215,60,0.95,0.045,0.6,35,12,50,6,2026-11-10,,0
+F010,eSun,PETG,Zwart,#141414,,,,240,235,80,0.95,0.06,1.0,35,12,65,4,2026-11-15,Lijm op glad PEI,0
+F011,eSun,PETG,Transparant blauw,#4FC3F7,,transparent,,240,235,80,0.94,0.06,1.0,35,10,65,4,2026-11-15,,0
+F012,eSun,PETG,Grijs,#8A8D91,,,,240,235,80,,,,,,65,4,,Nog kalibreren,0
+F013,Polymaker,PETG,Paars,#6A1B9A,,glitter,,240,235,75,0.95,0.055,1.0,35,11,65,4,2026-11-20,,0
+F014,Bambu,ASA,Wit,#FAFAFA,,,,260,255,100,0.94,0.03,0.6,40,16,80,4,2026-11-22,Behuizing dicht,0
+F015,Overture,TPU,Rood,#B71C1C,,,,230,225,50,1.05,0.1,0.4,20,3.5,55,6,2026-11-25,Retractie laag houden,1

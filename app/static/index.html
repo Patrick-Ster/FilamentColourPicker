@@ -3,10 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Filament-wiel</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
 </head>
 <body>
-  <h1>Filament-wiel</h1>
-  <p>De frontend (wiel, zoeken, kaart) volgt in onderdeel 3. De API draait: <a href="/api/filaments">/api/filaments</a>, <a href="/docs">/docs</a>.</p>
+  <header class="topbar">
+    <h1 class="logo">Filament-wiel</h1>
+    <div class="search">
+      <label for="search" class="visually-hidden">Zoek op ID, merk, kleur of type</label>
+      <input id="search" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Zoek: F012, PETG, zwart…" enterkeyhint="search">
+      <ul id="results" class="results" role="listbox" hidden></ul>
+      <p id="search-msg" class="search-msg" role="status" aria-live="polite"></p>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="wheel-col" aria-label="Kleurenwiel">
+      <div class="view-bar">
+        <div class="segmented" role="radiogroup" aria-label="Weergave">
+          <button type="button" data-view="rings" role="radio">Ringen</button>
+          <button type="button" data-view="filter" role="radio">Filter</button>
+        </div>
+      </div>
+      <div id="material-filter" class="chips" hidden></div>
+      <div class="wheel-wrap">
+        <svg id="wheel" class="wheel"></svg>
+      </div>
+      <p id="ring-legend" class="ring-legend"></p>
+      <p class="hint">Sleep of scroll om te draaien · klik op een kleur · ← → voor het volgende segment</p>
+    </section>
+
+    <section id="card" class="card" aria-live="polite">
+      <p class="card-empty">Kies een filament in het wiel of zoek op ID.</p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

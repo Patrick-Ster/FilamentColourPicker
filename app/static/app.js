@@ -1,0 +1,387 @@
+import { Wheel } from "./wheel.js";
+
+const VIEW_KEY = "filament-wiel.view";
+const FILTER_KEY = "filament-wiel.material";
+const ALL = "__alle__";
+const MANY = 60; // vanaf zoveel filamenten is "filter" de standaardweergave
+
+const $ = (sel) => document.querySelector(sel);
+const state = {
+  all: [],          // alle filamenten, incl. gearchiveerd, in wielvolgorde (tint)
+  view: null,       // "rings" | "filter"
+  material: null,   // gekozen materiaal in filterweergave (sleutel, lowercase) of ALL
+  selected: null,   // geselecteerd filament-object
+};
+
+const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
+
+// ---------- helpers ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const matKey = (m) => m.trim().toLowerCase();
+const nf = (digits) => new Intl.NumberFormat("nl-NL", { maximumFractionDigits: digits });
+
+export function normalizeId(raw) {
+  const m = /^\s*f\s*0*(\d{1,3})\s*$/i.exec(raw);
+  return m ? "F" + m[1].padStart(3, "0") : null;
+}
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 2200);
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let detail = r.statusText;
+    try { detail = (await r.json()).detail || detail; } catch {}
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+async function copyText(text) {
+  // navigator.clipboard werkt alleen via https/localhost; daarom een terugvaloptie voor http in het LAN.
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch {}
+  ta.remove();
+  return ok;
+}
+
+// ---------- data & wiel ----------
+async function load() {
+  state.all = await api("/api/filaments?archived=all&sort=hue");
+}
+
+function visible() {
+  return state.all.filter((f) => !f.archived);
+}
+
+function materialGroups() {
+  const groups = new Map();
+  for (const f of visible()) {
+    const k = matKey(f.material);
+    if (!groups.has(k)) groups.set(k, { key: k, label: f.material, items: [] });
+    groups.get(k).items.push(f);
+  }
+  return [...groups.values()].sort((a, b) => b.items.length - a.items.length || a.label.localeCompare(b.label, "nl"));
+}
+
+function render() {
+  const groups = materialGroups();
+  if (!state.view) {
+    state.view = localStorage.getItem(VIEW_KEY) || (visible().length >= MANY ? "filter" : "rings");
+  }
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.view === state.view)));
+
+  const chips = $("#material-filter");
+  const legend = $("#ring-legend");
+  if (state.view === "rings") {
+    chips.hidden = true;
+    wheel.setRings(groups);
+    legend.textContent = groups.length > 1
+      ? "Buiten → binnen: " + groups.map((g) => `${g.label} (${g.items.length})`).join(" · ")
+      : "";
+  } else {
+    if (!state.material) state.material = localStorage.getItem(FILTER_KEY);
+    if (state.material !== ALL && !groups.some((g) => g.key === state.material)) {
+      state.material = groups[0]?.key ?? ALL;
+    }
+    chips.hidden = false;
+    chips.replaceChildren(
+      chip(ALL, `Alle (${visible().length})`),
+      ...groups.map((g) => chip(g.key, `${g.label} (${g.items.length})`)),
+    );
+    const items = state.material === ALL ? visible() : groups.find((g) => g.key === state.material).items;
+    wheel.setRings(items.length ? [{ key: "filter", label: "", items }] : []);
+    legend.textContent = "";
+  }
+  // Selectie in het wiel tonen als die er (nog) in staat.
+  if (state.selected && !state.selected.archived) wheel.select(state.selected.id, { animate: false, silent: true });
+}
+
+function chip(key, label) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.setAttribute("aria-pressed", String(key === state.material));
+  b.addEventListener("click", () => {
+    state.material = key;
+    localStorage.setItem(FILTER_KEY, key);
+    render();
+    // Als de huidige selectie niet meer in het wiel staat, het segment onder de pijl kiezen.
+    if (!state.selected || !wheel.locate(state.selected.id)) wheel.step(0);
+  });
+  return b;
+}
+
+function setView(view) {
+  state.view = view;
+  localStorage.setItem(VIEW_KEY, view);
+  render();
+  if (!state.selected || (!state.selected.archived && !wheel.locate(state.selected.id))) wheel.step(0);
+}
+
+// Selecteer een filament (van zoeken, deep link of wiel).
+function selectFilament(f, { animate = true } = {}) {
+  if (!f.archived) {
+    if (state.view === "filter" && state.material !== ALL && matKey(f.material) !== state.material) {
+      state.material = matKey(f.material);
+      localStorage.setItem(FILTER_KEY, state.material);
+      state.selected = f;
+      render();
+    }
+    if (wheel.select(f.id, { animate })) return; // onSelect → showFilament
+  }
+  wheel.clearSelection();
+  showFilament(f);
+}
+
+// ---------- kaart ----------
+function showFilament(f) {
+  state.selected = f;
+  const url = `/f/${f.id}`;
+  if (location.pathname !== url) history.replaceState(null, "", url);
+  document.title = `${f.id} ${f.brand} ${f.material} ${f.color_name} · Filament-wiel`;
+  renderCard(f);
+}
+
+function val(v, unit = "", digits = 0) {
+  if (v === null || v === undefined || v === "") return null;
+  return typeof v === "number" ? `${nf(digits).format(v)}${unit}` : `${v}${unit}`;
+}
+
+function ballStyle(f) {
+  if (f.finish === "multicolor" && f.extra_colors?.length) {
+    const cs = [f.color_hex, ...f.extra_colors];
+    return `background: conic-gradient(${cs.map((c, i) => `${c} ${(i / cs.length) * 100}% ${((i + 1) / cs.length) * 100}%`).join(",")})`;
+  }
+  return `background: ${f.color_hex}`;
+}
+
+const FINISH_LABEL = { matte: "mat", silk: "silk", transparent: "transparant", glitter: "glitter", multicolor: "multicolor" };
+
+function renderCard(f) {
+  const temps = [val(f.nozzle_temp_first, " °C"), val(f.nozzle_temp, " °C")];
+  const nozzle = temps.some(Boolean) ? `${temps[0] ?? "—"} / ${temps[1] ?? "—"}` : null;
+  const retraction = [val(f.retraction_length, " mm", 2), val(f.retraction_speed, " mm/s", 1)];
+  const retr = retraction.some(Boolean) ? `${retraction[0] ?? "—"} @ ${retraction[1] ?? "—"}` : null;
+  const dry = [val(f.dry_temp, " °C"), val(f.dry_hours, " uur", 1)];
+  const dryText = dry.some(Boolean) ? dry.filter(Boolean).join(" · ") : null;
+  const date = f.calibrated_at
+    ? new Date(f.calibrated_at + "T00:00:00").toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })
+    : null;
+
+  const rows = [
+    ["Nozzle (1e laag / rest)", nozzle],
+    ["Bed", val(f.bed_temp, " °C")],
+    ["Flow ratio", val(f.flow_ratio, "", 3)],
+    ["Pressure advance", val(f.pressure_advance, "", 4)],
+    ["Retractie", retr],
+    ["Max volumetric speed", val(f.max_volumetric_speed, " mm³/s", 1)],
+    ["Drogen", dryText],
+    ["Gekalibreerd op", date],
+  ];
+
+  const badges = [
+    `<span class="badge">${esc(f.material)}</span>`,
+    f.finish ? `<span class="badge">${esc(FINISH_LABEL[f.finish] || f.finish)}</span>` : "",
+    f.calibrated ? "" : `<span class="badge warn">niet gekalibreerd</span>`,
+    f.archived ? `<span class="badge warn">gearchiveerd</span>` : "",
+  ].join("");
+
+  $("#card").innerHTML = `
+    <div class="card-head">
+      <div class="ball" style="${esc(ballStyle(f))}" title="${esc(f.color_hex)}"></div>
+      <div>
+        <h2>${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</h2>
+        <div class="meta"><strong>${esc(f.id)}</strong>${badges}</div>
+      </div>
+    </div>
+    <div class="profile">
+      <div><span class="label">Slicerprofiel</span><code id="profile-name">${esc(f.slicer_profile || "—")}</code></div>
+      <button type="button" class="btn primary" id="copy-profile" ${f.slicer_profile ? "" : "disabled"}>Kopieer</button>
+    </div>
+    <dl class="values">
+      ${rows.map(([k, v]) => `<dt>${k}</dt><dd class="${v ? "" : "empty"}">${esc(v ?? "—")}</dd>`).join("")}
+    </dl>
+    ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
+    ${f.photo ? `<figure class="photo"><img src="/photos/${encodeURIComponent(f.photo)}" alt="Foto van sample ${esc(f.id)}" loading="lazy"></figure>` : ""}
+    <div class="actions">
+      <button type="button" class="btn" id="edit" disabled title="Volgt in onderdeel 4">Bewerken</button>
+      <button type="button" class="btn" id="duplicate" disabled title="Volgt in onderdeel 4">Dupliceren</button>
+      <button type="button" class="btn danger" id="delete">Verwijderen</button>
+    </div>`;
+
+  $("#copy-profile").addEventListener("click", async () => {
+    toast((await copyText(f.slicer_profile)) ? "Profielnaam gekopieerd" : "Kopiëren lukte niet — selecteer de tekst handmatig");
+  });
+  $("#delete").addEventListener("click", () => deleteFilament(f));
+}
+
+async function deleteFilament(f) {
+  if (!confirm(`${f.id} ${f.brand} ${f.material} ${f.color_name} definitief verwijderen?`)) return;
+  // Buur in het wiel onthouden zodat er na verwijderen iets geselecteerd blijft.
+  const hit = wheel.locate(f.id);
+  const neighbour = hit && hit.ring.n > 1 ? hit.ring.items[(hit.i + 1) % hit.ring.n].id : null;
+  try {
+    await api(`/api/filaments/${f.id}`, { method: "DELETE" });
+  } catch (e) {
+    toast(`Verwijderen mislukt: ${e.message}`);
+    return;
+  }
+  state.selected = null;
+  await load();
+  render();
+  toast(`${f.id} verwijderd`);
+  const next = neighbour && state.all.find((x) => x.id === neighbour);
+  if (next) selectFilament(next, { animate: false });
+  else {
+    wheel.clearSelection();
+    history.replaceState(null, "", "/");
+    $("#card").innerHTML = `<p class="card-empty">Kies een filament in het wiel of zoek op ID.</p>`;
+  }
+}
+
+// ---------- zoeken ----------
+const searchInput = $("#search");
+const resultsEl = $("#results");
+const msgEl = $("#search-msg");
+let results = [];
+let activeResult = -1;
+
+function textMatches(q) {
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [];
+  return state.all
+    .filter((f) => {
+      const hay = [f.id, f.brand, f.material, f.color_name, f.slicer_profile, f.notes].join(" ").toLowerCase();
+      return terms.every((t) => hay.includes(t));
+    })
+    .sort((a, b) => a.archived - b.archived || a.id.localeCompare(b.id))
+    .slice(0, 8);
+}
+
+function renderResults() {
+  resultsEl.replaceChildren(...results.map((f, i) => {
+    const li = document.createElement("li");
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(i === activeResult));
+    li.innerHTML = `<span class="swatch" style="${esc(ballStyle(f))}"></span>
+      <span class="rid">${esc(f.id)}</span>
+      <span class="rname">${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</span>
+      ${f.archived ? '<span class="tag">gearchiveerd</span>' : ""}`;
+    li.addEventListener("pointerdown", (e) => { e.preventDefault(); pick(f); });
+    return li;
+  }));
+  resultsEl.hidden = results.length === 0;
+}
+
+function closeResults() {
+  results = [];
+  activeResult = -1;
+  resultsEl.hidden = true;
+}
+
+function pick(f) {
+  closeResults();
+  msgEl.textContent = "";
+  searchInput.value = f.id;
+  selectFilament(f);
+}
+
+// Exacte ID-match selecteert direct; anders een resultatenlijst.
+function runSearch({ commit = false } = {}) {
+  const q = searchInput.value.trim();
+  msgEl.textContent = "";
+  if (!q) { closeResults(); return; }
+  const id = normalizeId(q);
+  if (id) {
+    const f = state.all.find((x) => x.id === id);
+    closeResults();
+    if (f) { if (state.selected?.id !== f.id) selectFilament(f); }
+    else msgEl.textContent = "Geen filament met dit ID";
+    return;
+  }
+  results = textMatches(q);
+  activeResult = commit && results.length ? 0 : -1;
+  if (commit && results.length) { pick(results[0]); return; }
+  renderResults();
+  if (!results.length) msgEl.textContent = "Niets gevonden";
+}
+
+let searchTimer;
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  // Kort wachten zodat "f1" niet al naar F001 springt terwijl je "f12" typt.
+  searchTimer = setTimeout(() => runSearch(), normalizeId(searchInput.value) ? 350 : 120);
+});
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" && results.length) {
+    activeResult = (activeResult + 1) % results.length; renderResults(); e.preventDefault();
+  } else if (e.key === "ArrowUp" && results.length) {
+    activeResult = (activeResult - 1 + results.length) % results.length; renderResults(); e.preventDefault();
+  } else if (e.key === "Enter") {
+    clearTimeout(searchTimer);
+    if (activeResult >= 0 && results[activeResult]) pick(results[activeResult]);
+    else runSearch({ commit: true });
+    e.preventDefault();
+  } else if (e.key === "Escape") {
+    closeResults();
+    msgEl.textContent = "";
+  }
+});
+searchInput.addEventListener("blur", () => setTimeout(closeResults, 100));
+searchInput.addEventListener("focus", () => searchInput.select());
+
+// ---------- overige invoer ----------
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, select, [contenteditable]") || e.target === $("#wheel")) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "ArrowRight") { wheel.step(1); e.preventDefault(); }
+  if (e.key === "ArrowLeft") { wheel.step(-1); e.preventDefault(); }
+  if (e.key === "/" ) { searchInput.focus(); e.preventDefault(); }
+});
+
+// ---------- start ----------
+async function start() {
+  try {
+    await load();
+  } catch (e) {
+    $("#card").innerHTML = `<p class="card-empty">Kon de filamenten niet laden: ${esc(e.message)}</p>`;
+    return;
+  }
+  render();
+  const m = /^\/f\/([^/]+)\/?$/.exec(location.pathname);
+  const wanted = m && normalizeId(decodeURIComponent(m[1]));
+  const f = wanted && state.all.find((x) => x.id === wanted);
+  if (f) {
+    selectFilament(f, { animate: false });
+    searchInput.value = f.id;
+  } else if (m) {
+    msgEl.textContent = "Geen filament met dit ID";
+    history.replaceState(null, "", "/");
+    wheel.step(0);
+  } else if (!state.all.length) {
+    $("#card").innerHTML = `<p class="card-empty">Nog geen filamenten. Toevoegen kan via de API (<a href="/docs">/docs</a>); het formulier volgt in onderdeel 4.</p>`;
+  } else {
+    wheel.step(0);
+  }
+}
+
+start();

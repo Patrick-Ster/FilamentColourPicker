@@ -19,17 +19,14 @@ Finish = Literal["matte", "silk", "transparent", "glitter", "multicolor"]
 
 MATERIAL_SUGGESTIONS = ["PLA", "PLA+", "PLA silk", "PETG", "ASA", "ABS", "TPU", "PA", "PC"]
 
-# Velden die samen "gekalibreerd" betekenen: als ze allemaal leeg zijn, toont de
-# kaart de badge "niet gekalibreerd".
+# Waarden die uit de kalibratietests komen (Orca: flow, PA, max volumetric speed, retractie).
+# Zolang die allemaal leeg zijn toont de kaart de badge "niet gekalibreerd". Temperaturen
+# tellen niet mee: die zijn basisinstellingen van het filament, geen kalibratie-uitkomst.
 CALIBRATION_FIELDS = (
-    "nozzle_temp_first",
-    "nozzle_temp",
-    "bed_temp",
     "flow_ratio",
     "pressure_advance",
-    "retraction_length",
-    "retraction_speed",
     "max_volumetric_speed",
+    "retraction_length",
 )
 
 
