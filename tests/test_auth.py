@@ -166,9 +166,12 @@ def test_secret_file_permissions(tmp_path):
 def test_icons_and_manifest_public_rest_not(app):
     with TestClient(app, client=PUBLIC) as c:
         assert c.get("/static/icons/icon-192.png").status_code == 200
+        assert c.get("/static/fonts/inter-latin-wght-normal.woff2").status_code == 200  # voor de loginpagina
         assert c.get("/favicon.ico").status_code == 200
         r = c.get("/static/manifest.webmanifest")
         assert r.status_code == 200 and r.json()["short_name"] == "Filament"
         # alles daarbuiten blijft dicht
         assert c.get("/static/app.js", follow_redirects=False).status_code == 303
         assert c.get("/static/icons/../app.js", follow_redirects=False).status_code in (303, 404)
+        assert c.get("/static/fonts/%2E%2E/app.js", follow_redirects=False).status_code in (303, 404)
+        assert c.get("/static/icons.svg", follow_redirects=False).status_code == 303

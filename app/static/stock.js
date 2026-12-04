@@ -2,6 +2,7 @@
 // Restant = gewogen bruto gewicht − gewicht van de lege spool (berekend door de server).
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const icon = (name) => `<svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-${name}"/></svg>`;
 const grams = (n) => `${new Intl.NumberFormat("nl-NL").format(n)} g`;
 const STATUS = { sealed: "dicht", open: "open", empty: "op" };
 export const STOCK_LABEL = { ok: "op voorraad", low: "bijna op", empty: "op", unknown: "" };
@@ -66,7 +67,7 @@ export class Stock {
       <div class="stock-head">
         <h3>Voorraad${active.length ? ` <span class="stock-total">${grams(total)}</span>` : ""}</h3>
         ${f.stock.state === "low" || f.stock.state === "empty" ? `<span class="badge warn">${STOCK_LABEL[f.stock.state]}</span>` : ""}
-        <button type="button" class="btn small" data-sp="add">+ Spool</button>
+        <button type="button" class="btn small" data-sp="add">${icon("plus")}Spool</button>
       </div>
       ${list.length ? "" : `<p class="hint-text">Nog niet bijgehouden. Voeg een spool toe en weeg hem af en toe.</p>`}
       ${active.length ? `<ul class="spools">${active.map((s) => this.spoolItem(s)).join("")}</ul>` : ""}
@@ -97,9 +98,9 @@ export class Stock {
       ${bar(s, this.low)}
       <div class="spool-meta">${esc(meta)}${s.notes ? ` · ${esc(s.notes)}` : ""}</div>
       <div class="spool-actions">
-        ${live ? `<button type="button" class="btn small primary" data-sp="weigh">Gewogen</button>
-        <button type="button" class="btn small" data-sp="use">− Verbruik</button>` : ""}
-        <button type="button" class="btn small" data-sp="edit">Wijzigen</button>
+        ${live ? `<button type="button" class="btn small primary" data-sp="weigh">${icon("scale")}Gewogen</button>
+        <button type="button" class="btn small" data-sp="use">${icon("minus")}Verbruik</button>` : ""}
+        <button type="button" class="btn small ghost icon-only" data-sp="edit" aria-label="Spool wijzigen" title="Spool wijzigen">${icon("pencil")}</button>
       </div>
     </li>`;
   }
@@ -110,7 +111,7 @@ export class Stock {
       <form class="editor spool-form" novalidate>
         <header class="editor-head">
           <h2>${title}</h2>
-          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">✕</button>
+          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">${icon("x")}</button>
         </header>
         <div class="editor-body">${body}<p class="form-error" role="alert"></p></div>
         <footer class="editor-foot">${foot}</footer>
@@ -274,26 +275,32 @@ export class Stock {
     const tracked = all.filter((f) => !f.archived && f.stock.state !== "unknown")
       .sort((a, b) => order[a.stock.state] - order[b.stock.state] || a.stock.remaining - b.stock.remaining || a.id.localeCompare(b.id));
     const short = tracked.filter((f) => f.stock.state !== "ok").length;
+    const totalG = tracked.reduce((a, f) => a + f.stock.remaining, 0);
     const untracked = all.filter((f) => !f.archived && f.stock.state === "unknown").length;
     this.overviewDialog.innerHTML = `
       <div class="editor">
         <header class="editor-head">
           <h2>Voorraad</h2>
-          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">✕</button>
+          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">${icon("x")}</button>
         </header>
         <div class="editor-body">
-          <p class="hint-text">${tracked.length} filamenten bijgehouden${short ? `, waarvan <strong>${short} bijna op of op</strong>` : ""}.
-            ${untracked ? `${untracked} zonder voorraadgegevens (niet in deze lijst).` : ""}</p>
+          <div class="stock-summary">
+            <div><strong>${tracked.length}</strong><span>bijgehouden</span></div>
+            <div class="${short ? "warn" : ""}"><strong>${short}</strong><span>bijna op of op</span></div>
+            <div><strong>${(totalG / 1000).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} kg</strong><span>totaal op voorraad</span></div>
+          </div>
+          ${untracked ? `<p class="hint-text">${untracked} filamenten zonder voorraadgegevens staan niet in deze lijst.</p>` : ""}
           ${tracked.length ? `<ul class="stock-list">${tracked.map((f) => `
             <li><button type="button" data-id="${f.id}">
               <span class="swatch" style="${esc(ballStyle(f))}"></span>
               <span class="rid">${f.id}</span>
               <span class="rname">${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</span>
               <span class="stock-g ${f.stock.state}">${f.stock.state === "empty" ? "op" : grams(f.stock.remaining)}${f.stock.spools > 1 ? ` <small>(${f.stock.spools})</small>` : ""}</span>
+              <span class="bar ${f.stock.state === "ok" ? "" : f.stock.state}"><span style="width:${Math.min(100, Math.round(f.stock.remaining / 10))}%"></span></span>
             </button></li>`).join("")}</ul>` : `<p>Nog geen voorraad bijgehouden. Kies een filament en klik bij Voorraad op <strong>+ Spool</strong>.</p>`}
         </div>
         <footer class="editor-foot">
-          <a class="btn" href="/api/stock.csv" download>Lijst als CSV</a>
+          <a class="btn" href="/api/stock.csv" download>${icon("download")}Lijst als CSV</a>
           <span class="spacer"></span>
           <button type="button" class="btn" data-act="close">Sluiten</button>
         </footer>

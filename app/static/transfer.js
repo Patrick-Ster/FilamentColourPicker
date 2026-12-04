@@ -25,15 +25,15 @@ export class Transfer {
       <div class="editor transfer">
         <header class="editor-head">
           <h2>Import / export</h2>
-          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">✕</button>
+          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-x"/></svg></button>
         </header>
         <div class="editor-body">
           <section>
             <h3>Exporteren</h3>
             <p class="hint-text">Alle filamenten, ook gearchiveerde. Foto's zitten er niet in.</p>
             <div class="photo-actions">
-              <a class="btn" href="/api/export?format=json" download>JSON (back-up)</a>
-              <a class="btn" href="/api/export?format=csv" download>CSV (Excel)</a>
+              <a class="btn" href="/api/export?format=json" download><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-download"/></svg>JSON (back-up)</a>
+              <a class="btn" href="/api/export?format=csv" download><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-download"/></svg>CSV (Excel)</a>
             </div>
           </section>
           <section>
@@ -42,10 +42,10 @@ export class Transfer {
               Bestaande ID's worden bijgewerkt, kolommen die ontbreken blijven ongemoeid, regels zonder ID krijgen een nieuw nummer.
               Excel-CSV met puntkomma en decimale komma werkt ook.</p>
             <div class="photo-actions">
-              <label class="btn primary file-btn">Bestand kiezen
+              <label class="btn primary file-btn"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-upload"/></svg>Bestand kiezen
                 <input type="file" accept=".csv,.json,text/csv,application/json" hidden>
               </label>
-              <button type="button" class="btn" data-act="example">Voorbeelddata (15 filamenten)</button>
+              <button type="button" class="btn" data-act="example"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-sparkles"/></svg>Voorbeelddata (15 filamenten)</button>
             </div>
             <div class="preview" aria-live="polite"></div>
           </section>

@@ -124,11 +124,12 @@ export class Wheel {
 
     // Midden: ID van de selectie
     el("circle", { class: "hub", r: R_INNER - 6 }, this.svg);
+    el("circle", { class: "hub-ring", r: R_INNER - 12 }, this.svg);
     this.hubId = el("text", { class: "hub-id", "text-anchor": "middle", y: "4" }, this.svg);
     this.hubSub = el("text", { class: "hub-sub", "text-anchor": "middle", y: "24" }, this.svg);
 
     // Vaste pijl op 12 uur
-    el("path", { class: "pointer", d: `M0 ${-R_OUTER + 10}L-11 ${-R_OUTER - 14}L11 ${-R_OUTER - 14}Z` }, this.svg);
+    el("path", { class: "pointer", d: `M0 ${-R_OUTER + 8}L-12 ${-R_OUTER - 15}Q0 ${-R_OUTER - 20} 12 ${-R_OUTER - 15}Z` }, this.svg);
 
     this.emptyText = el("text", { class: "wheel-empty", "text-anchor": "middle", y: "-100" }, this.svg);
   }

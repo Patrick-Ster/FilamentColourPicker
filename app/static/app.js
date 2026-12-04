@@ -26,6 +26,8 @@ const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChan
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const matKey = (m) => m.trim().toLowerCase();
+export const icon = (name) => `<svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-${name}"/></svg>`;
+const emptyCard = (html) => `<p class="card-empty">${icon("search")}<span>${html}</span></p>`;
 const nf = (digits) => new Intl.NumberFormat("nl-NL", { maximumFractionDigits: digits });
 
 export function normalizeId(raw) {
@@ -183,6 +185,7 @@ function selectFilament(f, { animate = true } = {}) {
 // ---------- kaart ----------
 function showFilament(f) {
   state.selected = f;
+  document.documentElement.style.setProperty("--sel", f.color_hex);
   const url = `/f/${f.id}`;
   if (location.pathname !== url) history.replaceState(null, "", url);
   document.title = `${f.id} ${f.brand} ${f.material} ${f.color_name} · Filament-wiel`;
@@ -193,11 +196,6 @@ function showFilament(f) {
     document.getElementById("search-msg").textContent = "";
   }
   renderCard(f);
-}
-
-function val(v, unit = "", digits = 0) {
-  if (v === null || v === undefined || v === "") return null;
-  return typeof v === "number" ? `${nf(digits).format(v)}${unit}` : `${v}${unit}`;
 }
 
 // Achtergrond voor kleurbol/swatch, in dezelfde stijl als de wielsegmenten.
@@ -226,27 +224,33 @@ const finishClass = (f) => (f.finish ? ` fin-${f.finish}` : "");
 
 const FINISH_LABEL = { matte: "mat", silk: "silk", transparent: "transparant", glitter: "glitter", multicolor: "multicolor" };
 
+// Tegel met waarde; `html` is al opgemaakt (met eenheden), null = niet ingevuld.
+function stat(ic, label, html, title = "") {
+  const empty = html === null || html === undefined || html === "";
+  return `<div class="stat${empty ? " empty" : ""}"${title ? ` title="${esc(title)}"` : ""}><dt>${icon(ic)}${label}</dt>
+    <dd>${empty ? "—" : html}</dd></div>`;
+}
+
 function renderCard(f) {
-  const temps = [val(f.nozzle_temp_first, " °C"), val(f.nozzle_temp, " °C")];
-  const nozzle = temps.some(Boolean) ? `${temps[0] ?? "—"} / ${temps[1] ?? "—"}` : null;
-  const retraction = [val(f.retraction_length, " mm", 2), val(f.retraction_speed, " mm/s", 1)];
-  const retr = retraction.some(Boolean) ? `${retraction[0] ?? "—"} @ ${retraction[1] ?? "—"}` : null;
-  const dry = [val(f.dry_temp, " °C"), val(f.dry_hours, " uur", 1)];
-  const dryText = dry.some(Boolean) ? dry.filter(Boolean).join(" · ") : null;
+  const n = (v, digits = 0) => (v === null || v === undefined ? null : nf(digits).format(v));
+  // getal met kleine eenheid; null blijft null
+  const u = (v, unit, digits = 0) => (n(v, digits) === null ? null : `${n(v, digits)}${unit ? `<small>${unit}</small>` : ""}`);
+  const join = (parts, sep) => (parts.every((p) => p === null) ? null : parts.map((p) => p ?? "—").join(sep));
+  const dot = `<span class="sep">·</span>`;
   const date = f.calibrated_at
-    ? new Date(f.calibrated_at + "T00:00:00").toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })
+    ? new Date(f.calibrated_at + "T00:00:00").toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" })
     : null;
 
-  const rows = [
-    ["Nozzle (1e laag / rest)", nozzle],
-    ["Bed", val(f.bed_temp, " °C")],
-    ["Flow ratio", val(f.flow_ratio, "", 3)],
-    ["Pressure advance", val(f.pressure_advance, "", 4)],
-    ["Retractie", retr],
-    ["Max volumetric speed", val(f.max_volumetric_speed, " mm³/s", 1)],
-    ["Drogen", dryText],
-    ["Gekalibreerd op", date],
-  ];
+  const stats = [
+    stat("flame", "Nozzle", join([n(f.nozzle_temp_first), n(f.nozzle_temp)], " / ") && `${join([n(f.nozzle_temp_first), n(f.nozzle_temp)], " / ")}<small>°C</small>`, "Nozzle: eerste laag / overige lagen"),
+    stat("heater", "Bed", u(f.bed_temp, "°C")),
+    stat("waves", "Flow ratio", u(f.flow_ratio, "", 3)),
+    stat("gauge", "Pressure adv.", u(f.pressure_advance, "", 4), "Pressure advance"),
+    stat("undo-2", "Retractie", join([u(f.retraction_length, "mm", 2), u(f.retraction_speed, "mm/s", 1)], dot), "Retractielengte · retractiesnelheid"),
+    stat("zap", "Max vol. speed", u(f.max_volumetric_speed, "mm³/s", 1), "Max volumetric speed"),
+    stat("wind", "Drogen", join([u(f.dry_temp, "°C"), u(f.dry_hours, "uur", 1)].filter(Boolean), dot) || null),
+    stat("calendar-check", "Gekalibreerd", date && esc(date), "Gekalibreerd op"),
+  ].join("");
 
   const badges = [
     `<span class="badge">${esc(f.material)}</span>`,
@@ -255,29 +259,31 @@ function renderCard(f) {
     f.archived ? `<span class="badge warn">gearchiveerd</span>` : "",
   ].join("");
 
-  $("#card").innerHTML = `
-    <div class="card-head">
+  const card = $("#card");
+  card.classList.remove("enter");
+  void card.offsetWidth; // animatie opnieuw starten
+  card.classList.add("enter");
+  card.innerHTML = `
+    <div class="card-hero">
       <div class="ball${finishClass(f)}" style="${esc(ballStyle(f))}" title="${esc(f.color_hex)}"></div>
-      <div>
-        <h2>${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</h2>
-        <div class="meta"><strong>${esc(f.id)}</strong>${badges}</div>
+      <div class="card-title">
+        <h2><span class="brand">${esc(f.brand)}</span>${esc(f.material)} ${esc(f.color_name)}</h2>
+        <div class="meta"><span class="id-chip">${esc(f.id)}</span>${badges}</div>
       </div>
     </div>
     <div class="profile">
       <div><span class="label">Slicerprofiel</span><code id="profile-name">${esc(f.slicer_profile || "—")}</code></div>
-      <button type="button" class="btn primary" id="copy-profile" ${f.slicer_profile ? "" : "disabled"}>Kopieer</button>
+      <button type="button" class="btn primary" id="copy-profile" ${f.slicer_profile ? "" : "disabled"}>${icon("copy")}Kopieer</button>
     </div>
-    <dl class="values">
-      ${rows.map(([k, v]) => `<dt>${k}</dt><dd class="${v ? "" : "empty"}">${esc(v ?? "—")}</dd>`).join("")}
-    </dl>
+    <dl class="stats">${stats}</dl>
     <section class="stock" id="stock-section" aria-label="Voorraad"></section>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
     ${f.photo ? `<figure class="photo"><img src="/photos/${encodeURIComponent(f.photo)}" alt="Foto van sample ${esc(f.id)}" loading="lazy"></figure>` : ""}
     <div class="actions">
-      <button type="button" class="btn" id="edit">Bewerken</button>
-      <button type="button" class="btn" id="duplicate" title="Nieuw filament met dezelfde merk/type-instellingen">Dupliceren</button>
-      <button type="button" class="btn" id="archive">${f.archived ? "Terugzetten" : "Archiveren"}</button>
-      <button type="button" class="btn danger" id="delete">Verwijderen</button>
+      <button type="button" class="btn" id="edit">${icon("pencil")}Bewerken</button>
+      <button type="button" class="btn" id="duplicate" title="Nieuw filament met dezelfde merk/type-instellingen">${icon("copy-plus")}Dupliceren</button>
+      <button type="button" class="btn" id="archive">${icon(f.archived ? "archive-restore" : "archive")}${f.archived ? "Terugzetten" : "Archiveren"}</button>
+      <button type="button" class="btn ghost danger push icon-only" id="delete" aria-label="Verwijderen" title="Verwijderen">${icon("trash-2")}</button>
     </div>`;
 
   $("#copy-profile").addEventListener("click", async () => {
@@ -351,7 +357,7 @@ async function deleteFilament(f) {
   else {
     wheel.clearSelection();
     history.replaceState(null, "", "/");
-    $("#card").innerHTML = `<p class="card-empty">Kies een filament in het wiel of zoek op ID.</p>`;
+    $("#card").innerHTML = emptyCard("Kies een filament in het wiel of zoek op ID.");
   }
 }
 
@@ -504,7 +510,7 @@ async function start() {
   try {
     await load();
   } catch (e) {
-    $("#card").innerHTML = `<p class="card-empty">Kon de filamenten niet laden: ${esc(e.message)}</p>`;
+    $("#card").innerHTML = emptyCard(`Kon de filamenten niet laden: ${esc(e.message)}`);
     return;
   }
   render();
@@ -519,7 +525,7 @@ async function start() {
     history.replaceState(null, "", "/");
     wheel.step(0);
   } else if (!state.all.length) {
-    $("#card").innerHTML = `<p class="card-empty">Nog geen filamenten. Voeg er een toe met <strong>+ Nieuw</strong>, of laad voorbeelddata via <strong>⇅ Import/export</strong>.</p>`;
+    $("#card").innerHTML = emptyCard("Nog geen filamenten. Voeg er een toe met <strong>Nieuw</strong>, of laad voorbeelddata via <strong>Import/export</strong>.");
   } else {
     wheel.step(0);
   }

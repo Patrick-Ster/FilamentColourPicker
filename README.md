@@ -7,6 +7,7 @@ Bladeren gaat via een draaibaar kleurenwiel.
 <p>
   <img src="docs/screenshots/desktop-rings.png" alt="Kleurenwiel met ringen per materiaal en de detailkaart" width="560">
   <img src="docs/screenshots/mobile-360.png" alt="Weergave op een telefoon" width="180">
+  <img src="docs/screenshots/desktop-dark.png" alt="Donker thema" width="560">
 </p>
 
 - **Zoeken op ID** (`F012`, `f12`) of op merk/kleur/type. `/f/F012` opent direct dat filament (voor een QR-code).
@@ -216,6 +217,7 @@ sh scripts/e2e.sh
 | `app/colors.py` | hex → HSL, wielvolgorde |
 | `app/static/` | frontend zonder build-stap: `wheel.js`, `app.js`, `form.js`, `transfer.js`, `stock.js`, `style.css` |
 | `tests/` | pytest (API) en `tests/e2e/` (Playwright) |
+| `app/static/fonts/`, `icons.svg` | lettertypes (Inter, Space Grotesk, JetBrains Mono; OFL) en iconen (Lucide; ISC) |
 | `handsoff.md` | voortgang en keuzes per onderdeel |
 
 API-overzicht: `http://<server>:8090/docs`.

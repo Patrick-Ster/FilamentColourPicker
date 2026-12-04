@@ -12,25 +12,31 @@
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Filament">
+  <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script type="module" src="/static/app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <h1 class="logo">Filament-wiel</h1>
+    <h1 class="logo"><img src="/static/icons/icon-192.png" alt="" width="28" height="28">Filament-wiel</h1>
     <div class="search">
+      <svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-search"/></svg>
       <label for="search" class="visually-hidden">Zoek op ID, merk, kleur of type</label>
       <input id="search" type="search" autocomplete="off" spellcheck="false"
-             placeholder="Zoek: F012, PETG, zwart…" enterkeyhint="search">
+             placeholder="Zoek op ID, merk, kleur…" enterkeyhint="search">
+      <kbd class="kbd" aria-hidden="true">/</kbd>
       <ul id="results" class="results" role="listbox" hidden></ul>
       <p id="search-msg" class="search-msg" role="status" aria-live="polite"></p>
     </div>
-    <button type="button" id="stock-btn" class="btn top-btn" title="Voorraad" aria-label="Voorraad">▤<span class="wide-only"> Voorraad</span></button>
-    <button type="button" id="transfer-btn" class="btn" title="Import / export" aria-label="Import / export">⇅<span class="wide-only"> Import/export</span></button>
-    <button type="button" id="new" class="btn primary new-btn">+ Nieuw</button>
-    <form id="logout" method="post" action="/logout" class="logout" hidden>
-      <button type="submit" class="btn">Uitloggen</button>
-    </form>
+    <div class="top-actions">
+      <button type="button" id="stock-btn" class="btn" title="Voorraad" aria-label="Voorraad"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-package"/></svg><span class="wide-only">Voorraad</span></button>
+      <button type="button" id="transfer-btn" class="btn" title="Import / export" aria-label="Import / export"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-arrow-down-up"/></svg><span class="wide-only">Import/export</span></button>
+      <button type="button" id="new" class="btn primary new-btn" aria-label="Nieuw filament" title="Nieuw filament"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-plus"/></svg><span class="new-label">Nieuw</span></button>
+      <form id="logout" method="post" action="/logout" class="logout" hidden>
+        <button type="submit" class="btn ghost" aria-label="Uitloggen" title="Uitloggen"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-log-out"/></svg></button>
+      </form>
+    </div>
   </header>
 
   <main class="layout">
@@ -58,7 +64,7 @@
     </section>
 
     <section id="card" class="card" aria-live="polite">
-      <p class="card-empty">Kies een filament in het wiel of zoek op ID.</p>
+      <p class="card-empty"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-search"/></svg><span>Kies een filament in het wiel of zoek op ID.</span></p>
     </section>
   </main>
 

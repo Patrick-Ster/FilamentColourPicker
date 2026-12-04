@@ -7,7 +7,7 @@ Bouwvolgorde (spec §10): (1) backend + datamodel + API-tests, (2) Docker, (3) w
 (4) beheerformulier + foto's, (5) import/export, (6) speciale kleuren + mobiel.
 
 ## Where things stand
-**Alle zes onderdelen zijn af** (bouwvolgorde compleet, acceptatiecriteria §9 nagelopen), daarna **voorraad per spool** (onderdeel 7), plus **login voor toegang van buitenaf** (vervangt basic auth) en
+**Alle zes onderdelen zijn af** (bouwvolgorde compleet, acceptatiecriteria §9 nagelopen), daarna **voorraad per spool** (onderdeel 7) en een **visuele restyle** (onderdeel 8), plus **login voor toegang van buitenaf** (vervangt basic auth) en
 **standaardweergave = ringen**. Zie de secties onderaan; de laatste sectie is de actuele stand.
 
 **Onderdeel 1 (backend + datamodel + API-tests) is af.** 55 tests slagen (`pytest`).
@@ -807,3 +807,68 @@ Screenshots: `docs/screenshots/voorraad-kaart.png`, `voorraad-overzicht.png`, `v
 - **Mogelijke uitbreidingen** (alleen als je ze wilt):
   - een melding in Home Assistant bij "bijna op", via `/api/stock.csv` of een JSON-endpoint;
   - drooghistorie: herinnering wanneer PETG/TPU opnieuw gedroogd moet worden.
+
+---
+
+## Onderdeel 8 — Visuele restyle
+
+### The goal
+De interface zag er basic uit (systeemlettertype, platte lijst, tekstknoppen). Opwaarderen zonder
+functionaliteit te veranderen en zonder externe afhankelijkheden (geen CDN: de app draait in het LAN).
+
+### Where things stand
+Af.
+- **124 pytest-tests** en **alle vijf browsersuites (114 checks)** slagen.
+- Licht en donker thema zijn gecontroleerd op desktop (1360 px) en mobiel (375 px), net als de loginpagina.
+- Screenshots: `docs/screenshots/desktop-rings.png`, `mobile-360.png`, `desktop-dark.png`, `login.png`,
+  `voorraad-overzicht.png`. Oudere screenshots (formulier, import) tonen nog de vorige stijl.
+
+### Files involved
+| Bestand | Wat |
+|---|---|
+| `app/static/style.css` | volledig herschreven: design tokens, componenten, licht/donker |
+| `app/static/fonts/*.woff2` + `LICENSE.txt` | nieuw: Inter, Space Grotesk, JetBrains Mono (latin, variabel, 111 kB samen; SIL OFL) |
+| `app/static/icons.svg` | nieuw: sprite met 28 Lucide-iconen (ISC) |
+| `app/static/index.html` | kop: logo, zoekveld met icoon en `/`-hint, iconknoppen |
+| `app/static/app.js` | kaart: kop met kleurverloop, waarden als tegels, `--sel` = gekozen kleur, inloopanimatie |
+| `app/static/stock.js`, `transfer.js`, `form.js` | iconen in knoppen, overzicht met samenvattingstegels en balkjes |
+| `app/static/wheel.js` | gekleurde ring in de naaf, afgeronde pijl |
+| `app/templates/login.html` | zelfde stijl, logo, lettertypes |
+| `app/main.py` | `/static/fonts/` openbaar (nodig voor de loginpagina) |
+| `tests/test_auth.py`, `tests/e2e/wheel.e2e.js` | fonts openbaar / rest niet; selector `.card-hero` |
+
+### What changed
+- **Kleur van de selectie als accent:** de gekozen filamentkleur (`--sel`) kleurt:
+  - de gloed achter het wiel;
+  - de kop van de kaart;
+  - de ring in de naaf van het wiel;
+  - de rand van de notities.
+
+  De rest van de interface is neutraal (warm papier licht, bijna-zwart donker), zodat de filamentkleuren het meeste opvallen.
+- **Typografie:** Inter voor tekst, Space Grotesk voor titels/getallen/ID in het wiel, JetBrains Mono voor ID-chip en slicerprofiel.
+- **Kop:** doorschijnend met blur, logo-icoon en een zoekveld met loep en `/`-sneltoets.
+  - Knoppen *Voorraad* en *Import/export* zijn rustige iconknoppen; *Nieuw* is de primaire knop.
+  - Op mobiel passen logo en knoppen op één regel; "Nieuw" wordt dan een `+`.
+- **Wiel:** staat op een eigen paneel, met een schaduw onder de ringen. Het segmentfilter is een strakke segmented control.
+  - In donker thema tekenen ringranden en segmentranden zich af, zodat zwart filament zichtbaar blijft.
+- **Kaart:**
+  - kop met grote kleurbol, merk in kleine hoofdletters, naam groot, ID-chip;
+  - **waarden als tegels met icoon**: Nozzle, Bed, Flow ratio, Pressure adv., Retractie, Max vol. speed, Drogen, Gekalibreerd. Volledige namen staan in de tooltip;
+  - eenheden klein naast het getal;
+  - Verwijderen is een rood icoon rechts.
+- **Voorraad:**
+  - groene of oranje verloopbalk;
+  - *Gewogen* als primaire knop, *Wijzigen* als potloodicoon;
+  - in het overzicht drie tegels (bijgehouden, bijna op, totaal in kg) en een balkje per filament.
+- **Dialogen:** grotere hoeken, wazige achtergrond, labels van fieldsets in kleine hoofdletters, focusring.
+- **Beweging:** de kaart schuift subtiel in bij een andere keuze; dialogen en toast faden in.
+  Bij `prefers-reduced-motion` staat alle beweging uit.
+
+### What failed + why
+- **Formulier op mobiel 354,6 px in plaats van 360 px breed.** De openingsanimatie had een `scale(.985)`, en de test mat tijdens de animatie. De schaalstap is verwijderd: een schermvullende dialoog hoort niet te krimpen.
+- **Wieltest vond de kaarttitel niet.** De klasse `.card-head` heet nu `.card-hero`; de selector in de test is aangepast.
+- **Labels in de tegels braken over twee regels** ("Nozzle 1e laag / rest"). Ze zijn ingekort, en de volledige naam staat in de tooltip.
+
+### Next step
+- **Stack bijwerken in Portainer** ("Update the stack" met re-pull/redeploy) en de nieuwe stijl op je telefoon bekijken.
+- **Feedback:** laat weten wat je anders wilt, zoals de accentkleur, hoeveel nadruk de kleur van het geselecteerde filament krijgt, of compactere tegels.

@@ -27,7 +27,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
 EXAMPLE_CSV = Path(__file__).resolve().parent.parent / "seed" / "example.csv"
 PUBLIC_PATHS = {"/healthz", "/login", "/static/manifest.webmanifest", "/favicon.ico"}
-PUBLIC_PREFIXES = ("/static/icons/",)
+PUBLIC_PREFIXES = ("/static/icons/", "/static/fonts/")
 log = logging.getLogger("filament-wiel")
 
 COLUMNS = (

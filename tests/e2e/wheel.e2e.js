@@ -8,7 +8,7 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
-  const card = async () => (await page.textContent('#card .card-head h2').catch(() => null));
+  const card = async () => (await page.textContent('#card .card-hero h2').catch(() => null));
   const hub = async () => page.textContent('.hub-id');
   const check = (name, cond, extra='') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
 
