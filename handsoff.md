@@ -450,3 +450,61 @@ vlak in het midden hebben (de test controleert het kleur pikken).
 
 ### Next step
 Onderdeel 5: import/export (ongewijzigd).
+
+---
+
+## Tussenstap — Data op `/mnt/internemedia`, stack via Portainer Web editor
+
+### The goal
+Gebruiker zet de stack op via **Portainer → Web editor** (compose plakken, geen repository) en wil de
+data in **`/mnt/internemedia`**.
+
+### Where things stand
+Af en getest met Docker:
+
+| Check | Resultaat |
+|---|---|
+| Bind mount naar een nog niet bestaande map (Docker maakt hem als root) | healthy, map wordt van 1000:1000 |
+| App-proces | uid/gid 1000, niet root |
+| `filaments.db`, `photos/`, `session_secret` op de host | aanwezig, eigenaar 1000 |
+| Nieuwe container op dezelfde map | data nog aanwezig |
+| `PUID=1001 PGID=1001` | proces en bestanden 1001 |
+| Map read-only | stopt met duidelijke foutmelding + oplossing |
+| `docker build https://github.com/Patrick-Ster/FilamentColourPicker.git#main` | broncode wordt opgehaald; `pip install` faalt alleen in deze sandbox (geen internet in build-containers) |
+
+### Files involved
+`entrypoint.sh` (nieuw), `Dockerfile`, `docker-compose.portainer.yml` (nieuw), `docker-compose.yml`,
+`.gitattributes` (nieuw).
+
+### What changed
+- **`entrypoint.sh`**:
+  - start als root, maakt `/data/photos` aan en zet de eigenaar van `/data` op `PUID:PGID`
+    (standaard 1000:1000), alleen als dat nog niet klopt;
+  - controleert of de map schrijfbaar is;
+  - start daarna uvicorn met `setpriv` als die gebruiker. De app zelf draait nooit als root.
+- **`Dockerfile`**: `USER app` vervangen door de entrypoint (`chmod 755` in de image, dus ook goed als
+  git het uitvoerbit kwijtraakt).
+- **`docker-compose.portainer.yml`**: om te plakken in de Web editor.
+  `build.context: https://github.com/Patrick-Ster/FilamentColourPicker.git#main`, volume
+  `/mnt/internemedia/filament-wiel:/data`, `PUID`/`PGID`, wachtwoord via stackvariabele.
+- **`docker-compose.yml`**: blijft voor bouwen vanuit een checkout; `PUID`/`PGID` toegevoegd.
+- **`.gitattributes`**: `.sh` en `Dockerfile` altijd met LF, anders breekt de entrypoint
+  (`/bin/sh^M`) bij een checkout op Windows.
+
+### What failed + why
+- **Daemon gestopt** na een herstart van de cloudomgeving; opnieuw gestart.
+- Een read-only map zonder `photos/` zou op `mkdir` vastlopen zonder duidelijke melding (`set -e`);
+  `mkdir` mag nu falen, waarna de schrijfcontrole de duidelijke fout geeft.
+
+### Aandachtspunten
+- Is `/mnt/internemedia` een losse schijf die bij het opstarten nog niet gemount is, dan maakt Docker
+  de map aan op de systeemschijf en begint de app met een lege database. Zorg dat de schijf in
+  `/etc/fstab` staat.
+- **NTFS/exFAT**: eigenaar zetten lukt niet (waarschuwing in de log), maar meestal is de map dan voor
+  iedereen schrijfbaar en werkt het toch.
+- **Netwerkschijf (NFS/SMB)**: SQLite is daar onbetrouwbaar (locking). Gebruik dan een lokale schijf.
+- **Bijwerken**: Portainer bouwt niet vanzelf opnieuw. Stack openen → "Update the stack" (Re-pull
+  image and redeploy). Lukt dat niet, dan via de host `docker compose build --no-cache`.
+
+### Next step
+Onderdeel 5: import/export (ongewijzigd).
