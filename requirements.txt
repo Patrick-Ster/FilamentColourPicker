@@ -1,0 +1,7 @@
+fastapi==0.165.1
+# fastapi 0.165.1 roept opentelemetry._logs.get_logger aan met een signatuur die
+# in opentelemetry-api 1.46.0 is gewijzigd (TypeError bij elk request).
+opentelemetry-api==1.45.3
+uvicorn==0.55.0
+pillow==13.0.0
+python-multipart==0.0.34

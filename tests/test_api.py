@@ -1,0 +1,209 @@
+import base64
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db
+from app.main import Settings, create_app
+
+from .conftest import make
+
+
+def test_healthz(client):
+    assert client.get("/healthz").json() == {"status": "ok"}
+
+
+def test_migrations_idempotent(settings, client):
+    # client heeft al gemigreerd; opnieuw draaien verandert niets
+    assert db.migrate(settings.db_path) == 1
+    assert db.migrate(settings.db_path) == 1
+
+
+def test_data_persists_across_app_restart(settings):
+    with TestClient(create_app(settings)) as c:
+        make(c, id="F012")
+    with TestClient(create_app(settings)) as c:
+        assert c.get("/api/filaments/F012").status_code == 200
+
+
+def test_create_and_get(client):
+    f = make(client, id="F012")
+    assert f["id"] == "F012"
+    assert f["color_hex"] == "#1A1A1A"
+    assert f["slicer_profile"] == "F012 eSun PETG Zwart"
+    assert f["archived"] is False
+    assert f["calibrated"] is False
+    assert f["created_at"] and f["updated_at"]
+    assert client.get("/api/filaments/F012").json()["id"] == "F012"
+
+
+@pytest.mark.parametrize("raw", ["f12", "F12", "f012", "F012"])
+def test_get_lenient_id(client, raw):
+    make(client, id="F012")
+    r = client.get(f"/api/filaments/{raw}")
+    assert r.status_code == 200
+    assert r.json()["id"] == "F012"
+
+
+def test_get_unknown(client):
+    r = client.get("/api/filaments/F999")
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Geen filament met dit ID"
+    assert client.get("/api/filaments/xyz").status_code == 404
+
+
+def test_create_without_id_uses_next_id(client):
+    assert client.get("/api/next-id").json() == {"id": "F001"}
+    make(client, id="F007")
+    assert client.get("/api/next-id").json() == {"id": "F008"}
+    f = make(client)
+    assert f["id"] == "F008"
+
+
+def test_next_id_counts_archived(client):
+    make(client, id="F003", archived=True)
+    assert client.get("/api/next-id").json() == {"id": "F004"}
+
+
+def test_duplicate_id(client):
+    make(client, id="F001")
+    r = client.post("/api/filaments", json={
+        "id": "f1", "brand": "x", "material": "PLA", "color_name": "Rood", "color_hex": "#FF0000"})
+    assert r.status_code == 409
+
+
+def test_custom_profile_kept(client):
+    f = make(client, id="F002", slicer_profile="Mijn profiel")
+    assert f["slicer_profile"] == "Mijn profiel"
+
+
+@pytest.mark.parametrize("field,value", [
+    ("id", "G012"), ("id", "F1234"), ("color_hex", "zwart"), ("color_hex", "#12345"),
+    ("nozzle_temp", 100), ("nozzle_temp", 400), ("nozzle_temp_first", 149),
+    ("bed_temp", 130), ("flow_ratio", 0.5), ("flow_ratio", 1.3),
+    ("pressure_advance", 1.5), ("retraction_length", 11), ("retraction_speed", 101),
+    ("max_volumetric_speed", 51), ("finish", "glossy"), ("calibrated_at", "gisteren"),
+    ("brand", ""), ("extra_colors", ["#FF0000", "nope"]), ("onbekend_veld", 1),
+])
+def test_validation(client, field, value):
+    body = {"brand": "eSun", "material": "PETG", "color_name": "Zwart", "color_hex": "#000000", field: value}
+    r = client.post("/api/filaments", json=body)
+    assert r.status_code == 422, (field, value, r.text)
+
+
+def test_multicolor_needs_extra_colors(client):
+    r = client.post("/api/filaments", json={
+        "brand": "x", "material": "PLA silk", "color_name": "Regenboog",
+        "color_hex": "#FF0000", "finish": "multicolor"})
+    assert r.status_code == 422
+    f = make(client, finish="multicolor", extra_colors=["#ff0000", "00ff00", "#00f"])
+    assert f["extra_colors"] == ["#FF0000", "#00FF00", "#0000FF"]
+
+
+def test_extra_colors_from_string(client):
+    f = make(client, finish="multicolor", extra_colors="#FF0000;#00FF00")
+    assert f["extra_colors"] == ["#FF0000", "#00FF00"]
+
+
+def test_full_record_and_calibrated_flag(client):
+    f = make(client, id="F010", nozzle_temp_first=240, nozzle_temp=235, bed_temp=80,
+             flow_ratio=0.95, pressure_advance=0.04, retraction_length=0.8,
+             retraction_speed=40, max_volumetric_speed=12, dry_temp=65, dry_hours=4,
+             calibrated_at="2026-11-30", notes="Goed op glad PEI", finish="silk")
+    assert f["calibrated"] is True
+    assert f["calibrated_at"] == "2026-11-30"
+    assert f["flow_ratio"] == 0.95
+    assert f["finish"] == "silk"
+
+
+def test_empty_strings_become_null(client):
+    f = make(client, notes="", finish="", nozzle_temp="", slicer_profile="")
+    assert f["notes"] is None and f["finish"] is None and f["nozzle_temp"] is None
+    assert f["slicer_profile"].startswith(f["id"])
+
+
+def test_update(client):
+    make(client, id="F012")
+    r = client.put("/api/filaments/f12", json={
+        "brand": "eSun", "material": "PETG", "color_name": "Zwart", "color_hex": "#111111",
+        "nozzle_temp": 235, "slicer_profile": ""})
+    assert r.status_code == 200
+    f = r.json()
+    assert f["color_hex"] == "#111111"
+    assert f["nozzle_temp"] == 235
+    assert f["slicer_profile"] == "F012 eSun PETG Zwart"
+
+
+def test_update_keeps_created_at(client):
+    created = make(client, id="F012")["created_at"]
+    f = client.put("/api/filaments/F012", json={
+        "brand": "eSun", "material": "PETG", "color_name": "Zwart", "color_hex": "#000000"}).json()
+    assert f["created_at"] == created
+
+
+def test_update_rename_id(client):
+    make(client, id="F012")
+    make(client, id="F013")
+    body = {"id": "F013", "brand": "eSun", "material": "PETG", "color_name": "Zwart", "color_hex": "#000000"}
+    assert client.put("/api/filaments/F012", json=body).status_code == 409
+    body["id"] = "F020"
+    r = client.put("/api/filaments/F012", json=body)
+    assert r.status_code == 200 and r.json()["id"] == "F020"
+    assert client.get("/api/filaments/F012").status_code == 404
+
+
+def test_update_unknown(client):
+    r = client.put("/api/filaments/F404", json={
+        "brand": "x", "material": "PLA", "color_name": "x", "color_hex": "#000000"})
+    assert r.status_code == 404
+
+
+def test_archive_hides_from_default_list(client):
+    make(client, id="F001")
+    make(client, id="F002", archived=True)
+    ids = lambda r: [f["id"] for f in r.json()]
+    assert ids(client.get("/api/filaments")) == ["F001"]
+    assert ids(client.get("/api/filaments?archived=true")) == ["F002"]
+    assert ids(client.get("/api/filaments?archived=all")) == ["F001", "F002"]
+
+
+def test_delete(client, settings):
+    make(client, id="F012")
+    assert client.delete("/api/filaments/F012").status_code == 204
+    assert client.get("/api/filaments/F012").status_code == 404
+    assert client.delete("/api/filaments/F012").status_code == 404
+
+
+def test_list_filters(client):
+    make(client, id="F001", brand="eSun", material="PETG", color_name="Zwart", color_hex="#1A1A1A")
+    make(client, id="F002", brand="Polymaker", material="PLA", color_name="Rood", color_hex="#D32F2F")
+    make(client, id="F003", brand="eSun", material="PLA", color_name="Blauw", color_hex="#1565C0")
+    make(client, id="F012", brand="Sunlu", material="PLA silk", color_name="Goud", color_hex="#D4AF37")
+    ids = lambda url: [f["id"] for f in client.get(url).json()]
+    assert ids("/api/filaments?material=pla") == ["F002", "F003"]
+    assert ids("/api/filaments?q=esun") == ["F001", "F003"]
+    assert ids("/api/filaments?q=esun pla") == ["F003"]
+    assert ids("/api/filaments?q=rood") == ["F002"]
+    assert ids("/api/filaments?q=f12") == ["F012"]
+    assert ids("/api/filaments?q=niks") == []
+    assert ids("/api/filaments?sort=hue") == ["F002", "F012", "F003", "F001"]
+
+
+def test_deep_link_and_index(client):
+    for url in ("/", "/f/F012"):
+        r = client.get(url)
+        assert r.status_code == 200
+        assert "text/html" in r.headers["content-type"]
+
+
+def test_basic_auth(tmp_path):
+    s = Settings(data_dir=tmp_path, basic_auth_user="admin", basic_auth_password="geheim")
+    with TestClient(create_app(s)) as c:
+        assert c.get("/healthz").status_code == 200
+        r = c.get("/api/filaments")
+        assert r.status_code == 401
+        assert "Basic" in r.headers["www-authenticate"]
+        bad = base64.b64encode(b"admin:fout").decode()
+        assert c.get("/api/filaments", headers={"Authorization": f"Basic {bad}"}).status_code == 401
+        assert c.get("/api/filaments", auth=("admin", "geheim")).status_code == 200
+        assert c.get("/", auth=("admin", "geheim")).status_code == 200
