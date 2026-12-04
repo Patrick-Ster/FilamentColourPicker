@@ -7,7 +7,7 @@ Bouwvolgorde (spec §10): (1) backend + datamodel + API-tests, (2) Docker, (3) w
 (4) beheerformulier + foto's, (5) import/export, (6) speciale kleuren + mobiel.
 
 ## Where things stand
-Onderdelen 1 t/m 4 zijn af, plus **login voor toegang van buitenaf** (vervangt basic auth) en
+Onderdelen 1 t/m 5 zijn af, plus **login voor toegang van buitenaf** (vervangt basic auth) en
 **standaardweergave = ringen**. Zie de secties onderaan; de laatste sectie is de actuele stand.
 
 **Onderdeel 1 (backend + datamodel + API-tests) is af.** 55 tests slagen (`pytest`).
@@ -508,3 +508,101 @@ Af en getest met Docker:
 
 ### Next step
 Onderdeel 5: import/export (ongewijzigd).
+
+---
+
+## Onderdeel 5 — Import en export
+
+### The goal
+Alles exporteren als JSON en CSV, en CSV/JSON importeren met een voorbeeldweergave (nieuw / gewijzigd /
+overgeslagen) vóór het opslaan (spec §3.5, §5).
+
+### Where things stand
+Af.
+- **104 pytest-tests** slagen, waarvan 16 nieuw in `tests/test_transfer.py`.
+- **18 browserchecks** in `tests/e2e/transfer.e2e.js` slagen.
+- De wiel- (23) en formuliertests slagen nog. Die gebruiken nu een database die via de import is gevuld.
+- In de Docker-image gecontroleerd: `/api/example.csv` 200, import 15 nieuw, export 200.
+
+| Check | Resultaat |
+|---|---|
+| Voorbeelddata → preview "Nieuw: 15", database nog leeg | OK |
+| Importeren → 14 segmenten in het wiel (1 gearchiveerd), melding "15 toegevoegd" | OK |
+| Export CSV `filament-wiel-2026-12-04.csv`, export JSON met 15 filamenten | OK |
+| Excel-CSV (`;`, `0,99`) met alleen `id;flow_ratio;notes` → diff "0,98 → 0,99" | OK |
+| Foute waarde → "flow ratio: mag maximaal 1,2 zijn", regel overgeslagen | OK |
+| Regel zonder ID en zonder verplichte velden → fout, verbruikt geen nummer | OK |
+| Alleen F001 aangepast, brand e.d. ongemoeid | OK |
+| Oude back-up terugzetten → "Gewijzigd: 1, Ongewijzigd: 14" | OK |
+| Mobiel 360 px: topbar en dialoog passen | OK |
+
+Screenshots: `docs/screenshots/import-voorbeeld.png`, `docs/screenshots/import-mobiel.png`.
+
+### Files involved
+| Bestand | Wat |
+|---|---|
+| `app/transfer.py` | nieuw: export JSON/CSV, bestand lezen, importplan per regel |
+| `app/main.py` | `GET /api/export`, `POST /api/import`, `GET /api/example.csv` |
+| `app/static/transfer.js` | nieuw: dialoog Import/export |
+| `app/static/app.js`, `index.html`, `style.css` | knop ⇅ Import/export, verversen na import, badges/diff-opmaak |
+| `app/static/form.js` | foutmelding "Verplicht" ook bij een lege verplichte waarde (`string_type`) |
+| `Dockerfile`, `.dockerignore` | `seed/` gaat mee in de image (voor de knop Voorbeelddata) |
+| `tests/test_transfer.py`, `tests/e2e/transfer.e2e.js` | nieuw |
+
+### What changed
+**Export** (`GET /api/export?format=json|csv`, download `filament-wiel-JJJJ-MM-DD.{json,csv}`):
+- Alle filamenten, ook gearchiveerde.
+- **JSON** = back-up: `{"version": 1, "exported_at", "filaments": [...]}`, inclusief `photo`,
+  `created_at` en `updated_at` ter informatie.
+- **CSV** = dezelfde kolommen als `seed/example.csv`. `extra_colors` als `#A;#B`, `archived` als 0/1,
+  getallen met punt. UTF-8 **met BOM**, zodat Excel ë/³ goed toont.
+- Foto's zitten niet in de export. Back-up van foto's = de map `/mnt/internemedia/filament-wiel/photos`.
+
+**Import** (`POST /api/import?dry_run=true|false`, multipart `file`):
+- Per regel `new` / `changed` (met lijst oud → nieuw) / `unchanged` / `error` (met reden). Foute regels
+  worden overgeslagen, de rest wordt in één transactie opgeslagen.
+- **Kolommen die niet in het bestand staan, blijven ongemoeid.** Zo kun je met een CSV van alleen
+  `id;flow_ratio` je kalibratiewaarden bijwerken. Een lege cel in een aanwezige kolom maakt het veld leeg.
+- Stond een slicerprofiel op de standaardnaam en zit die kolom niet in het bestand, dan verandert de
+  naam mee met merk/type/kleur. Een zelfgekozen naam blijft staan.
+- Regels zonder ID krijgen het volgende vrije nummer; een foute regel verbruikt geen nummer.
+- Dubbel ID in één bestand → de tweede regel is een fout.
+- **CSV**: `,` `;` of tab; decimale komma; UTF-8 (met/zonder BOM) of Windows-1252 (oude Excel);
+  kolomnamen hoofdletterongevoelig; lege regels genegeerd.
+  `archived`: 1/0, ja/nee, true/false, x. `finish`: "normaal" of leeg = gewoon.
+- **JSON**: een lijst, of `{"filaments": [...]}` (de eigen export).
+- Onbekende kolommen → melding "genegeerd". `photo`, `calibrated`, `created_at` en `updated_at` worden
+  stil genegeerd, zodat een eigen export terugzetten geen meldingen geeft.
+- Ontbreken verplichte kolommen (merk, materiaal, kleurnaam, kleur) → waarschuwing. Nieuwe filamenten
+  geven dan een fout, bestaande worden gewoon bijgewerkt.
+- Grenzen: 5 MB, 2000 regels.
+- Foutmeldingen in het Nederlands met decimale komma ("mag maximaal 1,2 zijn").
+
+**App**:
+- Knop **⇅ Import/export** in de topbalk (op mobiel alleen het icoon).
+- In de dialoog: Exporteren (JSON / CSV), Importeren (Bestand kiezen / **Voorbeelddata**), met tellers,
+  waarschuwingen, per regel de wijzigingen of fouten, en de knop "Importeren (2 nieuw, 1 gewijzigd)".
+- Na het importeren wordt het wiel ververst en blijft de selectie staan.
+- Een lege app verwijst naar Import/export voor voorbeelddata. Het `docker exec`-commando om
+  voorbeelddata te laden is daarmee niet meer nodig.
+
+### What failed + why
+- **Lege verplichte cel gaf "Input should be a valid string"**: pydantic meldt `string_type` als de
+  waarde `None` is, niet `missing`. Wordt nu "ontbreekt" (import) of "Verplicht" (formulier).
+- **"Geen ID: krijgt F016" verscheen ook bij een foute regel**, en die regel verbruikte het nummer, zodat
+  de volgende geldige regel F017 kreeg. Een nummer wordt nu pas verbruikt als de regel geldig is; een
+  foute regel toont "(geen ID)".
+- **Foutmelding met punt** ("1.2") → komma ("1,2").
+- **Uitlogknop en de nieuwe knop hadden allebei `margin-left: auto`**, waardoor ze uit elkaar zouden
+  schuiven. Alleen de eerste knop rechts heeft nog `auto`.
+
+### Next step
+**Onderdeel 6: afwerking speciale kleuren en mobiel** (spec §10), plus de acceptatiecriteria (§9) nalopen.
+- Speciale afwerkingen zijn al onderscheidbaar (onderdeel 3). Nog te doen:
+  - een legenda/uitleg van de patronen;
+  - de kleurbol op de kaart laten passen bij silk/glitter/transparant (nu alleen bij multicolor anders);
+  - "mat" ook zichtbaar maken.
+- Testen met 60+ filamenten (bruikbaarheid wiel, zoals de spec vraagt).
+- Touch op een echte telefoon: slepen/scrollen, en de pagina blijft scrollbaar naast het wiel.
+- PWA-manifest + icoon (snelkoppeling op het beginscherm van de telefoon).
+- Opruimen: de tijdelijke `docker exec`-instructie vervalt; README met installatie en gebruik.

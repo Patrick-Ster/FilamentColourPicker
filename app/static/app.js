@@ -1,5 +1,6 @@
 import { Wheel } from "./wheel.js";
 import { Editor } from "./form.js";
+import { Transfer } from "./transfer.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -14,6 +15,7 @@ const state = {
 };
 
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
+const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 
 // ---------- helpers ----------
@@ -387,11 +389,21 @@ searchInput.addEventListener("focus", () => searchInput.select());
 
 // ---------- overige invoer ----------
 $("#new").addEventListener("click", () => editor.open("new", null, state.all));
+$("#transfer-btn").addEventListener("click", () => transfer.open());
+
+async function afterImport() {
+  const keep = state.selected?.id;
+  await load();
+  render();
+  const f = keep && state.all.find((x) => x.id === keep);
+  if (f) selectFilament(f, { animate: false });
+  else wheel.step(0);
+}
 document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select, [contenteditable], dialog") || e.target === $("#wheel")) return;
-  if ($("#editor").open) return;
+  if ($("#editor").open || $("#transfer").open) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === "ArrowRight") { wheel.step(1); e.preventDefault(); }
   if (e.key === "ArrowLeft") { wheel.step(-1); e.preventDefault(); }
@@ -428,7 +440,7 @@ async function start() {
     history.replaceState(null, "", "/");
     wheel.step(0);
   } else if (!state.all.length) {
-    $("#card").innerHTML = `<p class="card-empty">Nog geen filamenten. Voeg er een toe met <strong>+ Nieuw</strong>.</p>`;
+    $("#card").innerHTML = `<p class="card-empty">Nog geen filamenten. Voeg er een toe met <strong>+ Nieuw</strong>, of laad voorbeelddata via <strong>⇅ Import/export</strong>.</p>`;
   } else {
     wheel.step(0);
   }

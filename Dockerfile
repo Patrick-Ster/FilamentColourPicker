@@ -20,6 +20,7 @@ RUN groupadd --system --gid 1000 app \
 
 COPY app ./app
 COPY migrations ./migrations
+COPY seed ./seed
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod 755 /entrypoint.sh
 

@@ -17,12 +17,13 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db, photos
+from . import auth, db, photos, transfer
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
+EXAMPLE_CSV = Path(__file__).resolve().parent.parent / "seed" / "example.csv"
 PUBLIC_PATHS = {"/healthz", "/login"}
 log = logging.getLogger("filament-wiel")
 
@@ -305,6 +306,62 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             c.execute("DELETE FROM filaments WHERE id = ?", (fid,))
         photos.remove(settings.photos_dir, existing.photo)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    # ---------- export / import ----------
+    @app.get("/api/export")
+    def export(format: Literal["json", "csv"] = "json"):
+        with conn() as c:
+            rows = [Filament.from_row(r).model_dump() for r in c.execute("SELECT * FROM filaments ORDER BY id")]
+        stamp = dt.date.today().isoformat()
+        if format == "csv":
+            body, media = transfer.export_csv(rows), "text/csv; charset=utf-8"
+        else:
+            body, media = transfer.export_json(rows), "application/json; charset=utf-8"
+        return Response(
+            body, media_type=media,
+            headers={"Content-Disposition": f'attachment; filename="filament-wiel-{stamp}.{format}"', "Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/example.csv", include_in_schema=False)
+    def example_csv():
+        if not EXAMPLE_CSV.is_file():
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Voorbeelddata niet gevonden")
+        return FileResponse(EXAMPLE_CSV, media_type="text/csv; charset=utf-8", filename="voorbeeld.csv")
+
+    @app.post("/api/import")
+    async def import_filaments(file: UploadFile = File(...), dry_run: bool = True):
+        data = await file.read(transfer.MAX_IMPORT_BYTES + 1)
+        try:
+            rows, columns, fmt = transfer.parse(data, file.filename or "")
+        except transfer.ImportError_ as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
+        with conn() as c:
+            existing = {r["id"]: dict(r) for r in c.execute("SELECT * FROM filaments")}
+            highest = max((int(i[1:]) for i in existing), default=0)
+            result = transfer.plan(rows, columns, existing, highest + 1, first_line=2 if fmt == "csv" else 1)
+            if not dry_run:
+                now = _now()
+                cols = ", ".join(COLUMNS)
+                marks = ", ".join(f":{k}" for k in COLUMNS)
+                updatable = [k for k in COLUMNS if k not in ("photo", "created_at")]
+                assignments = ", ".join(f"{k} = :{k}" for k in updatable)
+                for r in result["rows"]:
+                    if r["action"] not in ("new", "changed"):
+                        continue
+                    values = _row_values(FilamentIn(**r["values"]), r["id"])
+                    values["updated_at"] = now
+                    if r["action"] == "new":
+                        values["photo"] = None
+                        values["created_at"] = now
+                        c.execute(f"INSERT INTO filaments ({cols}) VALUES ({marks})", values)
+                    else:
+                        values["old_id"] = r["id"]
+                        c.execute(f"UPDATE filaments SET {assignments} WHERE id = :old_id", values)
+        for r in result["rows"]:
+            r.pop("values", None)
+        result["format"] = fmt
+        result["dry_run"] = dry_run
+        return result
 
     # ---------- foto's ----------
     @app.post("/api/filaments/{fid}/photo", response_model=Filament)

@@ -42,6 +42,7 @@ function translateError(e) {
   const c = e.ctx || {};
   switch (e.type) {
     case "missing": case "string_too_short": return "Verplicht";
+    case "string_type": return e.input == null ? "Verplicht" : "Ongeldige tekst";
     case "greater_than_equal": return `Minimaal ${String(c.ge).replace(".", ",")}`;
     case "less_than_equal": return `Maximaal ${String(c.le).replace(".", ",")}`;
     case "int_parsing": case "int_from_float": return "Vul een geheel getal in";

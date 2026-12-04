@@ -1,0 +1,315 @@
+"""Import en export (spec §3.5).
+
+Export: JSON (`{"version": 1, "exported_at": ..., "filaments": [...]}`) of CSV met dezelfde kolommen
+als `seed/example.csv`. Foto's zitten er niet in (die staan in /data/photos).
+
+Import (CSV of JSON) levert per regel een actie op:
+- `new`        nieuw ID → wordt toegevoegd
+- `changed`    bestaand ID met andere waarden → wordt bijgewerkt (met lijst van wijzigingen)
+- `unchanged`  bestaand ID, alles gelijk → overgeslagen
+- `error`      ongeldige regel → overgeslagen (met reden)
+
+Regels:
+- Kolommen die niet in het bestand staan, blijven bij bestaande filamenten ongemoeid.
+  Een lege cel in een kolom die er wél is, maakt het veld leeg.
+- Regels zonder ID krijgen het volgende vrije nummer.
+- CSV: komma, puntkomma of tab als scheidingsteken; decimale komma's worden begrepen; UTF-8 (met of
+  zonder BOM), anders Windows-1252.
+- Onbekende kolommen (bv. `created_at`, `photo`, `calibrated`) worden genegeerd, met een melding.
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import io
+import json
+from typing import Any, Optional
+
+from pydantic import ValidationError
+
+from .models import FilamentIn, default_profile, normalize_id
+
+FIELDS = [
+    "id", "brand", "material", "color_name", "color_hex", "extra_colors", "finish", "slicer_profile",
+    "nozzle_temp_first", "nozzle_temp", "bed_temp", "flow_ratio", "pressure_advance",
+    "retraction_length", "retraction_speed", "max_volumetric_speed", "dry_temp", "dry_hours",
+    "calibrated_at", "notes", "archived",
+]
+NUMBER_FIELDS = {
+    "nozzle_temp_first", "nozzle_temp", "bed_temp", "flow_ratio", "pressure_advance",
+    "retraction_length", "retraction_speed", "max_volumetric_speed", "dry_temp", "dry_hours",
+}
+# Alleen-lezen velden uit een eigen export: stil negeren.
+KNOWN_READONLY = {"photo", "calibrated", "created_at", "updated_at"}
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+MAX_ROWS = 2000
+
+FIELD_LABELS = {
+    "id": "ID", "brand": "merk", "material": "materiaal", "color_name": "kleurnaam", "color_hex": "kleur",
+    "extra_colors": "extra kleuren", "finish": "afwerking", "slicer_profile": "slicerprofiel",
+    "nozzle_temp_first": "nozzle 1e laag", "nozzle_temp": "nozzle", "bed_temp": "bed",
+    "flow_ratio": "flow ratio", "pressure_advance": "pressure advance",
+    "retraction_length": "retractielengte", "retraction_speed": "retractiesnelheid",
+    "max_volumetric_speed": "max volumetric speed", "dry_temp": "droogtemperatuur",
+    "dry_hours": "droogduur", "calibrated_at": "kalibratiedatum", "notes": "notities",
+    "archived": "gearchiveerd",
+}
+
+
+class ImportError_(ValueError):
+    """Het bestand als geheel is onleesbaar."""
+
+
+# ---------- export ----------
+def _export_value(key: str, value: Any, for_csv: bool) -> Any:
+    if not for_csv:
+        return value
+    if value is None:
+        return ""
+    if key == "extra_colors":
+        return ";".join(value)
+    if key == "archived":
+        return "1" if value else "0"
+    return value
+
+
+def export_json(filaments: list[dict]) -> str:
+    rows = [{k: f.get(k) for k in FIELDS + ["photo", "created_at", "updated_at"]} for f in filaments]
+    doc = {
+        "version": 1,
+        "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "filaments": rows,
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=2)
+
+
+def export_csv(filaments: list[dict]) -> str:
+    buf = io.StringIO()
+    # BOM zodat Excel het als UTF-8 herkent (ë, é, ³ in mm³/s).
+    buf.write("﻿")
+    w = csv.writer(buf, lineterminator="\r\n")
+    w.writerow(FIELDS)
+    for f in filaments:
+        w.writerow([_export_value(k, f.get(k), True) for k in FIELDS])
+    return buf.getvalue()
+
+
+# ---------- import: bestand lezen ----------
+def _decode(data: bytes) -> str:
+    for enc in ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    raise ImportError_("Kan het bestand niet lezen (geen UTF-8 of Windows-tekst)")
+
+
+def parse(data: bytes, filename: str = "") -> tuple[list[dict], list[str], str]:
+    """Geeft (regels, kolommen, formaat). Regels zijn dicts met alleen de kolommen uit het bestand."""
+    if len(data) > MAX_IMPORT_BYTES:
+        raise ImportError_("Bestand is groter dan 5 MB")
+    text = _decode(data).strip()
+    if not text:
+        raise ImportError_("Het bestand is leeg")
+    is_json = filename.lower().endswith(".json") or text[0] in "[{"
+    if is_json:
+        try:
+            doc = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ImportError_(f"Ongeldige JSON (regel {exc.lineno}): {exc.msg}") from None
+        rows = doc.get("filaments") if isinstance(doc, dict) else doc
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ImportError_('JSON moet een lijst met filamenten zijn, of {"filaments": [...]}')
+        columns = list(dict.fromkeys(k for r in rows for k in r))
+        fmt = "json"
+    else:
+        first_line = text.splitlines()[0]
+        try:
+            delimiter = csv.Sniffer().sniff(first_line, delimiters=",;\t").delimiter
+        except csv.Error:
+            delimiter = ","
+        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+        if not reader.fieldnames:
+            raise ImportError_("Geen kolomnamen gevonden in de eerste regel")
+        reader.fieldnames = [(c or "").strip().lower() for c in reader.fieldnames]
+        rows = []
+        for r in reader:
+            if None in r:  # meer cellen dan kolommen
+                r.pop(None)
+            if any((v or "").strip() for v in r.values()):
+                rows.append(r)
+        columns = reader.fieldnames
+        fmt = "csv"
+    if len(rows) > MAX_ROWS:
+        raise ImportError_(f"Maximaal {MAX_ROWS} regels per import")
+    return rows, columns, fmt
+
+
+def _clean(key: str, value: Any) -> Any:
+    """Waarde uit CSV/JSON omzetten naar wat FilamentIn verwacht."""
+    if isinstance(value, str):
+        value = value.strip()
+        if value == "":
+            return None
+        if key in NUMBER_FIELDS and "," in value and "." not in value:
+            value = value.replace(",", ".")
+        if key == "archived":
+            low = value.lower()
+            if low in ("1", "true", "ja", "yes", "j", "y", "x"):
+                return True
+            if low in ("0", "false", "nee", "no", "n", ""):
+                return False
+        if key == "finish" and value.lower() in ("normaal", "normal", "none", "-"):
+            return None
+    return value
+
+
+# ---------- import: plannen ----------
+def _comparable(values: dict) -> dict:
+    """Waarden zoals ze in de database staan, om oud en nieuw te vergelijken."""
+    v = dict(values)
+    if v.get("extra_colors") is not None and not isinstance(v["extra_colors"], str):
+        v["extra_colors"] = json.dumps(v["extra_colors"])
+    if isinstance(v.get("calibrated_at"), dt.date):
+        v["calibrated_at"] = v["calibrated_at"].isoformat()
+    v["archived"] = 1 if v.get("archived") else 0
+    return v
+
+
+def _display(key: str, value: Any) -> Any:
+    if value is None:
+        return None
+    if key == "extra_colors" and isinstance(value, str):
+        return ", ".join(json.loads(value))
+    if key == "archived":
+        return "ja" if value else "nee"
+    return value
+
+
+def plan(rows: list[dict], columns: list[str], existing: dict[str, dict], first_free: int, first_line: int = 2) -> dict:
+    """Bepaal per regel wat er zou gebeuren. `existing`: id → databaserij (dict)."""
+    known = [c for c in columns if c in FIELDS]
+    ignored = [c for c in columns if c not in FIELDS and c not in KNOWN_READONLY]
+    warnings = []
+    if ignored:
+        warnings.append("Onbekende kolommen genegeerd: " + ", ".join(ignored))
+    missing_required = [c for c in ("brand", "material", "color_name", "color_hex") if c not in columns]
+    if missing_required:
+        warnings.append(
+            "Kolommen ontbreken: " + ", ".join(missing_required)
+            + ". Nieuwe filamenten hebben die nodig; bestaande houden hun huidige waarde."
+        )
+
+    results = []
+    seen: dict[str, int] = {}
+    next_number = first_free
+    for line, raw in enumerate(rows, start=first_line):
+        data = {k: _clean(k, raw.get(k)) for k in known if k in raw}
+        result: dict[str, Any] = {"line": line, "id": None, "action": None, "changes": [], "errors": []}
+
+        raw_id = data.get("id")
+        if raw_id in (None, ""):
+            while f"F{next_number:03d}" in existing or f"F{next_number:03d}" in seen:
+                next_number += 1
+            if next_number > 999:
+                result.update(action="error", errors=["Geen vrij ID meer (max F999)"])
+                results.append(result)
+                continue
+            fid = f"F{next_number:03d}"
+            result["id_assigned"] = True
+        else:
+            fid = normalize_id(str(raw_id))
+            if fid is None:
+                result.update(id=str(raw_id), action="error", errors=[f"Ongeldig ID {raw_id!r}, gebruik F###"])
+                results.append(result)
+                continue
+        result["id"] = fid
+        if fid in seen:
+            result.update(action="error", errors=[f"ID {fid} staat dubbel in het bestand (ook op regel {seen[fid]})"])
+            results.append(result)
+            continue
+        seen[fid] = line
+
+        current = existing.get(fid)
+        if current:
+            merged = {k: current[k] for k in FIELDS if k != "id"}
+            if merged.get("extra_colors"):
+                merged["extra_colors"] = json.loads(merged["extra_colors"])
+            merged["archived"] = bool(merged["archived"])
+            # Was het profiel de standaardnaam, en staat die kolom niet in het bestand, dan laten we hem
+            # meeveranderen met merk/type/kleur.
+            if "slicer_profile" not in data and current["slicer_profile"] == default_profile(
+                fid, current["brand"], current["material"], current["color_name"]
+            ):
+                merged["slicer_profile"] = None
+            merged.update({k: v for k, v in data.items() if k != "id"})
+        else:
+            merged = {k: v for k, v in data.items() if k != "id"}
+        merged["id"] = fid
+
+        try:
+            model = FilamentIn(**merged)
+        except ValidationError as exc:
+            result.update(action="error", errors=[_error_text(e) for e in exc.errors()])
+            if result.pop("id_assigned", False):
+                result["id"] = None
+                seen.pop(fid, None)
+            results.append(result)
+            continue
+
+        if result.get("id_assigned"):
+            next_number += 1  # pas een nummer verbruiken als de regel geldig is
+        values = model.model_dump()
+        values["id"] = fid
+        if not values["slicer_profile"]:
+            values["slicer_profile"] = default_profile(fid, values["brand"], values["material"], values["color_name"])
+        new_cmp = _comparable(values)
+        result["values"] = values
+
+        if not current:
+            result["action"] = "new"
+        else:
+            old_cmp = _comparable({k: current[k] for k in FIELDS})
+            changes = [
+                {"field": k, "label": FIELD_LABELS[k], "old": _display(k, old_cmp[k]), "new": _display(k, new_cmp[k])}
+                for k in FIELDS
+                if k != "id" and old_cmp[k] != new_cmp[k]
+            ]
+            result["action"] = "changed" if changes else "unchanged"
+            result["changes"] = changes
+        result["name"] = f"{values['brand']} {values['material']} {values['color_name']}"
+        results.append(result)
+
+    counts = {a: sum(1 for r in results if r["action"] == a) for a in ("new", "changed", "unchanged", "error")}
+    return {"counts": counts, "warnings": warnings, "rows": results}
+
+
+def _error_text(e: dict) -> str:
+    field = e["loc"][0] if e.get("loc") else ""
+    label = FIELD_LABELS.get(field, field)
+    ctx = e.get("ctx") or {}
+    t = e.get("type")
+    if t in ("missing", "string_too_short") or (t == "string_type" and e.get("input") is None):
+        msg = "ontbreekt"
+    elif t == "greater_than_equal":
+        msg = f"moet minimaal {_nl(ctx.get('ge'))} zijn"
+    elif t == "less_than_equal":
+        msg = f"mag maximaal {_nl(ctx.get('le'))} zijn"
+    elif t in ("int_parsing", "int_from_float"):
+        msg = "moet een geheel getal zijn"
+    elif t == "float_parsing":
+        msg = "moet een getal zijn"
+    elif t in ("date_parsing", "date_from_datetime_parsing"):
+        msg = "is geen geldige datum (JJJJ-MM-DD)"
+    elif t == "literal_error":
+        msg = "onbekende waarde (matte, silk, transparent, glitter, multicolor of leeg)"
+    elif t == "bool_parsing":
+        msg = "moet 0/1, ja/nee of true/false zijn"
+    else:
+        msg = (e.get("msg") or "ongeldig").replace("Value error, ", "")
+    return f"{label}: {msg}" if label else msg
+
+
+def _nl(number: Any) -> str:
+    return str(number).replace(".", ",")

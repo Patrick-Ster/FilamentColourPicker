@@ -18,6 +18,7 @@
       <ul id="results" class="results" role="listbox" hidden></ul>
       <p id="search-msg" class="search-msg" role="status" aria-live="polite"></p>
     </div>
+    <button type="button" id="transfer-btn" class="btn top-btn" title="Import / export" aria-label="Import / export">⇅<span class="wide-only"> Import/export</span></button>
     <button type="button" id="new" class="btn primary new-btn">+ Nieuw</button>
     <form id="logout" method="post" action="/logout" class="logout" hidden>
       <button type="submit" class="btn">Uitloggen</button>
@@ -45,6 +46,7 @@
     </section>
   </main>
 
+  <dialog id="transfer" class="editor-dialog" aria-label="Import / export"></dialog>
   <dialog id="editor" class="editor-dialog" aria-label="Filament bewerken"></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
