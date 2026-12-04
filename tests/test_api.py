@@ -104,7 +104,8 @@ def test_extra_colors_from_string(client):
 
 
 def test_temperatures_alone_are_not_calibrated(client):
-    f = make(client, nozzle_temp_first=240, nozzle_temp=235, bed_temp=80, dry_temp=65)
+    f = make(client, nozzle_temp_first=240, nozzle_temp=235, bed_temp=80, dry_temp=65,
+             retraction_length=0.8, max_volumetric_speed=12)
     assert f["calibrated"] is False
     f = make(client, pressure_advance=0.04)
     assert f["calibrated"] is True

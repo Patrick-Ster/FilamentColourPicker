@@ -1,4 +1,5 @@
 import { Wheel } from "./wheel.js";
+import { Editor } from "./form.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -13,6 +14,7 @@ const state = {
 };
 
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
+const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -220,8 +222,9 @@ function renderCard(f) {
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
     ${f.photo ? `<figure class="photo"><img src="/photos/${encodeURIComponent(f.photo)}" alt="Foto van sample ${esc(f.id)}" loading="lazy"></figure>` : ""}
     <div class="actions">
-      <button type="button" class="btn" id="edit" disabled title="Volgt in onderdeel 4">Bewerken</button>
-      <button type="button" class="btn" id="duplicate" disabled title="Volgt in onderdeel 4">Dupliceren</button>
+      <button type="button" class="btn" id="edit">Bewerken</button>
+      <button type="button" class="btn" id="duplicate" title="Nieuw filament met dezelfde merk/type-instellingen">Dupliceren</button>
+      <button type="button" class="btn" id="archive">${f.archived ? "Terugzetten" : "Archiveren"}</button>
       <button type="button" class="btn danger" id="delete">Verwijderen</button>
     </div>`;
 
@@ -229,6 +232,42 @@ function renderCard(f) {
     toast((await copyText(f.slicer_profile)) ? "Profielnaam gekopieerd" : "Kopiëren lukte niet — selecteer de tekst handmatig");
   });
   $("#delete").addEventListener("click", () => deleteFilament(f));
+  $("#edit").addEventListener("click", () => editor.open("edit", f, state.all));
+  $("#duplicate").addEventListener("click", () => editor.open("duplicate", f, state.all));
+  $("#archive").addEventListener("click", () => toggleArchive(f));
+}
+
+// Velden die de API bij PUT accepteert (zonder afgeleide/alleen-lezen velden).
+const WRITABLE = [
+  "id", "brand", "material", "color_name", "color_hex", "extra_colors", "finish", "slicer_profile",
+  "nozzle_temp_first", "nozzle_temp", "bed_temp", "flow_ratio", "pressure_advance", "retraction_length",
+  "retraction_speed", "max_volumetric_speed", "dry_temp", "dry_hours", "calibrated_at", "notes", "archived",
+];
+
+async function toggleArchive(f) {
+  const body = Object.fromEntries(WRITABLE.map((k) => [k, f[k]]));
+  body.archived = !f.archived;
+  try {
+    const saved = await api(`/api/filaments/${f.id}`, {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    await afterSave(saved, "archive");
+  } catch (e) {
+    toast(`Mislukt: ${e.message}`);
+  }
+}
+
+async function afterSave(saved, mode) {
+  await load();
+  render();
+  const f = state.all.find((x) => x.id === saved.id) || saved;
+  selectFilament(f);
+  searchInput.value = f.id;
+  const msg = {
+    new: `${f.id} toegevoegd`, duplicate: `${f.id} toegevoegd`, edit: `${f.id} opgeslagen`,
+    archive: f.archived ? `${f.id} gearchiveerd (niet meer in het wiel)` : `${f.id} staat weer in het wiel`,
+  }[mode];
+  toast(msg || "Opgeslagen");
 }
 
 async function deleteFilament(f) {
@@ -347,10 +386,12 @@ searchInput.addEventListener("blur", () => setTimeout(closeResults, 100));
 searchInput.addEventListener("focus", () => searchInput.select());
 
 // ---------- overige invoer ----------
+$("#new").addEventListener("click", () => editor.open("new", null, state.all));
 document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea, select, [contenteditable]") || e.target === $("#wheel")) return;
+  if (e.target.closest("input, textarea, select, [contenteditable], dialog") || e.target === $("#wheel")) return;
+  if ($("#editor").open) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === "ArrowRight") { wheel.step(1); e.preventDefault(); }
   if (e.key === "ArrowLeft") { wheel.step(-1); e.preventDefault(); }
@@ -387,7 +428,7 @@ async function start() {
     history.replaceState(null, "", "/");
     wheel.step(0);
   } else if (!state.all.length) {
-    $("#card").innerHTML = `<p class="card-empty">Nog geen filamenten. Toevoegen kan via de API (<a href="/docs">/docs</a>); het formulier volgt in onderdeel 4.</p>`;
+    $("#card").innerHTML = `<p class="card-empty">Nog geen filamenten. Voeg er een toe met <strong>+ Nieuw</strong>.</p>`;
   } else {
     wheel.step(0);
   }

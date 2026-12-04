@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Literal, Optional
 from urllib.parse import quote
 
-from fastapi import FastAPI, Form, HTTPException, Request, Response, status
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db
+from . import auth, db, photos
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
 
@@ -303,9 +303,48 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             if not existing:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen filament met dit ID")
             c.execute("DELETE FROM filaments WHERE id = ?", (fid,))
-        if existing.photo:
-            (settings.photos_dir / Path(existing.photo).name).unlink(missing_ok=True)
+        photos.remove(settings.photos_dir, existing.photo)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    # ---------- foto's ----------
+    @app.post("/api/filaments/{fid}/photo", response_model=Filament)
+    async def upload_photo(fid: str, file: UploadFile = File(...)):
+        fid = resolve_id(fid)
+        data = await file.read(photos.MAX_UPLOAD_BYTES + 1)
+        try:
+            jpeg = photos.process(data)
+        except photos.PhotoError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
+        with conn() as c:
+            existing = fetch(c, fid)
+            if not existing:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen filament met dit ID")
+            name = photos.new_name(fid)
+            (settings.photos_dir / name).write_bytes(jpeg)
+            c.execute("UPDATE filaments SET photo = ?, updated_at = ? WHERE id = ?", (name, _now(), fid))
+            updated = fetch(c, fid)
+        photos.remove(settings.photos_dir, existing.photo)
+        return updated
+
+    @app.delete("/api/filaments/{fid}/photo", response_model=Filament)
+    def delete_photo(fid: str):
+        fid = resolve_id(fid)
+        with conn() as c:
+            existing = fetch(c, fid)
+            if not existing:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen filament met dit ID")
+            c.execute("UPDATE filaments SET photo = NULL, updated_at = ? WHERE id = ?", (_now(), fid))
+            updated = fetch(c, fid)
+        photos.remove(settings.photos_dir, existing.photo)
+        return updated
+
+    @app.get("/photos/{name}", include_in_schema=False)
+    def get_photo(name: str):
+        path = photos.safe_path(settings.photos_dir, name)
+        if not path or not path.is_file():
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto niet gevonden")
+        # Bestandsnaam verandert bij elke nieuwe foto, dus lang cachen is veilig.
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
     # ---------- frontend ----------
     index_file = STATIC_DIR / "index.html"

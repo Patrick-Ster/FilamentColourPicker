@@ -19,14 +19,13 @@ Finish = Literal["matte", "silk", "transparent", "glitter", "multicolor"]
 
 MATERIAL_SUGGESTIONS = ["PLA", "PLA+", "PLA silk", "PETG", "ASA", "ABS", "TPU", "PA", "PC"]
 
-# Waarden die uit de kalibratietests komen (Orca: flow, PA, max volumetric speed, retractie).
-# Zolang die allemaal leeg zijn toont de kaart de badge "niet gekalibreerd". Temperaturen
-# tellen niet mee: die zijn basisinstellingen van het filament, geen kalibratie-uitkomst.
+# "Gekalibreerd" = flow ratio of pressure advance is ingevuld: die twee verschillen per spoel/kleur
+# en komen uit de kalibratietests. Temperaturen, retractie en max volumetric speed zijn meestal per
+# merk/type gelijk en worden bij dupliceren meegenomen; die tellen dus niet mee, anders zou een
+# gedupliceerd filament ten onrechte als gekalibreerd gelden.
 CALIBRATION_FIELDS = (
     "flow_ratio",
     "pressure_advance",
-    "max_volumetric_speed",
-    "retraction_length",
 )
 
 

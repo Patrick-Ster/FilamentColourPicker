@@ -7,7 +7,7 @@ Bouwvolgorde (spec §10): (1) backend + datamodel + API-tests, (2) Docker, (3) w
 (4) beheerformulier + foto's, (5) import/export, (6) speciale kleuren + mobiel.
 
 ## Where things stand
-Onderdelen 1, 2 en 3 zijn af, plus **login voor toegang van buitenaf** (vervangt basic auth) en
+Onderdelen 1 t/m 4 zijn af, plus **login voor toegang van buitenaf** (vervangt basic auth) en
 **standaardweergave = ringen**. Zie de secties onderaan; de laatste sectie is de actuele stand.
 
 **Onderdeel 1 (backend + datamodel + API-tests) is af.** 55 tests slagen (`pytest`).
@@ -311,5 +311,126 @@ onthouden.
 3. Openen via de publieke hostname → loginpagina. Via `http://<ip>:8090` thuis → direct de app.
 
 ### Next step
-**Onderdeel 4: beheerformulier + foto's** (zie de vorige sectie). Het ID-formaat hangt af van het
-antwoord op de open vraag over de nummering van de samples (§8.3).
+Onderdeel 4 (zie hieronder). §8.3 is beslist: de bak heeft nog geen nummers, dus `F###` blijft.
+
+---
+
+## Onderdeel 4 — Beheerformulier en foto's
+
+### The goal
+Filamenten toevoegen, bewerken, dupliceren, archiveren en verwijderen vanuit de app, met validatie,
+foto-upload en kleur pikken uit de foto (spec §3.3, §3.4, §5).
+
+### Where things stand
+Af.
+- **88 pytest-tests** slagen, waarvan 9 nieuw voor foto's.
+- **27 nieuwe browserchecks** (`tests/e2e/form.e2e.js`) slagen.
+- De **23 wielchecks** slagen nog.
+- Foto-upload ook getest in de Docker-image (non-root, volume): upload → 200, JPEG wordt geserveerd.
+
+| Check | Resultaat |
+|---|---|
+| Nieuw: ID voorgesteld (F016), verplichte velden gemeld | OK |
+| Profielnaam volgt merk/type/kleur tot je hem zelf aanpast | OK |
+| Hexveld ↔ kleurkiezer gekoppeld | OK |
+| Grenzen (nozzle max 350) met Nederlandse melding bij het veld | OK |
+| Decimale komma (`0,97`) | OK |
+| Foto kiezen → na opslaan geüpload en verkleind tot 1200×800 | OK |
+| Kleur pikken: tik in de foto → `#DC2829` (origineel `#DC2828`, verschil door JPEG) | OK |
+| ID-conflict bij hernoemen → "ID F001 bestaat al" bij het ID-veld | OK |
+| Dupliceren: nieuw ID, merk/type/temperaturen mee, kleur/flow/PA leeg | OK |
+| Multicolor: extra kleuren toevoegen, segment in 3 delen in het wiel | OK |
+| Archiveren → uit het wiel; Terugzetten → weer erin | OK |
+| Esc met wijzigingen → bevestiging, niets opgeslagen | OK |
+| Mobiel 360 px: formulier schermvullend, geen horizontale scroll | OK |
+
+Screenshots: `docs/screenshots/formulier-desktop.png`, `formulier-mobiel.png`, `formulier-mobiel-foto.png`.
+
+### Files involved
+| Bestand | Wat |
+|---|---|
+| `app/photos.py` | nieuw: verwerken (EXIF-rotatie, max. 1200 px, JPEG q85, zonder EXIF/GPS), veilige paden |
+| `app/main.py` | `POST/DELETE /api/filaments/{id}/photo`, `GET /photos/{naam}` |
+| `app/models.py` | definitie "gekalibreerd" aangescherpt (zie onder) |
+| `app/static/form.js` | nieuw: `Editor`-klasse (formulier in `<dialog>`) |
+| `app/static/app.js` | knop + Nieuw, Bewerken/Dupliceren/Archiveren op de kaart, na opslaan herladen en selecteren |
+| `app/static/index.html`, `style.css` | dialoog, formulieropmaak, mobiel schermvullend |
+| `tests/test_photos.py`, `tests/e2e/form.e2e.js` | nieuw |
+
+### What changed
+**Formulier** (`form.js`, opent als dialoog; op een telefoon schermvullend):
+- Groepen: Filament · Slicerprofiel · Temperaturen · Kalibratie · Drogen · Notities en foto · Gearchiveerd.
+- **ID**: bij nieuw/dupliceren het volgende vrije nummer; `f16` wordt `F016`. Bij bewerken kun je
+  hernoemen, met een waarschuwing dat sample en slicerprofiel dan ook moeten veranderen.
+- **Merk** met suggesties uit je bestaande merken. **Materiaal** met suggesties uit §3.4 plus je
+  eigen materialen.
+- **Kleur**: kleurkiezer en hexveld, aan elkaar gekoppeld; `3eb489` en `#abc` worden genormaliseerd.
+- **Afwerking** als keuzelijst. Bij Multicolor verschijnt een lijst met extra kleuren.
+- **Slicerprofiel** volgt automatisch `{id} {merk} {type} {kleur}` zolang je het niet zelf aanpast.
+  Knop "Standaard" zet de voorgestelde naam terug.
+- **Kalibratiedatum** met knop "Vandaag".
+- **Getallen** zijn tekstvelden met numeriek toetsenbord, komma en punt allebei goed (zie What failed).
+- **Validatie** eerst in de browser, daarna de server. Serverfouten (422) worden per veld in het
+  Nederlands getoond; een ID-conflict (409) bij het ID-veld. Het formulier scrolt naar de eerste fout.
+- **Sluiten** (✕, Annuleren, Esc) vraagt om bevestiging als er iets gewijzigd is.
+- Op een touchscreen geen autofocus, zodat het toetsenbord het formulier niet meteen bedekt.
+
+**Dupliceren** neemt merk, materiaal, afwerking, kleur (als startpunt), temperaturen, retractie,
+max volumetric speed en drogen over. Kleurnaam, flow ratio, pressure advance, kalibratiedatum,
+notities en foto blijven leeg: die horen bij één spoel.
+
+**"Gekalibreerd"** betekent nu: flow ratio of pressure advance is ingevuld. Retractie en max
+volumetric speed tellen niet meer mee, omdat ze bij dupliceren worden overgenomen. Anders zou een vers
+duplicaat ten onrechte "gekalibreerd" heten.
+
+**Kaart**: Bewerken en Dupliceren werken nu. Nieuwe knop **Archiveren / Terugzetten**.
+
+**Foto's**:
+- De upload gebeurt na het opslaan van het filament, zodat het ook bij een nieuw filament werkt.
+- Bestandsnaam `F016-<8 hex>.jpg`. Een nieuwe foto krijgt een nieuwe URL, dus de browser mag lang
+  cachen. De oude foto wordt verwijderd.
+- Grenzen: max. 20 MB, max. 60 megapixel (beschermt tegen een afbeelding die als "decompression
+  bomb" geheugen opvreet). PNG met transparantie krijgt een witte achtergrond.
+- `/photos/` serveert alleen namen in de vorm `F###-xxxxxxxx.jpg`, dus geen toegang tot
+  `filaments.db` of `session_secret`. Getest.
+- **Kleur pikken** gebeurt in de browser: het gemiddelde van 7×7 pixels rond de plek waar je tikt.
+  Werkt al vóór het opslaan, op de lokaal gekozen foto.
+
+### What failed + why
+- **`type="number"` en de decimale komma**: Chrome (Engelse locale) gaf voor `0,97` een lege waarde
+  door, zonder melding. Het getal zou zo stil verloren gaan. Vervangen door tekstvelden met
+  `inputmode="decimal"` en eigen parsing.
+- **Extra kleuren zichtbaar bij afwerking Normaal**: `.editor .field { display:flex }` overschreef
+  het `hidden`-attribuut. Opgelost met `.editor [hidden] { display:none !important }`.
+- **Eenheden op een eigen regel** (label als flexbox). Label en eenheid staan nu in één `<span>`.
+  "Nozzle overige lagen" ingekort tot "Nozzle overig", zodat de velden op één lijn staan.
+- **Dubbele listener**: een tekstvervanging plaatste de klik-handler van "+ Nieuw" ook in `render()`
+  (zou bij elke render een extra handler toevoegen). Meteen gevonden en verwijderd.
+- **Testfouten (niet in de app)**: de selector `button[type=submit]` raakte ook de verborgen
+  uitlogknop, en een gesloten `<dialog>` is nooit "visible". Allebei in de test aangepast.
+- **Docker-daemon was gestopt** na een herstart van de cloudomgeving. Opnieuw gestart; geen gevolgen
+  voor de code.
+- **Niet ondersteund: HEIC.** Pillow leest HEIC (iPhone-formaat) niet zonder extra plugin. iOS Safari
+  zet foto's bij uploaden normaal om naar JPEG; lukt dat niet, dan krijg je een duidelijke foutmelding.
+
+### Browsertests draaien
+```bash
+DATA_DIR=./data uvicorn app.main:app --port 8090
+```
+Voorbeelddata laden (tot onderdeel 5 via `POST /api/filaments`), dan:
+```bash
+node tests/e2e/wheel.e2e.js
+```
+```bash
+SAMPLE_JPG=/pad/naar/foto.jpg node tests/e2e/form.e2e.js
+```
+`form.e2e.js` verwacht een verse database met precies de 15 voorbeeldfilamenten. De foto moet een rood
+vlak in het midden hebben (de test controleert het kleur pikken).
+
+### Next step
+**Onderdeel 5: import/export.**
+- `GET /api/export?format=json|csv`.
+- `POST /api/import?dry_run=true|false`, met per regel nieuw / gewijzigd / overgeslagen (+ reden).
+- Voorbeeldweergave in de app vóór opslaan; knoppen voor export en import in de app.
+- `seed/example.csv` wordt dan importeerbaar via de app.
+- Het tijdelijke seed-script is dan niet meer nodig.
