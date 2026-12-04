@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Filament-wiel</title>
+  <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="/static/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="/static/icons/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Filament">
   <link rel="stylesheet" href="/static/style.css">
   <script type="module" src="/static/app.js"></script>
 </head>
@@ -38,7 +45,9 @@
         <svg id="wheel" class="wheel"></svg>
       </div>
       <p id="ring-legend" class="ring-legend"></p>
-      <p class="hint">Sleep of scroll om te draaien · klik op een kleur · ← → voor het volgende segment</p>
+      <p id="finish-legend" class="finish-legend" hidden></p>
+      <p class="hint hint-mouse">Sleep of scroll om te draaien · klik op een kleur · ← → voor het volgende segment</p>
+      <p class="hint hint-touch">Veeg links/rechts om te draaien · tik op een kleur</p>
     </section>
 
     <section id="card" class="card" aria-live="polite">

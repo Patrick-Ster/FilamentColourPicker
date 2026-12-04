@@ -7,6 +7,7 @@ import html
 import json
 import logging
 import os
+import posixpath
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +25,8 @@ from .models import Filament, FilamentIn, default_profile, normalize_id
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
 EXAMPLE_CSV = Path(__file__).resolve().parent.parent / "seed" / "example.csv"
-PUBLIC_PATHS = {"/healthz", "/login"}
+PUBLIC_PATHS = {"/healthz", "/login", "/static/manifest.webmanifest", "/favicon.ico"}
+PUBLIC_PREFIXES = ("/static/icons/",)
 log = logging.getLogger("filament-wiel")
 
 COLUMNS = (
@@ -115,7 +117,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def require_login(request: Request, call_next):
         cfg: auth.AuthConfig = request.app.state.auth
         request.state.user = None
-        if request.url.path in PUBLIC_PATHS or not auth.login_required(cfg, request):
+        # Normaliseren zodat /static/icons/..%2Fapp.js niet als openbaar pad telt.
+        path = posixpath.normpath(request.url.path)
+        if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES) or not auth.login_required(cfg, request):
             return await call_next(request)
         if not cfg.configured:
             msg = "Toegang van buitenaf staat uit: stel AUTH_USERNAME en AUTH_PASSWORD in."
@@ -414,6 +418,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def deep_link(fid: str):
         # De frontend leest het ID uit de URL en selecteert het filament.
         return FileResponse(index_file)
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return FileResponse(STATIC_DIR / "icons" / "favicon.png", media_type="image/png")
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 

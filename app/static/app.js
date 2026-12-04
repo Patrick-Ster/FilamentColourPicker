@@ -112,8 +112,22 @@ function render() {
     wheel.setRings(items.length ? [{ key: "filter", label: "", items }] : []);
     legend.textContent = "";
   }
+  renderFinishLegend();
   // Selectie in het wiel tonen als die er (nog) in staat.
   if (state.selected && !state.selected.archived) wheel.select(state.selected.id, { animate: false, silent: true });
+}
+
+// Legenda van de speciale afwerkingen die nu in het wiel staan.
+const LEGEND_ORDER = ["silk", "transparent", "glitter", "multicolor"];
+function renderFinishLegend() {
+  const present = new Set(visible().map((f) => f.finish).filter(Boolean));
+  const items = LEGEND_ORDER.filter((k) => present.has(k));
+  const el = $("#finish-legend");
+  el.hidden = !items.length;
+  el.innerHTML = items.map((k) => {
+    const demo = { finish: k, color_hex: "#7E8CA3", extra_colors: ["#E53935", "#FDD835", "#43A047"] };
+    return `<span class="legend-item"><span class="swatch fin-${k}" style="${esc(ballStyle(demo))}"></span>${FINISH_LABEL[k]}</span>`;
+  }).join("");
 }
 
 function chip(key, label) {
@@ -159,6 +173,12 @@ function showFilament(f) {
   const url = `/f/${f.id}`;
   if (location.pathname !== url) history.replaceState(null, "", url);
   document.title = `${f.id} ${f.brand} ${f.material} ${f.color_name} · Filament-wiel`;
+  // Zoekbalk gelijk houden met de selectie, behalve terwijl je erin typt.
+  const input = document.getElementById("search");
+  if (document.activeElement !== input) {
+    input.value = f.id;
+    document.getElementById("search-msg").textContent = "";
+  }
   renderCard(f);
 }
 
@@ -167,13 +187,29 @@ function val(v, unit = "", digits = 0) {
   return typeof v === "number" ? `${nf(digits).format(v)}${unit}` : `${v}${unit}`;
 }
 
+// Achtergrond voor kleurbol/swatch, in dezelfde stijl als de wielsegmenten.
+const CHECKER = "repeating-conic-gradient(#9a9a9a 0 25%, #dedede 0 50%) 0 0 / 10px 10px";
 function ballStyle(f) {
-  if (f.finish === "multicolor" && f.extra_colors?.length) {
-    const cs = [f.color_hex, ...f.extra_colors];
-    return `background: conic-gradient(${cs.map((c, i) => `${c} ${(i / cs.length) * 100}% ${((i + 1) / cs.length) * 100}%`).join(",")})`;
+  const c = f.color_hex;
+  switch (f.finish) {
+    case "multicolor": {
+      const cs = [c, ...(f.extra_colors || [])];
+      return `background: conic-gradient(${cs.map((x, i) => `${x} ${(i / cs.length) * 100}% ${((i + 1) / cs.length) * 100}%`).join(",")})`;
+    }
+    case "silk":
+      return `background: linear-gradient(135deg, rgb(255 255 255 / 0) 0%, rgb(255 255 255 / .6) 45%, rgb(255 255 255 / .6) 55%, rgb(0 0 0 / .25) 100%), ${c}`;
+    case "glitter":
+      return `background: radial-gradient(circle, rgb(255 255 255 / .9) 0 1.2px, transparent 1.6px) 0 0 / 9px 9px, ` +
+        `radial-gradient(circle, rgb(255 255 255 / .7) 0 0.9px, transparent 1.3px) 4px 5px / 9px 9px, ${c}`;
+    case "transparent":
+      return `background: repeating-linear-gradient(45deg, rgb(255 255 255 / .45) 0 3px, transparent 3px 8px), ` +
+        `linear-gradient(${c}99, ${c}99), ${CHECKER}`;
+    default:
+      return `background: ${c}`;
   }
-  return `background: ${f.color_hex}`;
 }
+
+const finishClass = (f) => (f.finish ? ` fin-${f.finish}` : "");
 
 const FINISH_LABEL = { matte: "mat", silk: "silk", transparent: "transparant", glitter: "glitter", multicolor: "multicolor" };
 
@@ -208,7 +244,7 @@ function renderCard(f) {
 
   $("#card").innerHTML = `
     <div class="card-head">
-      <div class="ball" style="${esc(ballStyle(f))}" title="${esc(f.color_hex)}"></div>
+      <div class="ball${finishClass(f)}" style="${esc(ballStyle(f))}" title="${esc(f.color_hex)}"></div>
       <div>
         <h2>${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</h2>
         <div class="meta"><strong>${esc(f.id)}</strong>${badges}</div>
@@ -320,7 +356,7 @@ function renderResults() {
     const li = document.createElement("li");
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(i === activeResult));
-    li.innerHTML = `<span class="swatch" style="${esc(ballStyle(f))}"></span>
+    li.innerHTML = `<span class="swatch${finishClass(f)}" style="${esc(ballStyle(f))}"></span>
       <span class="rid">${esc(f.id)}</span>
       <span class="rname">${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</span>
       ${f.archived ? '<span class="tag">gearchiveerd</span>' : ""}`;

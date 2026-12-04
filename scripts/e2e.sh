@@ -1,0 +1,37 @@
+#!/bin/sh
+# Draait alle browsertests tegen een tijdelijke server met een eigen, lege database.
+# Nodig: Python-omgeving met requirements-dev.txt, Node.js en Playwright (npm i -D playwright).
+#   sh scripts/e2e.sh
+set -e
+cd "$(dirname "$0")/.."
+PORT="${E2E_PORT:-8099}"
+TMP="$(mktemp -d)"
+export BASE_URL="http://127.0.0.1:$PORT" SHOTS_DIR="$TMP/shots/" SAMPLE_JPG="$PWD/tests/e2e/sample.jpg"
+mkdir -p "$SHOTS_DIR"
+
+start() {
+  rm -rf "$TMP/data"
+  DATA_DIR="$TMP/data" uvicorn app.main:app --host 127.0.0.1 --port "$PORT" >"$TMP/server.log" 2>&1 &
+  PID=$!
+  for _ in $(seq 1 50); do curl -sf "$BASE_URL/healthz" >/dev/null && return; sleep 0.2; done
+  echo "Server start niet, zie $TMP/server.log" >&2; exit 1
+}
+seed() { curl -sf -F "file=@seed/example.csv" "$BASE_URL/api/import?dry_run=false" >/dev/null; }
+stop() { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; }
+trap stop EXIT
+
+FAILED=0
+run() {
+  echo "== $1"
+  OUT="$(node "tests/e2e/$1")" || FAILED=1
+  echo "$OUT"
+  echo "$OUT" | grep -q "^FAIL" && FAILED=1 || true
+}
+
+start; run transfer.e2e.js; stop     # verwacht een lege database
+start; run many.e2e.js; stop         # maakt zelf 80 filamenten aan
+start; seed; run wheel.e2e.js; stop
+start; seed; run form.e2e.js; stop
+
+echo "Screenshots: $SHOTS_DIR"
+[ "$FAILED" = 0 ] && echo "Alle browsertests geslaagd" || { echo "Er zijn browsertests mislukt"; exit 1; }

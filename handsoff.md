@@ -7,7 +7,7 @@ Bouwvolgorde (spec §10): (1) backend + datamodel + API-tests, (2) Docker, (3) w
 (4) beheerformulier + foto's, (5) import/export, (6) speciale kleuren + mobiel.
 
 ## Where things stand
-Onderdelen 1 t/m 5 zijn af, plus **login voor toegang van buitenaf** (vervangt basic auth) en
+**Alle zes onderdelen zijn af** (bouwvolgorde compleet, acceptatiecriteria §9 nagelopen), plus **login voor toegang van buitenaf** (vervangt basic auth) en
 **standaardweergave = ringen**. Zie de secties onderaan; de laatste sectie is de actuele stand.
 
 **Onderdeel 1 (backend + datamodel + API-tests) is af.** 55 tests slagen (`pytest`).
@@ -606,3 +606,111 @@ Screenshots: `docs/screenshots/import-voorbeeld.png`, `docs/screenshots/import-m
 - Touch op een echte telefoon: slepen/scrollen, en de pagina blijft scrollbaar naast het wiel.
 - PWA-manifest + icoon (snelkoppeling op het beginscherm van de telefoon).
 - Opruimen: de tijdelijke `docker exec`-instructie vervalt; README met installatie en gebruik.
+
+---
+
+## Onderdeel 6 — Speciale kleuren, mobiel, acceptatiecriteria, README
+
+### The goal
+Afwerking (spec §10 stap 6): speciale afwerkingen goed herkenbaar, bruikbaar op een telefoon en met 60+
+filamenten, de acceptatiecriteria uit §9 nalopen, en een README met installatie en gebruik.
+
+### Where things stand
+Af. De bouwvolgorde uit de spec is hiermee compleet.
+- **105 pytest-tests** slagen.
+- **Alle vier browsersuites** slagen via `scripts/e2e.sh`: transfer, many (nieuw), wheel, form.
+- **Docker-image** gecontroleerd:
+  - healthy;
+  - manifest `application/manifest+json`;
+  - iconen en favicon openbaar van buitenaf;
+  - `/static/app.js` van buitenaf → 303 naar login.
+
+**Acceptatiecriteria §9:**
+
+| Criterium | Resultaat | Hoe getest |
+|---|---|---|
+| `docker compose up` → app draait, data blijft na herstart | OK | image + volume, healthcheck; onderdeel 2 |
+| Zoeken `F012` en `f12` → juiste filament | OK | pytest + wheel.e2e |
+| `/f/F012` opent direct dat filament | OK | wheel.e2e |
+| Wiel: slepen, scrollen, klikken, ← →, snapt naar segment | OK | wheel.e2e (muis), many.e2e (touch via CDP) |
+| Gesorteerd op tint, neutrale kleuren in eigen sector | OK | test_colors + wheel.e2e |
+| Ringen/Filter wisselen, keuze onthouden | OK | wheel.e2e (localStorage na reload) |
+| Silk/transparant/glitter/multicolor herkenbaar | OK | screenshots `afwerkingen.png`, legenda |
+| Toevoegen, bewerken, dupliceren, archiveren, verwijderen + validatie | OK | form.e2e + pytest |
+| Foto uploaden, verkleinen, kleur pikken | OK | test_photos + form.e2e (`sample.jpg`) |
+| Import met voorbeeldweergave, export JSON/CSV | OK | test_transfer + transfer.e2e |
+| Bruikbaar op 360 px | OK | many.e2e mobiel, `veel-mobiel.png` |
+| Login alleen van buitenaf | OK | test_auth |
+| Bruikbaar met 60+ filamenten | OK | many.e2e: 80 filamenten, 7 materialen |
+
+Niet getest op een échte telefoon: touch is getest met CDP-touch-events in Chromium. Safari/iOS niet getest.
+
+Screenshots: `docs/screenshots/veel-ringen.png`, `veel-filter.png`, `veel-mobiel.png`, `afwerkingen.png`.
+
+### Files involved
+| Bestand | Wat |
+|---|---|
+| `app/static/wheel.js` | touch: horizontaal vegen draait het wiel |
+| `app/static/app.js` | kleurbol per afwerking, legenda, zoekveld volgt selectie |
+| `app/static/index.html` | legenda, hints muis/touch, manifest/iconen/theme-color |
+| `app/static/style.css` | `touch-action: pan-y`, legenda, hints, matte bol |
+| `app/static/manifest.webmanifest`, `app/static/icons/*` | nieuw: PWA-manifest en iconen |
+| `app/templates/login.html` | favicon + apple-touch-icon |
+| `app/main.py` | openbare paden voor manifest/iconen, padnormalisatie, `/favicon.ico` |
+| `scripts/make_icons.py` | nieuw: genereert de iconen (Pillow) |
+| `scripts/e2e.sh` | nieuw: draait alle browsertests met tijdelijke servers |
+| `tests/test_auth.py` | test openbare iconen/manifest, rest niet |
+| `tests/e2e/many.e2e.js`, `tests/e2e/sample.jpg` | nieuw: 80 filamenten + touch; testfoto |
+| `README.md` | nieuw: installatie, configuratie, gebruik, import/export, back-up, problemen, ontwikkeling |
+
+### What changed
+**Touch / mobiel**
+- Het wiel had `touch-action: none`, waardoor je op een telefoon de pagina niet kon scrollen als je
+  vinger op het wiel stond (en dat is de volle breedte). Nu `pan-y`:
+  - **verticaal vegen** scrollt de pagina;
+  - **horizontaal vegen** draait de ring waar je begint (afstand langs de boog → hoek);
+  - **tikken** selecteert.
+- Muis blijft hoekgebaseerd slepen.
+- Hint past zich aan: muis "Sleep of scroll…", touch "Veeg links/rechts…".
+- Het zoekveld toont het ID van het gekozen filament (behalve tijdens typen).
+
+**Speciale afwerkingen**
+- Kleurbol op de kaart en in zoekresultaten per afwerking:
+  - silk: glansverloop;
+  - glitter: stippen;
+  - transparant: strepen + doorschijnend;
+  - multicolor: kleurwaaier;
+  - matte: vlak, zonder glans.
+- **Legenda** onder het wiel met alleen de afwerkingen die in beeld zijn.
+- Matte blijft in het wiel bewust gewoon (anders te druk); verschil staat op de kaart.
+
+**PWA**
+- Manifest + iconen (192/512, maskable, apple-touch-icon, favicon): "Toevoegen aan beginscherm" opent
+  de app zonder adresbalk.
+- Manifest en iconen zijn openbaar, zodat de telefoon ze ook vóór de login kan ophalen.
+
+**Beveiliging**
+- Bij het openbaar maken van `/static/icons/` bleek dat `/static/icons/..%2Fapp.js` met een prefix-check
+  langs de login zou komen. Het pad wordt nu eerst genormaliseerd (`posixpath.normpath`). Gecontroleerd
+  met ruwe socket-requests: alle varianten → 303.
+
+**README**: installatie via Portainer Web editor (data op `/mnt/internemedia/filament-wiel`,
+`AUTH_PASSWORD` als stackvariabele), configuratie, cloudflared, gebruik, CSV-kolommen, back-up,
+probleemoplossing, ontwikkeling en API-overzicht.
+
+### What failed + why
+- **Pagina scrollde niet op mobiel**: `touch-action: none` op een wiel van volle breedte. Opgelost met
+  `pan-y` + horizontaal vegen (zie boven).
+- **Padtrucje langs de login** (`..%2F`): gevonden en gedicht vóór het commit; test toegevoegd.
+- **Playwright `fullPage`-screenshot zet touch-emulatie uit**: daarna gaven tests rare resultaten. Dit is
+  een eigenschap van de testtool, geen bug in de app. De tests maken nu alleen viewport-screenshots.
+- **Klik op een smal segment (4,5° bij 80 filamenten)** miste in de test via het midden van de
+  bounding box. De test rekent nu het middelpunt van het segment uit: 5/5 raak.
+
+### Next step
+Bouwvolgorde is af. Mogelijke vervolgstappen (alleen als je ze wilt):
+- **Testen op je eigen telefoon** (vooral iOS/Safari) en melden wat niet lekker voelt.
+- QR-labels printen per sample die naar `/f/F012` wijzen.
+- Automatische back-up van `/mnt/internemedia/filament-wiel` (bv. via een Home Assistant-automatisering
+  of cron).
+- Spoelvoorraad/gewicht bijhouden (valt buiten de huidige spec).

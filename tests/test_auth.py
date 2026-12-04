@@ -161,3 +161,14 @@ def test_secret_file_permissions(tmp_path):
         pass
     f = tmp_path / "data" / "session_secret"
     assert f.exists() and oct(f.stat().st_mode & 0o777) == "0o600"
+
+
+def test_icons_and_manifest_public_rest_not(app):
+    with TestClient(app, client=PUBLIC) as c:
+        assert c.get("/static/icons/icon-192.png").status_code == 200
+        assert c.get("/favicon.ico").status_code == 200
+        r = c.get("/static/manifest.webmanifest")
+        assert r.status_code == 200 and r.json()["short_name"] == "Filament"
+        # alles daarbuiten blijft dicht
+        assert c.get("/static/app.js", follow_redirects=False).status_code == 303
+        assert c.get("/static/icons/../app.js", follow_redirects=False).status_code in (303, 404)

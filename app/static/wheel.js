@@ -293,7 +293,7 @@ export class Wheel {
   // ---------- invoer ----------
   _point(e) {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse());
-    return { r: Math.hypot(p.x, p.y), a: (Math.atan2(p.x, -p.y) * 180) / Math.PI };
+    return { x: p.x, r: Math.hypot(p.x, p.y), a: (Math.atan2(p.x, -p.y) * 180) / Math.PI };
   }
 
   _ringAt(radius) {
@@ -308,17 +308,27 @@ export class Wheel {
     this._cancelAnim();
     this.svg.setPointerCapture(e.pointerId);
     const segEl = e.target.closest && e.target.closest(".seg");
-    this.drag = { id: e.pointerId, ring, lastA: p.a, moved: 0, segEl };
+    // Touch: horizontaal vegen draait het wiel (verticaal scrolt de pagina, via touch-action: pan-y).
+    // Muis/pen: rond slepen, het wiel volgt de hoek van de cursor.
+    const swipe = e.pointerType === "touch";
+    this.drag = { id: e.pointerId, ring, lastA: p.a, lastX: p.x, moved: 0, segEl, swipe };
   }
 
   _onMove(e) {
     const d = this.drag;
     if (!d || d.id !== e.pointerId) return;
     const p = this._point(e);
-    let delta = p.a - d.lastA;
-    if (delta > 180) delta -= 360;
-    if (delta < -180) delta += 360;
+    let delta;
+    if (d.swipe) {
+      // Booglengte → hoek op de middenstraal van de ring: de bovenkant van het wiel volgt de vinger.
+      delta = ((p.x - d.lastX) / ((d.ring.r0 + d.ring.r1) / 2)) * (180 / Math.PI);
+    } else {
+      delta = p.a - d.lastA;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+    }
     d.lastA = p.a;
+    d.lastX = p.x;
     d.moved += Math.abs(delta);
     if (d.moved < DRAG_THRESHOLD_DEG) return;
     d.ring.rot += delta;
