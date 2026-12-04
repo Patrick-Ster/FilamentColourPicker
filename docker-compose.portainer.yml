@@ -1,0 +1,26 @@
+# Voor Portainer → Stacks → Add stack → Web editor: plak dit bestand.
+# Docker bouwt de image rechtstreeks vanaf GitHub (geen lokale broncode nodig).
+# Bijwerken naar de nieuwste versie: stack openen → "Update the stack" met "Re-pull image and redeploy"
+# (of op de host: docker compose build --no-cache && docker compose up -d).
+services:
+  filament-wiel:
+    build:
+      context: https://github.com/Patrick-Ster/FilamentColourPicker.git#main
+    image: filament-wiel:latest
+    container_name: filament-wiel
+    ports:
+      - "8090:8090"
+    volumes:
+      # Database (filaments.db) en foto's komen in deze map op de host.
+      - /mnt/internemedia/filament-wiel:/data
+    environment:
+      - TZ=Europe/Amsterdam
+      # Eigenaar van de bestanden in /mnt/internemedia/filament-wiel. Pas aan als die map van een
+      # andere gebruiker moet zijn (bekijk met: ls -ln /mnt/internemedia).
+      - PUID=1000
+      - PGID=1000
+      # Login voor toegang van buitenaf (cloudflared). Vul AUTH_PASSWORD in onder
+      # "Environment variables" in Portainer, niet hier. Leeg = alleen bereikbaar in het thuisnetwerk.
+      - AUTH_USERNAME=${AUTH_USERNAME:-admin}
+      - AUTH_PASSWORD=${AUTH_PASSWORD:-}
+    restart: unless-stopped

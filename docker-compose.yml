@@ -1,3 +1,5 @@
+# Voor bouwen vanuit een checkout van de repo (of Portainer "Repository").
+# Voor de Portainer Web editor: zie docker-compose.portainer.yml.
 services:
   filament-wiel:
     build: .
@@ -8,6 +10,8 @@ services:
       - filament-data:/data
     environment:
       - TZ=Europe/Amsterdam
+      - PUID=1000   # eigenaar van de bestanden in /data
+      - PGID=1000
       # Login voor toegang van buitenaf (cloudflared). Thuis via het IP-adres is geen login nodig.
       # Vul AUTH_PASSWORD in bij "Environment variables" van de Portainer-stack (of in een .env-bestand),
       # niet hier: dit bestand staat op GitHub. Leeg = toegang van buitenaf wordt geweigerd.
