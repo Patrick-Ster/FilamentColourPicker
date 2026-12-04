@@ -41,6 +41,11 @@ button, input { font: inherit; color: inherit; }
   padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface);
   position: sticky; top: 0; z-index: 10;
 }
+.logout { margin: 0 0 0 auto; }
+.logout .btn { padding: .35rem .7rem; font-size: .9rem; }
+@media (max-width: 600px) {
+  .search { order: 3; flex-basis: 100%; max-width: none; }
+}
 .logo { font-size: 1.1rem; margin: 0; white-space: nowrap; }
 .search { position: relative; flex: 1 1 260px; max-width: 520px; }
 .search input {
@@ -167,7 +172,7 @@ button, input { font: inherit; color: inherit; }
 
 @media (max-width: 420px) {
   .topbar { padding: .6rem .75rem; gap: .5rem; }
-  .logo { font-size: 1rem; }
+.logo { font-size: 1rem; }
   .card { padding: .9rem; }
   .values { gap: .3rem .75rem; font-size: .95rem; }
 }

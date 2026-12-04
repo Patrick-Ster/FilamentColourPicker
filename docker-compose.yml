@@ -8,9 +8,12 @@ services:
       - filament-data:/data
     environment:
       - TZ=Europe/Amsterdam
-      # Voor toegang van buitenaf: zet deze twee om de hele app achter basic auth te zetten.
-      # - BASIC_AUTH_USER=admin
-      # - BASIC_AUTH_PASSWORD=verander-mij
+      # Login voor toegang van buitenaf (bv. via cloudflared). In het thuisnetwerk via het
+      # IP-adres is geen login nodig. Zonder deze twee wordt toegang van buitenaf geweigerd.
+      - AUTH_USERNAME=admin
+      - AUTH_PASSWORD=verander-mij
+      # - AUTH_MODE=external   # external (standaard) | always | off
+      # - SESSION_DAYS=30      # hoe lang "Ingelogd blijven" geldig is
     restart: unless-stopped
 
 volumes:

@@ -1,27 +1,30 @@
-"""FastAPI-app: API, statische frontend en (optioneel) basic auth."""
+"""FastAPI-app: API, statische frontend en login voor toegang van buitenaf."""
 
 from __future__ import annotations
 
-import base64
-import binascii
 import datetime as dt
+import html
 import json
+import logging
 import os
-import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Form, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import auth, db
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
+PUBLIC_PATHS = {"/healthz", "/login"}
+log = logging.getLogger("filament-wiel")
 
 COLUMNS = (
     "id", "brand", "material", "color_name", "color_hex", "extra_colors", "finish",
@@ -35,8 +38,10 @@ COLUMNS = (
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
-    basic_auth_user: Optional[str] = None
-    basic_auth_password: Optional[str] = None
+    auth_mode: str = "external"
+    auth_username: Optional[str] = None
+    auth_password: Optional[str] = None
+    session_days: int = 30
 
     @property
     def db_path(self) -> Path:
@@ -50,8 +55,10 @@ class Settings:
     def from_env(cls) -> "Settings":
         return cls(
             data_dir=Path(os.environ.get("DATA_DIR", "/data")),
-            basic_auth_user=os.environ.get("BASIC_AUTH_USER") or None,
-            basic_auth_password=os.environ.get("BASIC_AUTH_PASSWORD") or None,
+            auth_mode=(os.environ.get("AUTH_MODE") or "external").strip().lower(),
+            auth_username=os.environ.get("AUTH_USERNAME") or None,
+            auth_password=os.environ.get("AUTH_PASSWORD") or None,
+            session_days=int(os.environ.get("SESSION_DAYS") or 30),
         )
 
 
@@ -79,38 +86,98 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         settings.photos_dir.mkdir(parents=True, exist_ok=True)
         db.migrate(settings.db_path)
+        app.state.auth = auth.AuthConfig(
+            mode=settings.auth_mode,
+            username=settings.auth_username,
+            password=settings.auth_password,
+            session_days=settings.session_days,
+            secret=auth.load_secret(settings.data_dir),
+        )
+        if settings.auth_mode != "off" and not app.state.auth.configured:
+            log.warning("AUTH_USERNAME/AUTH_PASSWORD niet gezet: toegang van buitenaf wordt geweigerd.")
         yield
 
+    if settings.auth_mode not in ("external", "always", "off"):
+        raise ValueError(f"AUTH_MODE moet external, always of off zijn, niet {settings.auth_mode!r}")
     app = FastAPI(title="Filament-wiel", lifespan=lifespan)
     app.state.settings = settings
+    limiter = auth.FailureLimiter()
 
     def conn():
         return db.connection(settings.db_path)
 
-    # ---------- basic auth ----------
-    if settings.basic_auth_user and settings.basic_auth_password:
-        expected_user = settings.basic_auth_user.encode()
-        expected_pw = settings.basic_auth_password.encode()
+    # ---------- login ----------
+    def wants_json(request: Request) -> bool:
+        return request.url.path.startswith(("/api/", "/photos/"))
 
-        @app.middleware("http")
-        async def basic_auth(request: Request, call_next):
-            # /healthz blijft open zodat de Docker-healthcheck zonder wachtwoord werkt.
-            if request.url.path == "/healthz":
-                return await call_next(request)
-            header = request.headers.get("authorization", "")
-            ok = False
-            if header.lower().startswith("basic "):
-                try:
-                    user, _, pw = base64.b64decode(header[6:]).partition(b":")
-                    ok = secrets.compare_digest(user, expected_user) & secrets.compare_digest(pw, expected_pw)
-                except (binascii.Error, ValueError):
-                    ok = False
-            if not ok:
-                return Response(
-                    status_code=401,
-                    headers={"WWW-Authenticate": 'Basic realm="Filament-wiel", charset="UTF-8"'},
-                )
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        cfg: auth.AuthConfig = request.app.state.auth
+        request.state.user = None
+        if request.url.path in PUBLIC_PATHS or not auth.login_required(cfg, request):
             return await call_next(request)
+        if not cfg.configured:
+            msg = "Toegang van buitenaf staat uit: stel AUTH_USERNAME en AUTH_PASSWORD in."
+            if wants_json(request):
+                return JSONResponse({"detail": msg}, status_code=403)
+            return HTMLResponse(f"<!DOCTYPE html><meta charset=utf-8><title>Geen toegang</title><p>{msg}</p>", status_code=403)
+        user = auth.read_session(cfg, request.cookies.get(auth.COOKIE_NAME))
+        if user:
+            request.state.user = user
+            return await call_next(request)
+        if wants_json(request):
+            return JSONResponse({"detail": "Niet ingelogd"}, status_code=401)
+        target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(f"/login?next={quote(target)}", status_code=303)
+
+    def login_page(next_path: str, error: str = "", code: int = 200) -> HTMLResponse:
+        page = LOGIN_TEMPLATE.read_text(encoding="utf-8")
+        page = page.replace("{{error}}", html.escape(error)).replace("{{next}}", html.escape(next_path))
+        return HTMLResponse(page, status_code=code, headers={"Cache-Control": "no-store"})
+
+    @app.get("/login", include_in_schema=False)
+    def login_form(request: Request, next: Optional[str] = None):
+        next_path = auth.safe_next(next)
+        cfg: auth.AuthConfig = request.app.state.auth
+        if not auth.login_required(cfg, request) or auth.read_session(cfg, request.cookies.get(auth.COOKIE_NAME)):
+            return RedirectResponse(next_path, status_code=303)
+        return login_page(next_path)
+
+    @app.post("/login", include_in_schema=False)
+    def login_submit(
+        request: Request,
+        username: str = Form(""),
+        password: str = Form(""),
+        remember: Optional[str] = Form(None),
+        next: Optional[str] = Form(None),
+    ):
+        cfg: auth.AuthConfig = request.app.state.auth
+        next_path = auth.safe_next(next)
+        ip = auth.client_ip(request)
+        if limiter.blocked(ip):
+            return login_page(next_path, "Te veel mislukte pogingen. Probeer het over een kwartier opnieuw.", 429)
+        if not auth.check_credentials(cfg, username.strip(), password):
+            limiter.fail(ip)
+            log.warning("Mislukte login vanaf %s", ip)
+            return login_page(next_path, "Onjuiste gebruikersnaam of wachtwoord.", 401)
+        limiter.reset(ip)
+        token, max_age = auth.make_session(cfg, remember=bool(remember))
+        resp = RedirectResponse(next_path, status_code=303)
+        resp.set_cookie(
+            auth.COOKIE_NAME, token, max_age=max_age, httponly=True, samesite="lax",
+            secure=auth.is_https(request), path="/",
+        )
+        return resp
+
+    @app.post("/logout", include_in_schema=False)
+    def logout():
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie(auth.COOKIE_NAME, path="/")
+        return resp
+
+    @app.get("/api/session")
+    def session(request: Request):
+        return {"user": request.state.user}
 
     # ---------- helpers ----------
     def fetch(c, fid: str) -> Optional[Filament]:

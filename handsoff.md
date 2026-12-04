@@ -7,7 +7,8 @@ Bouwvolgorde (spec §10): (1) backend + datamodel + API-tests, (2) Docker, (3) w
 (4) beheerformulier + foto's, (5) import/export, (6) speciale kleuren + mobiel.
 
 ## Where things stand
-**Onderdeel 3 (wiel + zoeken + kaart) is af** en **onderdeel 2 (Docker) is af** — zie de secties onderaan.
+Onderdelen 1, 2 en 3 zijn af, plus **login voor toegang van buitenaf** (vervangt basic auth) en
+**standaardweergave = ringen**. Zie de secties onderaan; de laatste sectie is de actuele stand.
 
 **Onderdeel 1 (backend + datamodel + API-tests) is af.** 55 tests slagen (`pytest`).
 Handmatig gecontroleerd met een echte uvicorn-server: `/healthz`, POST zonder ID → `F001`, GET via `f1`.
@@ -226,3 +227,89 @@ De test verwacht de 15 filamenten uit `seed/example.csv`.
 - `POST /api/filaments/{id}/photo` (Pillow, max. 1200 px, EXIF-rotatie), `GET /photos/{bestand}`,
   foto verwijderen bij verwijderen van het filament (staat al in de API), kleur pikken uit de foto.
 - Knop "Nieuw filament" in de topbar.
+
+---
+
+## Tussenstap — Login voor toegang van buitenaf + standaardweergave
+
+### The goal
+Beslissingen §8 van de gebruiker:
+- Van buitenaf bereikbaar via **cloudflared in Home Assistant**, met een **loginpagina**; geen login
+  als je de app in het thuisnetwerk via het IP-adres opent.
+- Standaardweergave: **ringen**.
+
+### Where things stand
+Af. **79 pytest-tests** slagen (waarvan 23 nieuw voor login), de 23 browserchecks slagen nog steeds
+(LAN, zonder login). Ook in Docker met een bridge-netwerk getest:
+
+| Situatie | Resultaat |
+|---|---|
+| `http://<ip>:8090` vanuit het LAN | 200, geen login |
+| Via tunnel (Cloudflare-headers), niet ingelogd | 303 → `/login?next=/f/F001` |
+| Inloggen | 303 → terug naar `/f/F001`, cookie gezet |
+| Via tunnel met cookie | 200 |
+| Uitloggen | terug naar `/login`, cookie weg |
+| Fout wachtwoord | "Onjuiste gebruikersnaam of wachtwoord." |
+
+Screenshots: `docs/screenshots/login-mobile.png`, `docs/screenshots/mobile-ingelogd.png`.
+
+### Files involved
+| Bestand | Wat |
+|---|---|
+| `app/auth.py` | nieuw: extern/intern bepalen, sessiecookie, rem op raden, `safe_next` |
+| `app/templates/login.html` | nieuw: loginpagina (zelfstandig, licht/donker) |
+| `app/main.py` | basic auth vervangen door login-middleware, `/login`, `/logout`, `/api/session` |
+| `app/static/app.js`, `index.html`, `style.css` | standaard ringen; knop Uitloggen (alleen als je ingelogd bent) |
+| `Dockerfile` | `--proxy-headers` eruit, `--no-server-header` erin |
+| `docker-compose.yml` | `AUTH_USERNAME` / `AUTH_PASSWORD` (+ uitgecommentarieerd `AUTH_MODE`, `SESSION_DAYS`) |
+| `tests/test_auth.py` | nieuw; `tests/conftest.py` en `tests/test_api.py` draaien nu als LAN-client |
+
+### What changed
+**Hoe de app "van buitenaf" herkent** (`app/auth.py`):
+- Login verplicht als het request een proxy-header heeft (`Cf-Connecting-Ip`, `Cf-Ray`,
+  `X-Forwarded-For`, `Forwarded`) **of** als het directe IP-adres niet privé/loopback/link-local is.
+- cloudflared draait zelf in je LAN, dus het directe adres is privé; de headers die Cloudflare zelf zet
+  en die een bezoeker niet kan weghalen, maken het verkeer toch "extern". Daarom zijn beide controles nodig.
+- Iemand in het LAN kan alleen zichzelf een login opleggen door zulke headers mee te sturen, niet omzeilen.
+- **Faalt veilig**: zonder `AUTH_USERNAME`/`AUTH_PASSWORD` geeft toegang van buitenaf een 403 met uitleg,
+  zodat de tunnel nooit per ongeluk een open app publiceert.
+- `uvicorn` draait nu **zonder** `--proxy-headers`. Anders zou uvicorn het client-adres vervangen door wat
+  in `X-Forwarded-For` staat.
+
+**Sessie:**
+- Cookie `fw_session`: HttpOnly, SameSite=Lax, `Secure` als de bezoeker via https komt (Cloudflare).
+- HMAC-ondertekend. De sleutel komt uit `SESSION_SECRET` of uit een willekeurige sleutel in
+  `/data/session_secret` (chmod 600), dus sessies overleven een herstart en rebuild.
+- Het wachtwoord zit in de sleutel: wachtwoord wijzigen logt iedereen uit.
+- "Ingelogd blijven" (standaard aan) = 30 dagen (`SESSION_DAYS`). Uit = cookie tot de browser sluit
+  (max. 12 uur).
+- **Rem op raden**: na 10 mislukte pogingen per IP (het echte bezoekers-IP uit `Cf-Connecting-Ip`)
+  15 minuten geblokkeerd (429). Mislukte logins komen in de containerlog.
+- Geen open redirect: `next` mag alleen een lokaal pad zijn.
+
+**Gedrag zonder login:** pagina's sturen door naar `/login`; `/api/*` en `/photos/*` geven 401 JSON.
+Altijd open: `/healthz` en `/login`.
+
+**`AUTH_MODE`**: `external` (standaard), `always` (ook in het LAN), `off` (nooit; alleen als je
+bijvoorbeeld Cloudflare Access ervoor zet).
+
+**Standaardweergave:** `ringen`, ook boven de 60 filamenten. De laatst gekozen weergave wordt nog steeds
+onthouden.
+
+### What failed + why
+- Testadres `203.0.113.7` (documentatiebereik) telt in Python's `ipaddress` als "privé", waardoor tests
+  met een "publiek" IP geen login vroegen. Echte publieke IP's in de tests gezet. In de praktijk speelt dit
+  niet: een bezoeker via de tunnel wordt al aan de Cloudflare-headers herkend.
+- De testclient stuurt een `Secure`-cookie niet terug over `http`; die test draait nu over `https`.
+- Op mobiel stond Uitloggen op een eigen regel. Nu naast de titel, met het zoekveld eronder.
+
+### Instellen met cloudflared in Home Assistant
+1. In `docker-compose.yml` (of de Portainer-stack) `AUTH_USERNAME` en een sterk `AUTH_PASSWORD` invullen
+   en de stack opnieuw deployen.
+2. In de cloudflared-add-on een hostname toevoegen die naar `http://<ip-van-docker-host>:8090` wijst
+   (bij de Cloudflared-add-on van Tobias Brenner: `additional_hosts`).
+3. Openen via de publieke hostname → loginpagina. Via `http://<ip>:8090` thuis → direct de app.
+
+### Next step
+**Onderdeel 4: beheerformulier + foto's** (zie de vorige sectie). Het ID-formaat hangt af van het
+antwoord op de open vraag over de nummering van de samples (§8.3).

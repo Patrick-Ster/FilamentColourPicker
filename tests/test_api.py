@@ -1,12 +1,10 @@
-import base64
-
 import pytest
 from fastapi.testclient import TestClient
 
 from app import db
 from app.main import Settings, create_app
 
-from .conftest import make
+from .conftest import LAN, make
 
 
 def test_healthz(client):
@@ -20,9 +18,9 @@ def test_migrations_idempotent(settings, client):
 
 
 def test_data_persists_across_app_restart(settings):
-    with TestClient(create_app(settings)) as c:
+    with TestClient(create_app(settings), client=LAN) as c:
         make(c, id="F012")
-    with TestClient(create_app(settings)) as c:
+    with TestClient(create_app(settings), client=LAN) as c:
         assert c.get("/api/filaments/F012").status_code == 200
 
 
@@ -203,14 +201,3 @@ def test_deep_link_and_index(client):
         assert "text/html" in r.headers["content-type"]
 
 
-def test_basic_auth(tmp_path):
-    s = Settings(data_dir=tmp_path, basic_auth_user="admin", basic_auth_password="geheim")
-    with TestClient(create_app(s)) as c:
-        assert c.get("/healthz").status_code == 200
-        r = c.get("/api/filaments")
-        assert r.status_code == 401
-        assert "Basic" in r.headers["www-authenticate"]
-        bad = base64.b64encode(b"admin:fout").decode()
-        assert c.get("/api/filaments", headers={"Authorization": f"Basic {bad}"}).status_code == 401
-        assert c.get("/api/filaments", auth=("admin", "geheim")).status_code == 200
-        assert c.get("/", auth=("admin", "geheim")).status_code == 200

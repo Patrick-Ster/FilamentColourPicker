@@ -3,7 +3,6 @@ import { Wheel } from "./wheel.js";
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
 const ALL = "__alle__";
-const MANY = 60; // vanaf zoveel filamenten is "filter" de standaardweergave
 
 const $ = (sel) => document.querySelector(sel);
 const state = {
@@ -83,7 +82,7 @@ function materialGroups() {
 function render() {
   const groups = materialGroups();
   if (!state.view) {
-    state.view = localStorage.getItem(VIEW_KEY) || (visible().length >= MANY ? "filter" : "rings");
+    state.view = localStorage.getItem(VIEW_KEY) || "rings";
   }
   document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.view === state.view)));
 
@@ -358,8 +357,18 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "/" ) { searchInput.focus(); e.preventDefault(); }
 });
 
+// ---------- sessie ----------
+async function showSession() {
+  try {
+    const { user } = await api("/api/session");
+    $("#logout").hidden = !user;
+    if (user) $("#logout button").title = `Ingelogd als ${user}`;
+  } catch {}
+}
+
 // ---------- start ----------
 async function start() {
+  showSession();
   try {
     await load();
   } catch (e) {

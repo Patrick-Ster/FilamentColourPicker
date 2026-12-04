@@ -9,9 +9,13 @@ def settings(tmp_path):
     return Settings(data_dir=tmp_path / "data")
 
 
+LAN = ("192.168.1.20", 50000)
+
+
 @pytest.fixture
 def client(settings):
-    with TestClient(create_app(settings)) as c:
+    # Standaard een client in het thuisnetwerk: geen login nodig.
+    with TestClient(create_app(settings), client=LAN) as c:
         yield c
 
 
