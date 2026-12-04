@@ -18,6 +18,8 @@ Bladeren gaat via een draaibaar kleurenwiel.
   max volumetric speed, droogadvies, notities en foto.
 - **Beheer** in de app: toevoegen, bewerken, dupliceren, archiveren, verwijderen; foto uploaden en
   kleur pikken uit de foto.
+- **Voorraad** per spool: wegen geeft het restant, met "bijna op"-melding, gedimde segmenten voor
+  filament dat op is en een voorraadlijst.
 - **Import/export** in JSON en CSV (ook Excel), met voorbeeldweergave vóór het opslaan.
 - **Login** alleen voor toegang van buitenaf (bv. via cloudflared); thuis via het IP-adres geen login.
 - **Telefoonvriendelijk**, licht en donker thema, toe te voegen aan het beginscherm.
@@ -79,6 +81,7 @@ De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan
 | `AUTH_USERNAME` | — | gebruikersnaam voor de loginpagina |
 | `AUTH_PASSWORD` | — | wachtwoord; **leeg = toegang van buitenaf geweigerd** |
 | `AUTH_MODE` | `external` | `external`: login alleen van buitenaf · `always`: altijd · `off`: nooit |
+| `LOW_STOCK_GRAMS` | `150` | onder dit restant (in gram, alle spools samen) telt een filament als "bijna op" |
 | `SESSION_DAYS` | `30` | hoe lang "Ingelogd blijven" geldig is |
 | `SESSION_SECRET` | willekeurig | sleutel voor sessiecookies (anders bewaard in `/data/session_secret`) |
 | `TZ` | — | tijdzone, bv. `Europe/Amsterdam` |
@@ -111,17 +114,43 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
 - **Op het beginscherm** (telefoon): Chrome → menu → *Toevoegen aan startscherm*; Safari → Delen →
   *Zet op beginscherm*.
 
+## Voorraad
+
+Per filament houd je één of meer spools bij. Het restant bepaal je met een keukenweegschaal.
+
+1. **+ Spool** op de kaart: netto gewicht (van het etiket, meestal 1000 g) en het **gewicht van de lege
+   spool**. Dat laatste vult de app voortaan in bij hetzelfde merk.
+2. **Gewogen**: zet de spool op de weegschaal en vul het getal in. Restant = weegschaal − lege spool.
+3. **− Verbruik** (optioneel): trek tussendoor het gewicht van een print af (uit de slicer). De volgende
+   keer wegen corrigeert afwijkingen.
+
+| Status | Betekenis |
+|---|---|
+| dicht | nog in de verpakking; restant = netto gewicht |
+| open | aangebroken; wordt automatisch gezet bij wegen of verbruik |
+| op | restant 0; telt niet meer mee, blijft als historie onder "lege spools" |
+
+- **Kaart**: per spool restant, percentage, balkje (oranje = bijna op), datum gewogen/geopend/gedroogd.
+- **Wiel**: filament waarvan alle spools op zijn, wordt gedimd. Het keuzemenu naast Ringen/Filter toont
+  *Alle filamenten*, *Op voorraad* of *Bijna op of op* (wordt onthouden; alleen zichtbaar zodra je
+  voorraad bijhoudt).
+- **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
+  openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
+- Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
 ## Import en export
 
 **⇅ Import/export** in de app, of via de API.
 
-- **Export JSON**: volledige back-up van alle filamenten.
-- **Export CSV**: voor Excel (UTF-8 met BOM).
+- **Export JSON**: volledige back-up van alle filamenten, inclusief voorraad (`spools` per filament).
+- **Export CSV**: voor Excel (UTF-8 met BOM), zonder voorraad.
 - **Foto's** zitten niet in de export; neem `/data/photos` mee in je back-up.
 - **Import CSV/JSON**: eerst een overzicht per regel (nieuw / gewijzigd met oud → nieuw / ongewijzigd /
   fout), daarna pas opslaan. Foute regels worden overgeslagen.
 - **Ontbrekende kolommen blijven ongemoeid.** Een CSV met alleen `id;flow_ratio;pressure_advance` werkt
   alleen die waarden bij.
+- **Voorraad importeren** kan alleen met JSON. Staat `spools` bij een filament, dan vervangt die lijst de
+  huidige spools; ontbreekt de sleutel, dan blijft de voorraad ongemoeid.
 - **CSV-formaat**: `,` `;` of tab, decimale komma mag, UTF-8 of Windows-1252.
 
 Kolommen (zoals [`seed/example.csv`](seed/example.csv)):
@@ -183,8 +212,9 @@ sh scripts/e2e.sh
 | `app/auth.py` | login, sessies, intern/extern |
 | `app/photos.py` | foto's verkleinen en opslaan |
 | `app/transfer.py` | import/export |
+| `app/spools.py` | voorraad: spools, restant, status |
 | `app/colors.py` | hex → HSL, wielvolgorde |
-| `app/static/` | frontend zonder build-stap: `wheel.js`, `app.js`, `form.js`, `transfer.js`, `style.css` |
+| `app/static/` | frontend zonder build-stap: `wheel.js`, `app.js`, `form.js`, `transfer.js`, `stock.js`, `style.css` |
 | `tests/` | pytest (API) en `tests/e2e/` (Playwright) |
 | `handsoff.md` | voortgang en keuzes per onderdeel |
 
@@ -196,6 +226,12 @@ API-overzicht: `http://<server>:8090/docs`.
 | GET/PUT/DELETE | `/api/filaments/{id}` | één filament |
 | POST | `/api/filaments` | toevoegen (zonder `id` → volgende vrije) |
 | GET | `/api/next-id` | volgend vrij ID |
+| GET/POST | `/api/filaments/{id}/spools` | spools van een filament / spool toevoegen |
+| PUT/DELETE | `/api/spools/{nr}` | spool wijzigen/verwijderen |
+| POST | `/api/spools/{nr}/weigh` | `{"gross": 640, "tare_weight": 180}` → restant 460 g |
+| POST | `/api/spools/{nr}/use` | `{"grams": 42}` → verbruik aftrekken |
+| GET | `/api/tare?brand=eSun` | laatst gebruikte gewicht lege spool voor dit merk |
+| GET | `/api/stock.csv` | voorraadlijst |
 | POST/DELETE | `/api/filaments/{id}/photo` | foto uploaden/verwijderen |
 | GET | `/photos/{bestand}` | foto |
 | GET | `/api/export?format=json\|csv` | export |

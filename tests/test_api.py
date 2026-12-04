@@ -13,8 +13,8 @@ def test_healthz(client):
 
 def test_migrations_idempotent(settings, client):
     # client heeft al gemigreerd; opnieuw draaien verandert niets
-    assert db.migrate(settings.db_path) == 1
-    assert db.migrate(settings.db_path) == 1
+    assert db.migrate(settings.db_path) == 2
+    assert db.migrate(settings.db_path) == 2
 
 
 def test_data_persists_across_app_restart(settings):
@@ -202,3 +202,25 @@ def test_deep_link_and_index(client):
         assert "text/html" in r.headers["content-type"]
 
 
+
+
+def test_upgrade_from_schema_1_keeps_data(tmp_path):
+    # Bestaande installatie (alleen 001) met data → 002 voegt de voorraadtabel toe, data blijft.
+    import shutil
+    from pathlib import Path
+
+    old = tmp_path / "migrations-v1"
+    old.mkdir()
+    shutil.copy(Path(db.MIGRATIONS_DIR) / "001_init.sql", old)
+    settings = Settings(data_dir=tmp_path / "data")
+    settings.data_dir.mkdir()
+    assert db.migrate(settings.db_path, old) == 1
+    with db.connection(settings.db_path) as c:
+        c.execute(
+            "INSERT INTO filaments (id, brand, material, color_name, color_hex, created_at, updated_at)"
+            " VALUES ('F007', 'eSun', 'PLA', 'Rood', '#FF0000', 'x', 'x')"
+        )
+    with TestClient(create_app(settings), client=LAN) as c:
+        f = c.get("/api/filaments/F007").json()
+        assert f["brand"] == "eSun" and f["stock"]["state"] == "unknown"
+        assert c.post("/api/filaments/F007/spools", json={}).status_code == 201

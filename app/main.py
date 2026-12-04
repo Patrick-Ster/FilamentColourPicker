@@ -18,9 +18,10 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db, photos, transfer
+from . import auth, db, photos, spools, transfer
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
+from .spools import Spool, SpoolIn, UseIn, WeighIn
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
@@ -45,6 +46,7 @@ class Settings:
     auth_username: Optional[str] = None
     auth_password: Optional[str] = None
     session_days: int = 30
+    low_stock: int = spools.DEFAULT_LOW_STOCK
 
     @property
     def db_path(self) -> Path:
@@ -62,6 +64,7 @@ class Settings:
             auth_username=os.environ.get("AUTH_USERNAME") or None,
             auth_password=os.environ.get("AUTH_PASSWORD") or None,
             session_days=int(os.environ.get("SESSION_DAYS") or 30),
+            low_stock=int(os.environ.get("LOW_STOCK_GRAMS") or spools.DEFAULT_LOW_STOCK),
         )
 
 
@@ -187,7 +190,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # ---------- helpers ----------
     def fetch(c, fid: str) -> Optional[Filament]:
         row = c.execute("SELECT * FROM filaments WHERE id = ?", (fid,)).fetchone()
-        return Filament.from_row(row) if row else None
+        if not row:
+            return None
+        return Filament.from_row(row, spools.stock_map(c, settings.low_stock, fid).get(fid))
 
     def resolve_id(raw: str) -> str:
         fid = normalize_id(raw)
@@ -238,7 +243,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id"
         with conn() as c:
-            rows = [Filament.from_row(r) for r in c.execute(sql, params).fetchall()]
+            stock = spools.stock_map(c, settings.low_stock)
+            rows = [Filament.from_row(r, stock.get(r["id"])) for r in c.execute(sql, params).fetchall()]
         if sort == "hue":
             rows.sort(key=lambda f: (wheel_sort_key(f.color_hex), f.id))
         return rows
@@ -311,11 +317,124 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         photos.remove(settings.photos_dir, existing.photo)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+    # ---------- voorraad (spools) ----------
+    SPOOL_ORDER = "CASE status WHEN 'open' THEN 0 WHEN 'sealed' THEN 1 ELSE 2 END, id"
+
+    def fetch_spool(c, sid: int) -> dict:
+        row = c.execute("SELECT * FROM spools WHERE id = ?", (sid,)).fetchone()
+        if not row:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen spool met dit nummer")
+        return dict(row)
+
+    def spool_out(c, sid: int) -> Spool:
+        return Spool.from_row(fetch_spool(c, sid))
+
+    def require_filament(c, raw: str) -> str:
+        fid = resolve_id(raw)
+        if not c.execute("SELECT 1 FROM filaments WHERE id = ?", (fid,)).fetchone():
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen filament met dit ID")
+        return fid
+
+    def update_spool(c, sid: int, changes: dict) -> None:
+        changes = {**changes, "updated_at": _now(), "sid": sid}
+        sets = ", ".join(f"{k} = :{k}" for k in changes if k != "sid")
+        c.execute(f"UPDATE spools SET {sets} WHERE id = :sid", changes)
+
+    @app.get("/api/filaments/{fid}/spools", response_model=list[Spool])
+    def list_spools(fid: str):
+        with conn() as c:
+            fid = require_filament(c, fid)
+            rows = c.execute(f"SELECT * FROM spools WHERE filament_id = ? ORDER BY {SPOOL_ORDER}", (fid,)).fetchall()
+            return [Spool.from_row(r) for r in rows]
+
+    @app.post("/api/filaments/{fid}/spools", response_model=Spool, status_code=status.HTTP_201_CREATED)
+    def create_spool(fid: str, data: SpoolIn):
+        with conn() as c:
+            fid = require_filament(c, fid)
+            values = spools.normalize(data)
+            values.update(filament_id=fid, weighed_at=None, created_at=_now())
+            values["updated_at"] = values["created_at"]
+            cols = ", ".join(values)
+            cur = c.execute(f"INSERT INTO spools ({cols}) VALUES ({', '.join(':' + k for k in values)})", values)
+            return spool_out(c, cur.lastrowid)
+
+    @app.put("/api/spools/{sid}", response_model=Spool)
+    def edit_spool(sid: int, data: SpoolIn):
+        with conn() as c:
+            current = fetch_spool(c, sid)
+            update_spool(c, sid, spools.normalize(data, current))
+            return spool_out(c, sid)
+
+    @app.delete("/api/spools/{sid}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_spool(sid: int):
+        with conn() as c:
+            fetch_spool(c, sid)
+            c.execute("DELETE FROM spools WHERE id = ?", (sid,))
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.post("/api/spools/{sid}/weigh", response_model=Spool)
+    def weigh_spool(sid: int, data: WeighIn):
+        """Restant = bruto gewicht − gewicht van de lege spool."""
+        with conn() as c:
+            current = fetch_spool(c, sid)
+            tare = data.tare_weight if data.tare_weight is not None else current["tare_weight"]
+            if tare is None:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Vul het gewicht van de lege spool in")
+            changes = spools.after_change(current, data.gross - tare)
+            changes.update(tare_weight=tare, weighed_at=_now())
+            update_spool(c, sid, changes)
+            return spool_out(c, sid)
+
+    @app.post("/api/spools/{sid}/use", response_model=Spool)
+    def use_spool(sid: int, data: UseIn):
+        """Verbruik aftrekken, bv. het gewicht van een print uit de slicer."""
+        with conn() as c:
+            current = fetch_spool(c, sid)
+            update_spool(c, sid, spools.after_change(current, current["remaining"] - data.grams))
+            return spool_out(c, sid)
+
+    @app.get("/api/tare")
+    def default_tare(brand: str = ""):
+        """Laatst gebruikte gewicht van een lege spool voor dit merk (om het formulier voor te vullen)."""
+        with conn() as c:
+            row = c.execute(
+                "SELECT s.tare_weight FROM spools s JOIN filaments f ON f.id = s.filament_id"
+                " WHERE f.brand = ? COLLATE NOCASE AND s.tare_weight IS NOT NULL"
+                " ORDER BY s.updated_at DESC, s.id DESC LIMIT 1",
+                (brand.strip(),),
+            ).fetchone()
+        return {"brand": brand.strip(), "tare_weight": row[0] if row else None, "low_stock": settings.low_stock}
+
+    @app.get("/api/stock.csv")
+    def stock_csv():
+        """Boodschappenlijst: per filament met voorraadgegevens het restant, laagste eerst."""
+        with conn() as c:
+            stock = spools.stock_map(c, settings.low_stock)
+            rows = c.execute("SELECT * FROM filaments WHERE archived = 0").fetchall()
+        items = [(Filament.from_row(r, stock.get(r["id"]))) for r in rows if r["id"] in stock]
+        order = {"empty": 0, "low": 1, "ok": 2}
+        items.sort(key=lambda f: (order[f.stock.state], f.stock.remaining, f.id))
+        body = transfer.stock_csv(items)
+        stamp = dt.date.today().isoformat()
+        return Response(
+            body, media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="voorraad-{stamp}.csv"', "Cache-Control": "no-store"},
+        )
+
     # ---------- export / import ----------
+    def all_spools(c) -> dict[str, list[dict]]:
+        out: dict[str, list[dict]] = {}
+        for r in c.execute(f"SELECT * FROM spools ORDER BY filament_id, {SPOOL_ORDER}"):
+            out.setdefault(r["filament_id"], []).append({k: r[k] for k in spools.SPOOL_FIELDS})
+        return out
+
     @app.get("/api/export")
     def export(format: Literal["json", "csv"] = "json"):
         with conn() as c:
             rows = [Filament.from_row(r).model_dump() for r in c.execute("SELECT * FROM filaments ORDER BY id")]
+            spool_map = all_spools(c)
+        for r in rows:
+            r["spools"] = spool_map.get(r["id"], [])
         stamp = dt.date.today().isoformat()
         if format == "csv":
             body, media = transfer.export_csv(rows), "text/csv; charset=utf-8"
@@ -342,7 +461,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         with conn() as c:
             existing = {r["id"]: dict(r) for r in c.execute("SELECT * FROM filaments")}
             highest = max((int(i[1:]) for i in existing), default=0)
-            result = transfer.plan(rows, columns, existing, highest + 1, first_line=2 if fmt == "csv" else 1)
+            result = transfer.plan(
+                rows, columns, existing, highest + 1, first_line=2 if fmt == "csv" else 1,
+                existing_spools=all_spools(c),
+            )
             if not dry_run:
                 now = _now()
                 cols = ", ".join(COLUMNS)
@@ -361,8 +483,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     else:
                         values["old_id"] = r["id"]
                         c.execute(f"UPDATE filaments SET {assignments} WHERE id = :old_id", values)
+                    if r.get("spools") is not None:
+                        # Voorraad uit het bestand vervangt de huidige spools van dit filament.
+                        c.execute("DELETE FROM spools WHERE filament_id = ?", (r["id"],))
+                        for sp in r["spools"]:
+                            sv = {**sp, "filament_id": r["id"], "created_at": now, "updated_at": now}
+                            c.execute(
+                                f"INSERT INTO spools ({', '.join(sv)}) VALUES ({', '.join(':' + k for k in sv)})", sv
+                            )
         for r in result["rows"]:
             r.pop("values", None)
+            r.pop("spools", None)
         result["format"] = fmt
         result["dry_run"] = dry_run
         return result

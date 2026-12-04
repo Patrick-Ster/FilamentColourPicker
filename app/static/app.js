@@ -1,9 +1,12 @@
 import { Wheel } from "./wheel.js";
 import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
+import { Stock, STOCK_LABEL } from "./stock.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
+const STOCK_KEY = "filament-wiel.stock";
+const STOCK_FILTERS = { all: () => true, in: (f) => f.stock.state === "ok" || f.stock.state === "low", short: (f) => f.stock.state === "low" || f.stock.state === "empty" };
 const ALL = "__alle__";
 
 const $ = (sel) => document.querySelector(sel);
@@ -12,11 +15,13 @@ const state = {
   view: null,       // "rings" | "filter"
   material: null,   // gekozen materiaal in filterweergave (sleutel, lowercase) of ALL
   selected: null,   // geselecteerd filament-object
+  stock: localStorage.getItem(STOCK_KEY) || "all", // voorraadfilter: all | in | short
 };
 
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
+const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange });
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -69,8 +74,13 @@ async function load() {
   state.all = await api("/api/filaments?archived=all&sort=hue");
 }
 
+function tracksStock() {
+  return state.all.some((f) => !f.archived && f.stock.state !== "unknown");
+}
+
 function visible() {
-  return state.all.filter((f) => !f.archived);
+  const keep = STOCK_FILTERS[tracksStock() ? state.stock : "all"] || STOCK_FILTERS.all;
+  return state.all.filter((f) => !f.archived && keep(f));
 }
 
 function materialGroups() {
@@ -89,6 +99,9 @@ function render() {
     state.view = localStorage.getItem(VIEW_KEY) || "rings";
   }
   document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.view === state.view)));
+  const stockSel = $("#stock-filter");
+  stockSel.hidden = !tracksStock();
+  stockSel.value = state.stock;
 
   const chips = $("#material-filter");
   const legend = $("#ring-legend");
@@ -257,6 +270,7 @@ function renderCard(f) {
     <dl class="values">
       ${rows.map(([k, v]) => `<dt>${k}</dt><dd class="${v ? "" : "empty"}">${esc(v ?? "—")}</dd>`).join("")}
     </dl>
+    <section class="stock" id="stock-section" aria-label="Voorraad"></section>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
     ${f.photo ? `<figure class="photo"><img src="/photos/${encodeURIComponent(f.photo)}" alt="Foto van sample ${esc(f.id)}" loading="lazy"></figure>` : ""}
     <div class="actions">
@@ -273,6 +287,15 @@ function renderCard(f) {
   $("#edit").addEventListener("click", () => editor.open("edit", f, state.all));
   $("#duplicate").addEventListener("click", () => editor.open("duplicate", f, state.all));
   $("#archive").addEventListener("click", () => toggleArchive(f));
+  stock.renderInto($("#stock-section"), f);
+}
+
+// Na wegen/verbruik/spool wijzigen: voorraadstand in wiel en kaart verversen.
+async function afterStockChange(id) {
+  await load();
+  render();
+  const f = state.all.find((x) => x.id === id);
+  if (f) selectFilament(f, { animate: false });
 }
 
 // Velden die de API bij PUT accepteert (zonder afgeleide/alleen-lezen velden).
@@ -359,7 +382,7 @@ function renderResults() {
     li.innerHTML = `<span class="swatch${finishClass(f)}" style="${esc(ballStyle(f))}"></span>
       <span class="rid">${esc(f.id)}</span>
       <span class="rname">${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</span>
-      ${f.archived ? '<span class="tag">gearchiveerd</span>' : ""}`;
+      ${f.archived ? '<span class="tag">gearchiveerd</span>' : f.stock.state === "empty" || f.stock.state === "low" ? `<span class="tag">${STOCK_LABEL[f.stock.state]}</span>` : ""}`;
     li.addEventListener("pointerdown", (e) => { e.preventDefault(); pick(f); });
     return li;
   }));
@@ -426,6 +449,25 @@ searchInput.addEventListener("focus", () => searchInput.select());
 // ---------- overige invoer ----------
 $("#new").addEventListener("click", () => editor.open("new", null, state.all));
 $("#transfer-btn").addEventListener("click", () => transfer.open());
+$("#stock-btn").addEventListener("click", () => stock.openOverview(state.all, {
+  ballStyle,
+  onPick: (id) => {
+    const f = state.all.find((x) => x.id === id);
+    if (!f) return;
+    // Staat hij door het voorraadfilter niet in het wiel, dan het filter op Alles zetten.
+    if (!f.archived && !visible().includes(f)) setStockFilter("all");
+    searchInput.value = f.id;
+    selectFilament(f);
+  },
+}));
+$("#stock-filter").addEventListener("change", (e) => setStockFilter(e.target.value));
+
+function setStockFilter(value) {
+  state.stock = value;
+  localStorage.setItem(STOCK_KEY, value);
+  render();
+  if (!state.selected || state.selected.archived || !wheel.locate(state.selected.id)) wheel.step(0);
+}
 
 async function afterImport() {
   const keep = state.selected?.id;
@@ -439,7 +481,7 @@ document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("clic
 
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select, [contenteditable], dialog") || e.target === $("#wheel")) return;
-  if ($("#editor").open || $("#transfer").open) return;
+  if (document.querySelector("dialog[open]")) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === "ArrowRight") { wheel.step(1); e.preventDefault(); }
   if (e.key === "ArrowLeft") { wheel.step(-1); e.preventDefault(); }
@@ -458,6 +500,7 @@ async function showSession() {
 // ---------- start ----------
 async function start() {
   showSession();
+  stock.init();
   try {
     await load();
   } catch (e) {

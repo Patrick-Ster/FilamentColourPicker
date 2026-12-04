@@ -175,10 +175,11 @@ export class Wheel {
   }
 
   _segment(g, f, r0, r1, a0, a1, ringIdx, i) {
-    const seg = el("g", { class: "seg", "data-ring": ringIdx, "data-i": i, role: "option" }, g);
+    const out = f.stock && f.stock.state === "empty";
+    const seg = el("g", { class: out ? "seg out" : "seg", "data-ring": ringIdx, "data-i": i, role: "option" }, g);
     const d = wedgePath(r0, r1, a0, a1);
     const title = el("title", {}, seg);
-    title.textContent = `${f.id} · ${f.brand} ${f.material} ${f.color_name}`;
+    title.textContent = `${f.id} · ${f.brand} ${f.material} ${f.color_name}${out ? " · op" : ""}`;
     const finish = f.finish || "";
     if (finish === "multicolor" && f.extra_colors && f.extra_colors.length) {
       const colors = [f.color_hex, ...f.extra_colors];

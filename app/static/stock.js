@@ -1,0 +1,308 @@
+// Voorraad: spools per filament op de kaart, dialogen voor wegen/verbruik/spool, en het overzicht.
+// Restant = gewogen bruto gewicht − gewicht van de lege spool (berekend door de server).
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const grams = (n) => `${new Intl.NumberFormat("nl-NL").format(n)} g`;
+const STATUS = { sealed: "dicht", open: "open", empty: "op" };
+export const STOCK_LABEL = { ok: "op voorraad", low: "bijna op", empty: "op", unknown: "" };
+
+function shortDate(iso) {
+  if (!iso) return null;
+  const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("nl-NL", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+// "1.000", "640", "640,4" → hele grammen; leeg → null; anders NaN.
+export function parseGrams(v) {
+  const s = String(v ?? "").trim().replace(/\s|g$/gi, "");
+  if (!s) return null;
+  if (!/^\d{1,3}(\.\d{3})*(,\d+)?$|^\d+([.,]\d+)?$/.test(s)) return NaN;
+  const normal = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(",", ".");
+  return Math.round(Number(normal));
+}
+
+function bar(spool, low) {
+  const cls = spool.status === "empty" ? "empty" : spool.remaining <= low ? "low" : "";
+  return `<div class="bar ${cls}" role="img" aria-label="${spool.percent}% over"><span style="width:${spool.percent}%"></span></div>`;
+}
+
+export class Stock {
+  constructor({ api, toast, onChanged }) {
+    this.api = api;
+    this.toast = toast;
+    this.onChanged = onChanged;   // (filamentId) → app laadt opnieuw en toont de kaart
+    this.dialog = document.getElementById("spool");
+    this.overviewDialog = document.getElementById("stock");
+    this.low = 150;
+    this.token = 0;
+    for (const d of [this.dialog, this.overviewDialog]) {
+      d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    }
+  }
+
+  async init() {
+    try { this.low = (await this.api("/api/tare")).low_stock ?? this.low; } catch {}
+  }
+
+  // ---------- kaart ----------
+  async renderInto(el, f) {
+    const token = ++this.token;
+    this.filament = f;
+    let list;
+    try {
+      list = await this.api(`/api/filaments/${f.id}/spools`);
+    } catch (e) {
+      if (token === this.token) el.innerHTML = `<p class="hint-text">Voorraad laden mislukt: ${esc(e.message)}</p>`;
+      return;
+    }
+    if (token !== this.token || !el.isConnected) return; // inmiddels een ander filament gekozen
+    this.spools = list;
+    const active = list.filter((s) => s.status !== "empty");
+    const empty = list.filter((s) => s.status === "empty");
+    const total = active.reduce((a, s) => a + s.remaining, 0);
+    el.innerHTML = `
+      <div class="stock-head">
+        <h3>Voorraad${active.length ? ` <span class="stock-total">${grams(total)}</span>` : ""}</h3>
+        ${f.stock.state === "low" || f.stock.state === "empty" ? `<span class="badge warn">${STOCK_LABEL[f.stock.state]}</span>` : ""}
+        <button type="button" class="btn small" data-sp="add">+ Spool</button>
+      </div>
+      ${list.length ? "" : `<p class="hint-text">Nog niet bijgehouden. Voeg een spool toe en weeg hem af en toe.</p>`}
+      ${active.length ? `<ul class="spools">${active.map((s) => this.spoolItem(s)).join("")}</ul>` : ""}
+      ${!active.length && empty.length ? `<p class="hint-text">Alle spools zijn op.</p>` : ""}
+      ${empty.length ? `<details class="empty-spools"><summary>${empty.length} lege spool${empty.length > 1 ? "s" : ""}</summary>
+        <ul class="spools">${empty.map((s) => this.spoolItem(s)).join("")}</ul></details>` : ""}`;
+    el.onclick = (e) => {
+      const btn = e.target.closest("[data-sp]");
+      if (!btn) return;
+      const spool = this.spools.find((s) => String(s.id) === btn.closest("[data-id]")?.dataset.id);
+      ({ add: () => this.openSpool(null), weigh: () => this.openWeigh(spool), use: () => this.openUse(spool), edit: () => this.openSpool(spool) })[btn.dataset.sp]?.();
+    };
+  }
+
+  spoolItem(s) {
+    const meta = [
+      s.weighed_at ? `gewogen ${shortDate(s.weighed_at)}` : s.status === "sealed" ? "nog dicht" : "nog niet gewogen",
+      s.opened_at && `geopend ${shortDate(s.opened_at)}`,
+      s.dried_at && `gedroogd ${shortDate(s.dried_at)}`,
+    ].filter(Boolean).join(" · ");
+    const live = s.status !== "empty";
+    return `<li class="spool st-${s.status}" data-id="${s.id}">
+      <div class="spool-top">
+        <span class="badge">${STATUS[s.status]}</span>
+        <strong>${grams(s.remaining)}</strong>
+        <span class="spool-of">van ${grams(s.net_weight)} · ${s.percent}%</span>
+      </div>
+      ${bar(s, this.low)}
+      <div class="spool-meta">${esc(meta)}${s.notes ? ` · ${esc(s.notes)}` : ""}</div>
+      <div class="spool-actions">
+        ${live ? `<button type="button" class="btn small primary" data-sp="weigh">Gewogen</button>
+        <button type="button" class="btn small" data-sp="use">− Verbruik</button>` : ""}
+        <button type="button" class="btn small" data-sp="edit">Wijzigen</button>
+      </div>
+    </li>`;
+  }
+
+  // ---------- dialogen ----------
+  shell(title, body, foot) {
+    this.dialog.innerHTML = `
+      <form class="editor spool-form" novalidate>
+        <header class="editor-head">
+          <h2>${title}</h2>
+          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">✕</button>
+        </header>
+        <div class="editor-body">${body}<p class="form-error" role="alert"></p></div>
+        <footer class="editor-foot">${foot}</footer>
+      </form>`;
+    const form = this.dialog.querySelector("form");
+    form.addEventListener("click", (e) => { if (e.target.closest('[data-act="close"]')) this.dialog.close(); });
+    this.dialog.showModal();
+    return form;
+  }
+
+  name() {
+    const f = this.filament;
+    return `${f.id} ${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}`;
+  }
+
+  async defaultTare() {
+    try {
+      const r = await this.api(`/api/tare?brand=${encodeURIComponent(this.filament.brand)}`);
+      this.low = r.low_stock ?? this.low;
+      return r.tare_weight;
+    } catch { return null; }
+  }
+
+  async submit(form, path, body, method = "POST") {
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      const saved = await this.api(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      this.dialog.close();
+      await this.onChanged(this.filament.id);
+      return saved;
+    } catch (e) {
+      form.querySelector(".form-error").textContent = e.message;
+      return null;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  gramField(name, label, value, hint = "") {
+    return `<label class="field"><span>${label} <span class="unit">(g)</span></span>
+      <input name="${name}" type="text" inputmode="numeric" autocomplete="off" value="${value ?? ""}">
+      ${hint ? `<span class="hint-text">${hint}</span>` : ""}<span class="err" data-for="${name}"></span></label>`;
+  }
+
+  read(form, name, { required = false, min = 0 } = {}) {
+    const el = form.elements[name];
+    const err = form.querySelector(`.err[data-for="${name}"]`);
+    const v = parseGrams(el.value);
+    let msg = "";
+    if (v === null && required) msg = "Verplicht";
+    else if (Number.isNaN(v)) msg = "Vul een gewicht in grammen in";
+    else if (v !== null && v < min) msg = `Minimaal ${min}`;
+    err.textContent = msg;
+    el.setAttribute("aria-invalid", String(Boolean(msg)));
+    return msg ? undefined : v;
+  }
+
+  async openWeigh(s) {
+    const tare = s.tare_weight ?? (await this.defaultTare());
+    const form = this.shell("Gewogen", `
+      <p class="hint-text">${this.name()} · nu ${grams(s.remaining)}</p>
+      <div class="grid">
+        ${this.gramField("gross", "Weegschaal", "", "spool + filament")}
+        ${this.gramField("tare_weight", "Lege spool", tare, s.tare_weight == null && tare != null ? "laatst gebruikt bij dit merk" : "")}
+      </div>
+      <p class="result" aria-live="polite"></p>`,
+      `<button type="button" class="btn" data-act="close">Annuleren</button><button type="submit" class="btn primary">Opslaan</button>`);
+    const out = form.querySelector(".result");
+    const preview = () => {
+      const g = parseGrams(form.elements.gross.value), t = parseGrams(form.elements.tare_weight.value);
+      out.textContent = Number.isFinite(g) && Number.isFinite(t) && g !== null && t !== null
+        ? `Restant: ${grams(Math.max(0, g - t))} (${Math.max(0, Math.min(100, Math.round((100 * (g - t)) / s.net_weight)))}%)${g - t <= 0 ? " · spool wordt op gezet" : ""}`
+        : "";
+    };
+    form.addEventListener("input", preview);
+    form.elements.gross.focus();
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const gross = this.read(form, "gross", { required: true });
+      const t = this.read(form, "tare_weight", { required: true });
+      if (gross === undefined || t === undefined) return;
+      this.submit(form, `/api/spools/${s.id}/weigh`, { gross, tare_weight: t }).then((r) => r && this.toast(`Restant ${grams(r.remaining)}`));
+    });
+  }
+
+  openUse(s) {
+    const form = this.shell("Verbruik aftrekken", `
+      <p class="hint-text">${this.name()} · nu ${grams(s.remaining)}. Bijvoorbeeld het gewicht van een print uit de slicer;
+        de volgende keer wegen corrigeert eventuele afwijkingen.</p>
+      <div class="grid">${this.gramField("grams", "Verbruikt", "")}</div>
+      <p class="result" aria-live="polite"></p>`,
+      `<button type="button" class="btn" data-act="close">Annuleren</button><button type="submit" class="btn primary">Aftrekken</button>`);
+    const out = form.querySelector(".result");
+    form.addEventListener("input", () => {
+      const g = parseGrams(form.elements.grams.value);
+      out.textContent = Number.isFinite(g) && g ? `Restant: ${grams(Math.max(0, s.remaining - g))}` : "";
+    });
+    form.elements.grams.focus();
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const g = this.read(form, "grams", { required: true, min: 1 });
+      if (g === undefined) return;
+      this.submit(form, `/api/spools/${s.id}/use`, { grams: g }).then((r) => r && this.toast(`Restant ${grams(r.remaining)}`));
+    });
+  }
+
+  async openSpool(s) {
+    const isNew = !s;
+    const tare = isNew ? await this.defaultTare() : s.tare_weight;
+    const d = s || { net_weight: 1000, status: "sealed", remaining: null, opened_at: null, dried_at: null, notes: "" };
+    const today = new Date().toISOString().slice(0, 10);
+    const form = this.shell(isNew ? "Spool toevoegen" : "Spool wijzigen", `
+      <p class="hint-text">${this.name()}</p>
+      <div class="grid">
+        ${this.gramField("net_weight", "Filament op een volle spool", d.net_weight, "staat op het etiket, meestal 1000")}
+        ${this.gramField("tare_weight", "Lege spool", tare, isNew && tare != null ? "laatst gebruikt bij dit merk" : "weeg een lege spool van dit merk")}
+        <label class="field"><span>Status</span>
+          <select name="status">
+            ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === d.status ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}
+          </select></label>
+        ${this.gramField("remaining", "Restant", isNew ? "" : d.remaining, isNew ? "leeg = volle spool" : "of gebruik <em>Gewogen</em>")}
+        <label class="field"><span>Geopend op</span><input name="opened_at" type="date" max="${today}" value="${d.opened_at ?? ""}"></label>
+        <label class="field"><span>Gedroogd op</span><input name="dried_at" type="date" max="${today}" value="${d.dried_at ?? ""}"></label>
+      </div>
+      <label class="field"><span>Notities</span><input name="notes" type="text" maxlength="1000" value="${esc(d.notes ?? "")}"></label>`,
+      `${isNew ? "" : `<button type="button" class="btn danger" data-act="delete">Verwijderen</button><span class="spacer"></span>`}
+       <button type="button" class="btn" data-act="close">Annuleren</button><button type="submit" class="btn primary">Opslaan</button>`);
+    const statusEl = form.elements.status;
+    const syncStatus = () => { form.elements.remaining.disabled = statusEl.value === "empty"; };
+    statusEl.addEventListener("change", syncStatus);
+    syncStatus();
+    form.querySelector('[data-act="delete"]')?.addEventListener("click", async () => {
+      if (!confirm("Deze spool verwijderen? Gebruik liever status Op als je de historie wilt houden.")) return;
+      try {
+        await this.api(`/api/spools/${s.id}`, { method: "DELETE" });
+        this.dialog.close();
+        await this.onChanged(this.filament.id);
+        this.toast("Spool verwijderd");
+      } catch (e) { form.querySelector(".form-error").textContent = e.message; }
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const net = this.read(form, "net_weight", { required: true, min: 1 });
+      const t = this.read(form, "tare_weight");
+      const rem = statusEl.value === "empty" ? null : this.read(form, "remaining");
+      if ([net, t, rem].includes(undefined)) return;
+      const body = {
+        net_weight: net, tare_weight: t, status: statusEl.value, remaining: rem,
+        opened_at: form.elements.opened_at.value || null, dried_at: form.elements.dried_at.value || null,
+        notes: form.elements.notes.value.trim() || null,
+      };
+      const path = isNew ? `/api/filaments/${this.filament.id}/spools` : `/api/spools/${s.id}`;
+      this.submit(form, path, body, isNew ? "POST" : "PUT").then((r) => r && this.toast(isNew ? "Spool toegevoegd" : "Spool opgeslagen"));
+    });
+  }
+
+  // ---------- overzicht ----------
+  openOverview(all, { onPick, ballStyle }) {
+    const order = { empty: 0, low: 1, ok: 2 };
+    const tracked = all.filter((f) => !f.archived && f.stock.state !== "unknown")
+      .sort((a, b) => order[a.stock.state] - order[b.stock.state] || a.stock.remaining - b.stock.remaining || a.id.localeCompare(b.id));
+    const short = tracked.filter((f) => f.stock.state !== "ok").length;
+    const untracked = all.filter((f) => !f.archived && f.stock.state === "unknown").length;
+    this.overviewDialog.innerHTML = `
+      <div class="editor">
+        <header class="editor-head">
+          <h2>Voorraad</h2>
+          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">✕</button>
+        </header>
+        <div class="editor-body">
+          <p class="hint-text">${tracked.length} filamenten bijgehouden${short ? `, waarvan <strong>${short} bijna op of op</strong>` : ""}.
+            ${untracked ? `${untracked} zonder voorraadgegevens (niet in deze lijst).` : ""}</p>
+          ${tracked.length ? `<ul class="stock-list">${tracked.map((f) => `
+            <li><button type="button" data-id="${f.id}">
+              <span class="swatch" style="${esc(ballStyle(f))}"></span>
+              <span class="rid">${f.id}</span>
+              <span class="rname">${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</span>
+              <span class="stock-g ${f.stock.state}">${f.stock.state === "empty" ? "op" : grams(f.stock.remaining)}${f.stock.spools > 1 ? ` <small>(${f.stock.spools})</small>` : ""}</span>
+            </button></li>`).join("")}</ul>` : `<p>Nog geen voorraad bijgehouden. Kies een filament en klik bij Voorraad op <strong>+ Spool</strong>.</p>`}
+        </div>
+        <footer class="editor-foot">
+          <a class="btn" href="/api/stock.csv" download>Lijst als CSV</a>
+          <span class="spacer"></span>
+          <button type="button" class="btn" data-act="close">Sluiten</button>
+        </footer>
+      </div>`;
+    this.overviewDialog.onclick = (e) => {
+      if (e.target === this.overviewDialog || e.target.closest('[data-act="close"]')) { this.overviewDialog.close(); return; }
+      const id = e.target.closest("[data-id]")?.dataset.id;
+      if (id) { this.overviewDialog.close(); onPick(id); }
+    };
+    this.overviewDialog.showModal();
+  }
+}

@@ -15,7 +15,10 @@ Regels:
 - Regels zonder ID krijgen het volgende vrije nummer.
 - CSV: komma, puntkomma of tab als scheidingsteken; decimale komma's worden begrepen; UTF-8 (met of
   zonder BOM), anders Windows-1252.
-- Onbekende kolommen (bv. `created_at`, `photo`, `calibrated`) worden genegeerd, met een melding.
+- Onbekende kolommen worden genegeerd, met een melding; alleen-lezen velden uit een eigen export
+  (`created_at`, `photo`, `calibrated`, `stock`) stil.
+- Voorraad (`spools`) zit alleen in JSON. Staat de sleutel bij een filament, dan vervangt die lijst de
+  huidige spools; ontbreekt hij, dan blijft de voorraad ongemoeid.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from typing import Any, Optional
 from pydantic import ValidationError
 
 from .models import FilamentIn, default_profile, normalize_id
+from .spools import SPOOL_FIELDS, SpoolImport, normalize as normalize_spool, summary as spool_summary
 
 FIELDS = [
     "id", "brand", "material", "color_name", "color_hex", "extra_colors", "finish", "slicer_profile",
@@ -41,7 +45,9 @@ NUMBER_FIELDS = {
     "retraction_length", "retraction_speed", "max_volumetric_speed", "dry_temp", "dry_hours",
 }
 # Alleen-lezen velden uit een eigen export: stil negeren.
-KNOWN_READONLY = {"photo", "calibrated", "created_at", "updated_at"}
+KNOWN_READONLY = {"photo", "calibrated", "stock", "created_at", "updated_at"}
+SPOOLS_KEY = "spools"
+MAX_SPOOLS = 50
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 2000
 
@@ -53,7 +59,7 @@ FIELD_LABELS = {
     "retraction_length": "retractielengte", "retraction_speed": "retractiesnelheid",
     "max_volumetric_speed": "max volumetric speed", "dry_temp": "droogtemperatuur",
     "dry_hours": "droogduur", "calibrated_at": "kalibratiedatum", "notes": "notities",
-    "archived": "gearchiveerd",
+    "archived": "gearchiveerd", "spools": "voorraad",
 }
 
 
@@ -75,7 +81,13 @@ def _export_value(key: str, value: Any, for_csv: bool) -> Any:
 
 
 def export_json(filaments: list[dict]) -> str:
-    rows = [{k: f.get(k) for k in FIELDS + ["photo", "created_at", "updated_at"]} for f in filaments]
+    keys = FIELDS + ["photo", "created_at", "updated_at"]
+    rows = []
+    for f in filaments:
+        row = {k: f.get(k) for k in keys}
+        if SPOOLS_KEY in f:
+            row[SPOOLS_KEY] = f[SPOOLS_KEY]
+        rows.append(row)
     doc = {
         "version": 1,
         "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -92,6 +104,20 @@ def export_csv(filaments: list[dict]) -> str:
     w.writerow(FIELDS)
     for f in filaments:
         w.writerow([_export_value(k, f.get(k), True) for k in FIELDS])
+    return buf.getvalue()
+
+
+STOCK_STATE_NL = {"empty": "op", "low": "bijna op", "ok": "op voorraad", "unknown": ""}
+
+
+def stock_csv(filaments: list) -> str:
+    """Voorraadlijst (boodschappenlijst) voor Excel."""
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    w = csv.writer(buf, lineterminator="\r\n")
+    w.writerow(["id", "merk", "materiaal", "kleur", "status", "spools", "restant_g"])
+    for f in filaments:
+        w.writerow([f.id, f.brand, f.material, f.color_name, STOCK_STATE_NL[f.stock.state], f.stock.spools, f.stock.remaining])
     return buf.getvalue()
 
 
@@ -187,10 +213,42 @@ def _display(key: str, value: Any) -> Any:
     return value
 
 
-def plan(rows: list[dict], columns: list[str], existing: dict[str, dict], first_free: int, first_line: int = 2) -> dict:
+def _plan_spools(value: Any) -> tuple[Optional[list[dict]], list[str]]:
+    """Valideer de spools-lijst van één filament. Geeft (genormaliseerde lijst, fouten)."""
+    if value is None:
+        return [], []
+    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
+        return None, ["voorraad: moet een lijst met spools zijn"]
+    if len(value) > MAX_SPOOLS:
+        return None, [f"voorraad: maximaal {MAX_SPOOLS} spools"]
+    out, errors = [], []
+    for n, item in enumerate(value, start=1):
+        try:
+            model = SpoolImport(**item)
+        except ValidationError as exc:
+            errors.extend(f"spool {n}: {_error_text(e, SPOOL_LABELS)}" for e in exc.errors())
+            continue
+        values = normalize_spool(model)
+        values["weighed_at"] = model.weighed_at
+        out.append({k: values.get(k) for k in SPOOL_FIELDS})
+    return (None, errors) if errors else (out, [])
+
+
+SPOOL_LABELS = {
+    "net_weight": "netto gewicht", "tare_weight": "gewicht lege spool", "remaining": "restant",
+    "status": "status", "weighed_at": "gewogen op", "opened_at": "geopend op", "dried_at": "gedroogd op",
+    "notes": "notities",
+}
+
+
+def plan(
+    rows: list[dict], columns: list[str], existing: dict[str, dict], first_free: int, first_line: int = 2,
+    existing_spools: Optional[dict[str, list[dict]]] = None,
+) -> dict:
     """Bepaal per regel wat er zou gebeuren. `existing`: id → databaserij (dict)."""
+    existing_spools = existing_spools or {}
     known = [c for c in columns if c in FIELDS]
-    ignored = [c for c in columns if c not in FIELDS and c not in KNOWN_READONLY]
+    ignored = [c for c in columns if c not in FIELDS and c not in KNOWN_READONLY and c != SPOOLS_KEY]
     warnings = []
     if ignored:
         warnings.append("Onbekende kolommen genegeerd: " + ", ".join(ignored))
@@ -248,10 +306,16 @@ def plan(rows: list[dict], columns: list[str], existing: dict[str, dict], first_
             merged = {k: v for k, v in data.items() if k != "id"}
         merged["id"] = fid
 
+        new_spools, spool_errors = (None, [])
+        if SPOOLS_KEY in raw:
+            new_spools, spool_errors = _plan_spools(raw[SPOOLS_KEY])
         try:
             model = FilamentIn(**merged)
-        except ValidationError as exc:
-            result.update(action="error", errors=[_error_text(e) for e in exc.errors()])
+            if spool_errors:
+                raise ValueError
+        except (ValidationError, ValueError) as exc:
+            errs = [_error_text(e) for e in exc.errors()] if isinstance(exc, ValidationError) else []
+            result.update(action="error", errors=errs + spool_errors)
             if result.pop("id_assigned", False):
                 result["id"] = None
                 seen.pop(fid, None)
@@ -278,6 +342,18 @@ def plan(rows: list[dict], columns: list[str], existing: dict[str, dict], first_
             ]
             result["action"] = "changed" if changes else "unchanged"
             result["changes"] = changes
+        if new_spools is not None:
+            old_spools = existing_spools.get(fid, [])
+            if new_spools != old_spools:
+                result["spools"] = new_spools
+                if current:
+                    result["action"] = "changed"
+                    result["changes"].append({
+                        "field": SPOOLS_KEY, "label": FIELD_LABELS[SPOOLS_KEY],
+                        "old": spool_summary(old_spools), "new": spool_summary(new_spools),
+                    })
+            elif not current:
+                result["spools"] = new_spools
         result["name"] = f"{values['brand']} {values['material']} {values['color_name']}"
         results.append(result)
 
@@ -285,9 +361,9 @@ def plan(rows: list[dict], columns: list[str], existing: dict[str, dict], first_
     return {"counts": counts, "warnings": warnings, "rows": results}
 
 
-def _error_text(e: dict) -> str:
+def _error_text(e: dict, labels: Optional[dict] = None) -> str:
     field = e["loc"][0] if e.get("loc") else ""
-    label = FIELD_LABELS.get(field, field)
+    label = (labels or FIELD_LABELS).get(field, field)
     ctx = e.get("ctx") or {}
     t = e.get("type")
     if t in ("missing", "string_too_short") or (t == "string_type" and e.get("input") is None):
@@ -302,6 +378,8 @@ def _error_text(e: dict) -> str:
         msg = "moet een getal zijn"
     elif t in ("date_parsing", "date_from_datetime_parsing"):
         msg = "is geen geldige datum (JJJJ-MM-DD)"
+    elif t == "literal_error" and field == "status":
+        msg = "onbekende waarde (sealed, open of empty)"
     elif t == "literal_error":
         msg = "onbekende waarde (matte, silk, transparent, glitter, multicolor of leeg)"
     elif t == "bool_parsing":

@@ -7,7 +7,7 @@ Bouwvolgorde (spec §10): (1) backend + datamodel + API-tests, (2) Docker, (3) w
 (4) beheerformulier + foto's, (5) import/export, (6) speciale kleuren + mobiel.
 
 ## Where things stand
-**Alle zes onderdelen zijn af** (bouwvolgorde compleet, acceptatiecriteria §9 nagelopen), plus **login voor toegang van buitenaf** (vervangt basic auth) en
+**Alle zes onderdelen zijn af** (bouwvolgorde compleet, acceptatiecriteria §9 nagelopen), daarna **voorraad per spool** (onderdeel 7), plus **login voor toegang van buitenaf** (vervangt basic auth) en
 **standaardweergave = ringen**. Zie de secties onderaan; de laatste sectie is de actuele stand.
 
 **Onderdeel 1 (backend + datamodel + API-tests) is af.** 55 tests slagen (`pytest`).
@@ -714,3 +714,96 @@ Bouwvolgorde is af. Mogelijke vervolgstappen (alleen als je ze wilt):
 - Automatische back-up van `/mnt/internemedia/filament-wiel` (bv. via een Home Assistant-automatisering
   of cron).
 - Spoelvoorraad/gewicht bijhouden (valt buiten de huidige spec).
+
+---
+
+## Onderdeel 7 — Voorraad per spool (optie B: wegen)
+
+### The goal
+Per filament bijhouden hoeveel filament er nog is. Gekozen: per spool, restant bepalen door te wegen
+(weegschaal aanwezig, meestal één spool per filament). Niet gekozen: alleen een teller (A), automatisch
+vanuit de printer (C), Spoolman (aparte app; automatisch aftrekken werkt alleen met Klipper/OctoPrint).
+Prijs/winkel en ACE-slot zijn weggelaten (niet gevraagd).
+
+### Where things stand
+Af.
+- **124 pytest-tests** slagen, waarvan 20 nieuw in `tests/test_spools.py` en 1 migratietest.
+- **Alle vijf browsersuites** slagen via `scripts/e2e.sh`: transfer, many, wheel, form en **stock** (nieuw, 35 checks).
+- Niet gecontroleerd in een Docker-build. De image neemt `app/` en `migrations/` al in zijn geheel mee.
+- Bij het starten migreert een bestaande database automatisch naar schema 2, en de data blijft staan. Dat is getest.
+
+Screenshots: `docs/screenshots/voorraad-kaart.png`, `voorraad-overzicht.png`, `voorraad-wegen-mobiel.png`.
+
+### Files involved
+| Bestand | Wat |
+|---|---|
+| `migrations/002_spools.sql` | nieuw: tabel `spools` (FK naar filaments, `ON UPDATE/DELETE CASCADE`) |
+| `app/spools.py` | nieuw: modellen, restant/status-regels, voorraadsamenvatting per filament |
+| `app/models.py` | `Filament.stock` (state unknown/empty/low/ok, aantal spools, restant) |
+| `app/main.py` | spool-API, `/api/tare`, `/api/stock.csv`, `LOW_STOCK_GRAMS`, spools in JSON-export/import |
+| `app/transfer.py` | spools in JSON-export, import met diff "voorraad: 1 spool · 460 g → …", voorraad-CSV |
+| `app/static/stock.js` | nieuw: voorraadblok op de kaart, dialogen wegen/verbruik/spool, overzicht |
+| `app/static/app.js`, `index.html`, `style.css`, `wheel.js` | voorraadfilter, knop ▤ Voorraad, gedimde segmenten, opmaak |
+| `tests/test_spools.py`, `tests/test_api.py`, `tests/e2e/stock.e2e.js`, `scripts/e2e.sh` | tests |
+| `README.md` | sectie Voorraad, `LOW_STOCK_GRAMS`, API-regels |
+
+### What changed
+**Datamodel** (`spools`):
+
+| Veld | Betekenis |
+|---|---|
+| `net_weight` | netto filament op een volle spool (standaard 1000 g) |
+| `tare_weight` | gewicht van de lege spool |
+| `remaining` | restant in gram |
+| `status` | `sealed` / `open` / `empty` |
+| `weighed_at`, `opened_at`, `dried_at`, `notes` | datums en notities |
+
+**Regels**
+- **Nieuwe spool:** restant = netto gewicht. Status open zonder datum geeft opened_at = vandaag.
+- **Wegen** (`POST /api/spools/{nr}/weigh`):
+  - restant = bruto − lege spool, minimaal 0;
+  - zonder bekend gewicht van de lege spool volgt 422 "Vul het gewicht van de lege spool in";
+  - status dicht gaat naar open als het restant onder het netto gewicht ligt;
+  - restant 0 betekent op.
+- **Verbruik** (`POST /api/spools/{nr}/use`): restant − gram, met dezelfde statusregels.
+- **Status op** zet het restant op 0. De spool telt niet meer mee, maar blijft als historie bewaard.
+- **Gewicht lege spool:** wordt voorgevuld met de laatst gebruikte waarde voor hetzelfde merk (`/api/tare`).
+- **Voorraad per filament:**
+  - `unknown`: geen spools;
+  - `empty`: alle spools op;
+  - `low`: restant ≤ `LOW_STOCK_GRAMS` (standaard 150);
+  - `ok`: anders.
+- **ID wijzigen of filament verwijderen:** de spools gaan mee of worden mee verwijderd (FK-cascade).
+
+**App**
+- **Kaart, blok Voorraad:** per spool status, restant, "van 1.000 g · 46%", balk en datums, met de knoppen
+  **Gewogen**, **− Verbruik** en **Wijzigen**. Lege spools staan ingeklapt.
+- **Weegdialoog:** focus op het weegschaalveld en direct "Restant: 460 g (46%)".
+- **Gewichten invoeren:** "1.000", "640" en "640,4" worden allemaal begrepen.
+- **Wiel:** segmenten van filament dat op is, zijn gedimd. Het filter *Alle / Op voorraad / Bijna op of
+  op* wordt onthouden en verschijnt pas zodra er voorraad is.
+- **Zoekresultaten:** tonen "bijna op" of "op".
+- **▤ Voorraad:** overzicht met op en bijna op bovenaan. Een klik opent het filament. Daarnaast een CSV-boodschappenlijst.
+- **Pijltjestoetsen:** draaien het wiel niet zolang er een dialoog open is (geldt nu voor alle dialogen).
+
+**Export/import**
+- **JSON-export:** bevat per filament `spools`. Een eigen back-up terugzetten levert "ongewijzigd" op.
+- **JSON-import met `spools`:** vervangt de spools van dat filament. Zonder die sleutel blijft de voorraad ongemoeid.
+- **Ongeldige spool:** de regel wordt een fout, bijvoorbeeld "spool 1: netto gewicht: moet minimaal 1 zijn".
+- **CSV-export:** zonder voorraad, want dat past niet in één regel per filament.
+
+### What failed + why
+- **Migratietest verwachtte schema 1.** Bijgewerkt naar 2, en er is een test bijgekomen voor de upgrade
+  van een bestaande v1-database.
+- **Weegdialoog op mobiel werd schermvullend.** De dialoog kreeg `height: auto`. Bij een modale
+  `<dialog>` (position fixed, inset 0) rekt dat uit tot de volle hoogte. Opgelost met `height: fit-content`.
+- **De CSV-knop in het overzicht zag eruit als een blauwe link.** De `a.btn`-stijl gold alleen in de importdialoog en geldt nu overal.
+- **`HTTP_422_UNPROCESSABLE_ENTITY` is deprecated in Starlette.** Vervangen door `HTTP_422_UNPROCESSABLE_CONTENT`.
+
+### Next step
+- **Stack bijwerken in Portainer** ("Update the stack" met re-pull/redeploy). Bij het opstarten migreert de
+  database zelf.
+- **Eén keer een lege spool per merk wegen.** Daarna vult de app dat gewicht zelf in.
+- **Mogelijke uitbreidingen** (alleen als je ze wilt):
+  - een melding in Home Assistant bij "bijna op", via `/api/stock.csv` of een JSON-endpoint;
+  - drooghistorie: herinnering wanneer PETG/TPU opnieuw gedroogd moet worden.

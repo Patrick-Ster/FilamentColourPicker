@@ -25,7 +25,8 @@
       <ul id="results" class="results" role="listbox" hidden></ul>
       <p id="search-msg" class="search-msg" role="status" aria-live="polite"></p>
     </div>
-    <button type="button" id="transfer-btn" class="btn top-btn" title="Import / export" aria-label="Import / export">⇅<span class="wide-only"> Import/export</span></button>
+    <button type="button" id="stock-btn" class="btn top-btn" title="Voorraad" aria-label="Voorraad">▤<span class="wide-only"> Voorraad</span></button>
+    <button type="button" id="transfer-btn" class="btn" title="Import / export" aria-label="Import / export">⇅<span class="wide-only"> Import/export</span></button>
     <button type="button" id="new" class="btn primary new-btn">+ Nieuw</button>
     <form id="logout" method="post" action="/logout" class="logout" hidden>
       <button type="submit" class="btn">Uitloggen</button>
@@ -39,6 +40,12 @@
           <button type="button" data-view="rings" role="radio">Ringen</button>
           <button type="button" data-view="filter" role="radio">Filter</button>
         </div>
+        <label class="visually-hidden" for="stock-filter">Voorraad</label>
+        <select id="stock-filter" class="stock-filter" hidden>
+          <option value="all">Alle filamenten</option>
+          <option value="in">Op voorraad</option>
+          <option value="short">Bijna op of op</option>
+        </select>
       </div>
       <div id="material-filter" class="chips" hidden></div>
       <div class="wheel-wrap">
@@ -56,6 +63,8 @@
   </main>
 
   <dialog id="transfer" class="editor-dialog" aria-label="Import / export"></dialog>
+  <dialog id="spool" class="editor-dialog small-dialog" aria-label="Spool"></dialog>
+  <dialog id="stock" class="editor-dialog" aria-label="Voorraad"></dialog>
   <dialog id="editor" class="editor-dialog" aria-label="Filament bewerken"></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>

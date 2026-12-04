@@ -10,6 +10,7 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .colors import normalize_hex
+from .spools import Stock
 
 ID_RE = re.compile(r"^F\d{3}$")
 _LOOSE_ID_RE = re.compile(r"^[Ff]\s*0*(\d{1,3})$")
@@ -156,12 +157,14 @@ class Filament(BaseModel):
     photo: Optional[str] = None
     archived: bool
     calibrated: bool
+    stock: Stock = Field(default_factory=Stock)
     created_at: str
     updated_at: str
 
     @classmethod
-    def from_row(cls, row: Any) -> "Filament":
+    def from_row(cls, row: Any, stock: Optional[Stock] = None) -> "Filament":
         d = dict(row)
+        d["stock"] = stock or Stock()
         d["extra_colors"] = json.loads(d["extra_colors"]) if d.get("extra_colors") else None
         d["archived"] = bool(d["archived"])
         d["calibrated"] = any(d.get(f) is not None for f in CALIBRATION_FIELDS)

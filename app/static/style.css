@@ -272,3 +272,57 @@ button, input { font: inherit; color: inherit; }
 .diff ins { text-decoration: none; font-weight: 600; }
 .diff.errors { color: var(--danger); }
 @media (max-width: 600px) { .wide-only { display: none; } }
+
+/* ---------- voorraad ---------- */
+.view-bar { gap: .5rem; align-items: center; flex-wrap: wrap; }
+.stock-filter {
+  font: inherit; font-size: .9rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 999px; padding: .35rem .7rem;
+}
+.stock-filter[hidden] { display: none; }
+.wheel .seg.out { opacity: .28; }
+.stock { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.stock-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.stock-head h3 { margin: 0; font-size: 1rem; flex: 1; }
+.stock-total { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stock .hint-text, .stock-list + .hint-text { font-size: .85rem; color: var(--muted); }
+.spools { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.spool { border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; }
+.spool-top { display: flex; align-items: baseline; gap: .45rem; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.spool-top strong { font-size: 1.05rem; }
+.spool-of, .spool-meta { color: var(--muted); font-size: .82rem; }
+.spool-meta { margin-top: .3rem; }
+.spool-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
+.bar { height: 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; margin-top: .35rem; }
+.bar span { display: block; height: 100%; background: #2e9d57; border-radius: inherit; }
+.bar.low span { background: #d99a00; }
+.bar.empty span { background: var(--muted); }
+.empty-spools { margin-top: .5rem; font-size: .9rem; }
+.empty-spools summary { cursor: pointer; color: var(--muted); }
+.spool.st-empty { opacity: .7; }
+.spacer { flex: 1; }
+.small-dialog { width: min(480px, calc(100vw - 2rem)); }
+.spool-form .result { font-weight: 600; margin: .2rem 0 0; min-height: 1.3em; font-variant-numeric: tabular-nums; }
+.spool-form .hint-text { margin: .6rem 0; }
+.spool-form .field .hint-text { margin: 0; }
+.stock-list { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: 2px; }
+.stock-list button {
+  width: 100%; display: flex; align-items: center; gap: .6rem; padding: .5rem; border: 0; border-radius: 8px;
+  background: none; text-align: left; cursor: pointer;
+}
+.stock-list button:hover { background: var(--bg); }
+.stock-list .rid { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 3.2em; }
+.stock-list .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-g { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stock-g.low { color: var(--warn-fg); background: var(--warn-bg); padding: 0 .4rem; border-radius: 6px; }
+.stock-g.empty { color: var(--danger); font-weight: 600; }
+a.btn { text-decoration: none; color: inherit; display: inline-block; }
+@media (max-width: 600px) {
+  /* Kleine dialogen (wegen, verbruik) als kaart in beeld, niet schermvullend. */
+  .editor-dialog.small-dialog {
+    width: calc(100vw - 1.5rem); height: fit-content; max-height: calc(100dvh - 1.5rem);
+    margin: auto; border: 1px solid var(--line); border-radius: 14px;
+  }
+  .small-dialog .editor { height: auto; max-height: calc(100dvh - 1.5rem); }
+  .small-dialog .editor-body { flex: initial; }
+}
