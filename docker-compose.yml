@@ -8,10 +8,11 @@ services:
       - filament-data:/data
     environment:
       - TZ=Europe/Amsterdam
-      # Login voor toegang van buitenaf (bv. via cloudflared). In het thuisnetwerk via het
-      # IP-adres is geen login nodig. Zonder deze twee wordt toegang van buitenaf geweigerd.
-      - AUTH_USERNAME=admin
-      - AUTH_PASSWORD=verander-mij
+      # Login voor toegang van buitenaf (cloudflared). Thuis via het IP-adres is geen login nodig.
+      # Vul AUTH_PASSWORD in bij "Environment variables" van de Portainer-stack (of in een .env-bestand),
+      # niet hier: dit bestand staat op GitHub. Leeg = toegang van buitenaf wordt geweigerd.
+      - AUTH_USERNAME=${AUTH_USERNAME:-admin}
+      - AUTH_PASSWORD=${AUTH_PASSWORD:-}
       # - AUTH_MODE=external   # external (standaard) | always | off
       # - SESSION_DAYS=30      # hoe lang "Ingelogd blijven" geldig is
     restart: unless-stopped

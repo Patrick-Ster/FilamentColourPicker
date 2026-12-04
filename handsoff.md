@@ -304,8 +304,9 @@ onthouden.
 - Op mobiel stond Uitloggen op een eigen regel. Nu naast de titel, met het zoekveld eronder.
 
 ### Instellen met cloudflared in Home Assistant
-1. In `docker-compose.yml` (of de Portainer-stack) `AUTH_USERNAME` en een sterk `AUTH_PASSWORD` invullen
-   en de stack opnieuw deployen.
+1. In de Portainer-stack bij *Environment variables* `AUTH_PASSWORD` (en eventueel `AUTH_USERNAME`,
+   standaard `admin`) invullen en de stack opnieuw deployen. Niet in `docker-compose.yml` zelf: dat
+   bestand staat op GitHub. Lokaal kan het ook in een `.env`-bestand naast de compose (staat in `.gitignore`).
 2. In de cloudflared-add-on een hostname toevoegen die naar `http://<ip-van-docker-host>:8090` wijst
    (bij de Cloudflared-add-on van Tobias Brenner: `additional_hosts`).
 3. Openen via de publieke hostname → loginpagina. Via `http://<ip>:8090` thuis → direct de app.
@@ -434,3 +435,18 @@ vlak in het midden hebben (de test controleert het kleur pikken).
 - Voorbeeldweergave in de app vóór opslaan; knoppen voor export en import in de app.
 - `seed/example.csv` wordt dan importeerbaar via de app.
 - Het tijdelijke seed-script is dan niet meer nodig.
+
+---
+
+## Tussenstap — wachtwoord uit `docker-compose.yml`
+
+### What changed
+- `docker-compose.yml` had `AUTH_PASSWORD=verander-mij` letterlijk staan, dus op GitHub. Nu
+  `AUTH_PASSWORD=${AUTH_PASSWORD:-}` en `AUTH_USERNAME=${AUTH_USERNAME:-admin}`; de waarden komen uit
+  de Portainer-stackvariabelen of een `.env`-bestand.
+- Leeg wachtwoord = toegang van buitenaf geweigerd (403), thuis werkt alles. Gecontroleerd met
+  `docker compose config`.
+- `.env` staat in `.gitignore`.
+
+### Next step
+Onderdeel 5: import/export (ongewijzigd).
