@@ -278,3 +278,21 @@ def test_theme_toggle_present(client):
     assert page.index("window.setTheme") < page.index("/static/style.css")
     css = client.get("/static/style.css").text
     assert '[data-theme="dark"]' in css and "prefers-color-scheme" not in css
+
+
+def test_icon_sprite_versioned_and_complete(client):
+    import re
+    from pathlib import Path
+
+    page = client.get("/").text
+    v = re.search(r'<meta name="asset-version" content="([^"]+)">', page).group(1)
+    assert "/static/icons.svg#" not in page and f"/static/icons.svg?v={v}#i-search" in page
+    # elk gebruikt icoon bestaat in de sprite
+    static = Path(__file__).resolve().parents[1] / "app" / "static"
+    sprite = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', (static / "icons.svg").read_text()))
+    used = set()
+    for f in [*static.glob("*.js"), static / "index.html"]:
+        text = f.read_text()
+        used |= set(re.findall(r'icon\("([a-z0-9-]+)"\)', text)) | set(re.findall(r'#i-([a-z0-9-]+)', text))
+    used |= {"sun", "moon", "sun-moon"}
+    assert used - sprite == set()

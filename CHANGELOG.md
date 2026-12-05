@@ -2,6 +2,11 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.3.1 — 2026-12-05
+- Iconen: de sprite `icons.svg` krijgt ook `?v=<versie>` (HTML via de server, JavaScript via de nieuwe
+  module `icons.js`). Na de update naar 1.3.0 toonde de browser nog een oude, gecachte sprite zonder
+  zon/maan-iconen, waardoor de themaknop leeg was.
+
 ## 1.3.0 — 2026-12-05
 - Themaknop in de kopbalk: automatisch (volgt het systeem) → licht → donker. De keuze wordt per
   browser bewaard (localStorage) en geldt ook voor de inlogpagina. Het thema wordt gezet vóór de

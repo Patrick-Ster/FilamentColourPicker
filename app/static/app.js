@@ -26,7 +26,8 @@ const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChan
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const matKey = (m) => m.trim().toLowerCase();
-export const icon = (name) => `<svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-${name}"/></svg>`;
+export { icon } from "./icons.js";
+import { icon } from "./icons.js";
 const emptyCard = (html) => `<p class="card-empty">${icon("search")}<span>${html}</span></p>`;
 const nf = (digits) => new Intl.NumberFormat("nl-NL", { maximumFractionDigits: digits });
 

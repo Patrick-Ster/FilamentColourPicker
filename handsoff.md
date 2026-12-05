@@ -1133,3 +1133,31 @@ auto → licht → donker, de keuze blijft na herladen bewaard en op 360 px is e
 ### Next step
 De gebruiker werkt de stack bij en kiest het thema met de knop naast uitloggen. Daarna wachten op
 feedback over het ontwerp.
+
+
+## Tussenstap — lege themaknop (v1.3.1)
+
+### The goal
+De themaknop (en elk later toegevoegd icoon) is na een update direct zichtbaar.
+
+### Where things stand
+v1.3.1 gepusht. 130 pytest-tests en 114 browserchecks zijn groen. In de browser gecontroleerd: de sprite
+wordt geladen als `/static/icons.svg?v=…` en er zijn geen lege iconen.
+
+### Files involved
+- `app/static/icons.js` (nieuw): `ICONS`-adres met versie uit `<meta name="asset-version">`, `icon()`.
+- `app/static/app.js`, `stock.js`, `form.js`, `transfer.js`: gebruiken `icon()` uit `icons.js`.
+- `app/main.py` `render_index()`: zet de meta `asset-version` en versioneert `icons.svg#` in de HTML.
+- `tests/test_api.py`: `test_icon_sprite_versioned_and_complete`, die ook controleert of elk gebruikt
+  icoon in de sprite staat.
+
+### What changed
+- Ook de iconensprite heeft nu een uniek adres per versie, net als JS en CSS sinds 1.2.3.
+
+### What failed + why
+- In 1.3.0 was de themaknop leeg. De browser (of Cloudflare) gebruikte nog een `icons.svg` van vóór
+  1.2.2, toen er geen `Cache-Control` meeging, en daarin ontbraken `i-sun`/`i-moon`/`i-sun-moon`.
+  Cache-busting dekte alleen JS en CSS.
+
+### Next step
+Gebruiker: stack bijwerken en controleren of de knop een zon/maan toont.

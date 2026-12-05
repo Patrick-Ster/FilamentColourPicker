@@ -99,6 +99,9 @@ def render_index(build: Optional[str]) -> str:
     modules = sorted(p.name for p in STATIC_DIR.glob("*.js"))
     importmap = json.dumps({"imports": {f"/static/{m}": f"/static/{m}?v={v}" for m in modules}})
     page = page.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"')
+    # iconen: zowel in de HTML als (via icons.js) in de JavaScript-modules
+    page = page.replace("/static/icons.svg#", f"/static/icons.svg?v={v}#")
+    page = page.replace("<head>", f'<head>\n  <meta name="asset-version" content="{v}">', 1)
     page = page.replace(
         '<script type="module" src="/static/app.js"></script>',
         f'<script type="importmap">{importmap}</script>\n  <script type="module" src="/static/app.js?v={v}"></script>',

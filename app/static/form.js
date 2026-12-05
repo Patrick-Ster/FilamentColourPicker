@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 // Beheerformulier: toevoegen, bewerken en dupliceren (spec §3.4), met foto en kleur pikken.
 
 const MATERIALS = ["PLA", "PLA+", "PLA silk", "PETG", "ASA", "ABS", "TPU", "PA", "PC"];
@@ -110,7 +111,7 @@ export class Editor {
       <form class="editor" novalidate>
         <header class="editor-head">
           <h2>${esc(title)}</h2>
-          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-x"/></svg></button>
+          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">${icon("x")}</button>
         </header>
         <div class="editor-body">
           <p class="form-error" role="alert"></p>
@@ -199,7 +200,7 @@ export class Editor {
                   <span class="photo-hint">Tik in de foto om de kleur over te nemen</span>
                 </div>
                 <div class="photo-actions">
-                  <label class="btn small file-btn"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-upload"/></svg>Foto kiezen
+                  <label class="btn small file-btn">${icon("upload")}Foto kiezen
                     <input type="file" name="photo_file" accept="image/jpeg,image/png,image/webp" hidden>
                   </label>
                   <button type="button" class="btn small danger" data-act="remove-photo" ${photoUrl ? "" : "hidden"}>Foto verwijderen</button>
@@ -226,7 +227,7 @@ export class Editor {
 
   extraSwatch(c) {
     return `<span class="extra"><input type="color" value="${esc(c)}" aria-label="Extra kleur">
-      <button type="button" class="icon-btn" data-act="remove-color" aria-label="Kleur verwijderen"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-x"/></svg></button></span>`;
+      <button type="button" class="icon-btn" data-act="remove-color" aria-label="Kleur verwijderen">${icon("x")}</button></span>`;
   }
 
   wire() {

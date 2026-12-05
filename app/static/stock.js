@@ -2,7 +2,7 @@
 // Restant = gewogen bruto gewicht − gewicht van de lege spool (berekend door de server).
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const icon = (name) => `<svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-${name}"/></svg>`;
+import { icon } from "./icons.js";
 const grams = (n) => `${new Intl.NumberFormat("nl-NL").format(n)} g`;
 const STATUS = { sealed: "dicht", open: "open", empty: "op" };
 export const STOCK_LABEL = { ok: "op voorraad", low: "bijna op", empty: "op", unknown: "" };
