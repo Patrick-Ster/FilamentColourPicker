@@ -2,6 +2,11 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.2.2 — 2026-12-05
+- Browsers controleren de frontend (`index.html`, `/static/…`) bij elk bezoek op wijzigingen
+  (`Cache-Control: no-cache`). Voorheen hergebruikten ze na een update nog de oude JavaScript/CSS uit
+  hun cache, waardoor o.a. de versieregel ontbrak.
+
 ## 1.2.1 — 2026-12-05
 - Versienummer en bouwtijdstip rechtsonder in de app, ook in `/healthz` en `/api/session`.
 - Compose: `pull_policy: build`, zodat bijwerken in Portainer niet meer faalt met

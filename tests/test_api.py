@@ -243,3 +243,14 @@ def test_build_stamp_from_file(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "BUILD_FILE", stamp)
     with TestClient(create_app(Settings(data_dir=tmp_path / "d")), client=LAN) as c:
         assert c.get("/api/session").json()["build"] == "2026-12-05T14:02Z"
+
+
+def test_frontend_not_cached_stale(client):
+    # Browsers moeten na een update de nieuwe frontend krijgen: elke keer revalideren.
+    for path in ("/", "/f/F001", "/static/app.js", "/static/style.css", "/static/icons.svg"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+    etag = client.get("/static/app.js").headers["etag"]
+    assert client.get("/static/app.js", headers={"if-none-match": etag}).status_code == 304
+    # API en foto's houden hun eigen regels
+    assert "cache-control" not in client.get("/api/filaments").headers

@@ -148,6 +148,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         return RedirectResponse(f"/login?next={quote(target)}", status_code=303)
 
+    @app.middleware("http")
+    async def no_stale_frontend(request: Request, call_next):
+        # Zonder Cache-Control raden browsers zelf hoe lang ze app.js/style.css mogen hergebruiken,
+        # waardoor ze na een update nog de oude frontend tonen. "no-cache" = elke keer even
+        # controleren (ETag → 304), dus na een update meteen de nieuwe bestanden.
+        response = await call_next(request)
+        path = request.url.path
+        if (path == "/" or path.startswith(("/static/", "/f/"))) and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     def login_page(next_path: str, error: str = "", code: int = 200) -> HTMLResponse:
         page = LOGIN_TEMPLATE.read_text(encoding="utf-8")
         page = page.replace("{{error}}", html.escape(error)).replace("{{next}}", html.escape(next_path))

@@ -992,3 +992,41 @@ mobiel (rechtsonder onder de kaart, Nederlandse tijd).
 ### Next step
 - **Compose in Portainer aanpassen** (`pull_policy: build`) en **Update the stack**. Rechtsonder moet
   daarna `v1.2.1` met de bouwtijd van vandaag staan.
+
+---
+
+## Tussenstap — versie niet zichtbaar: browsercache (v1.2.2)
+
+### The goal
+De versieregel zichtbaar maken, en voorkomen dat browsers na een update de oude frontend blijven tonen.
+
+### Where things stand
+Opgelost in v1.2.2. **127 pytest-tests** en **alle browsersuites** slagen. Cache-headers gecontroleerd op
+een echte uvicorn-server.
+
+### Files involved
+- `app/main.py`: middleware `no_stale_frontend`;
+- `app/__init__.py`: versie 1.2.2;
+- `CHANGELOG.md`, `README.md`;
+- `tests/test_api.py`.
+
+### What changed
+- **Frontend altijd controleren:** `/`, `/f/…` en `/static/…` krijgen `Cache-Control: no-cache`. De
+  browser controleert dan elke keer met de ETag of een bestand veranderd is (304 als het gelijk is) en
+  haalt na een update meteen de nieuwe versie op.
+- **Niet aangeraakt:** de API heeft geen cacheheader. Foto's houden hun eigen `immutable`, want hun
+  bestandsnaam verandert bij een nieuwe foto.
+
+### What failed + why
+- **Versieregel ontbrak na de update naar 1.2.1.**
+  - De server draaide wel 1.2.1: `/healthz` gaf `"version": "1.2.1", "build": "2026-12-05T05:09Z"`.
+  - De containerlog toonde geen enkel verzoek naar `/static/…`. De browser (Firefox) gebruikte dus
+    `app.js` en `style.css` uit zijn cache zonder te controleren.
+  - Oorzaak: zonder `Cache-Control` mogen browsers zelf een geldigheidsduur schatten (heuristisch cachen),
+    op basis van `Last-Modified`.
+- **Bij het verhogen van de versie maakte mijn script `app/__init__.py` leeg.** Het bestand werd
+  geopend om te schrijven voordat het gelezen was. Hersteld; de tests vingen het meteen op.
+
+### Next step
+1. **Eén keer Ctrl+F5 in de browser.** Dan verschijnt de versieregel direct, nog met 1.2.1.
+2. **Update the stack** naar 1.2.2. Daarna is Ctrl+F5 na updates niet meer nodig.
