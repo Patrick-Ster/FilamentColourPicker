@@ -517,6 +517,28 @@ async function showSession() {
   } catch {}
 }
 
+// Themaknop: automatisch (systeem) → licht → donker → automatisch. Keuze blijft bewaard.
+const THEMES = {
+  auto: { icon: "sun-moon", label: "Thema: automatisch (volgt systeem)", next: "light" },
+  light: { icon: "sun", label: "Thema: licht", next: "dark" },
+  dark: { icon: "moon", label: "Thema: donker", next: "auto" },
+};
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn || !window.setTheme) return;
+  const show = () => {
+    const t = THEMES[window.getTheme()] || THEMES.auto;
+    btn.innerHTML = icon(t.icon);
+    btn.title = `${t.label} — klik om te wisselen`;
+    btn.setAttribute("aria-label", t.label);
+  };
+  btn.addEventListener("click", () => {
+    window.setTheme(THEMES[window.getTheme()]?.next || "light");
+    show();
+  });
+  show();
+}
+
 // Versie rechtsonder: de server zet hem al in de pagina; hier alleen de buildtijd in lokale tijd.
 function showVersion() {
   const el = $("#version");
@@ -534,6 +556,7 @@ function showVersion() {
 // ---------- start ----------
 async function start() {
   showVersion();
+  initTheme();
   showSession();
   stock.init();
   try {

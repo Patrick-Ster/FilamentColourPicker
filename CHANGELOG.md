@@ -2,6 +2,12 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.3.0 — 2026-12-05
+- Themaknop in de kopbalk: automatisch (volgt het systeem) → licht → donker. De keuze wordt per
+  browser bewaard (localStorage) en geldt ook voor de inlogpagina. Het thema wordt gezet vóór de
+  pagina verschijnt, zodat hij niet eerst licht flitst.
+- Kopbalk op smalle telefoons (≤ 380 px) iets compacter, zodat de extra knop past.
+
 ## 1.2.4 — 2026-12-05
 - Kaart: lege instellingen worden niet meer als rij tegels met "—" getoond. Zonder instellingen staat
   er één melding met een knop "Invullen"; zijn ze deels ingevuld, dan verschijnen alleen de gevulde

@@ -23,7 +23,7 @@ Bladeren gaat via een draaibaar kleurenwiel.
   filament dat op is en een voorraadlijst.
 - **Import/export** in JSON en CSV (ook Excel), met voorbeeldweergave vóór het opslaan.
 - **Login** alleen voor toegang van buitenaf (bv. via cloudflared); thuis via het IP-adres geen login.
-- **Telefoonvriendelijk**, licht en donker thema, toe te voegen aan het beginscherm.
+- **Telefoonvriendelijk**, toe te voegen aan het beginscherm. Licht of donker thema: de knop met de zon/maan rechtsboven wisselt tussen automatisch (volgt het systeem), licht en donker; de keuze wordt per browser onthouden.
 
 ## Installatie
 
@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.2.4 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.3.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 

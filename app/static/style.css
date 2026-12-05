@@ -41,30 +41,30 @@
   -webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0e0e10;
-    --bg-2: #141417;
-    --surface: #17171a;
-    --surface-2: #1d1d21;
-    --fg: #f1f1f3;
-    --fg-2: #d0d0d6;
-    --muted: #9a9aa3;
-    --line: #26262b;
-    --line-2: #34343b;
-    --ink: #f1f1f3;
-    --ink-fg: #111114;
-    --focus: #7b9dff;
-    --danger: #ff6b63;
-    --ok: #4cc27f;
-    --warn: #f0b23a;
-    --warn-bg: #3a2d10;
-    --warn-fg: #f6d58a;
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
-    --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 30px -10px rgb(0 0 0 / .6);
-    --shadow-lg: 0 30px 80px -10px rgb(0 0 0 / .75);
-  }
+/* Donker thema: data-theme zet het inline script in index.html (systeem of eigen keuze). */
+:root[data-theme="dark"] {
+  --bg: #0e0e10;
+  --bg-2: #141417;
+  --surface: #17171a;
+  --surface-2: #1d1d21;
+  --fg: #f1f1f3;
+  --fg-2: #d0d0d6;
+  --muted: #9a9aa3;
+  --line: #26262b;
+  --line-2: #34343b;
+  --ink: #f1f1f3;
+  --ink-fg: #111114;
+  --focus: #7b9dff;
+  --danger: #ff6b63;
+  --ok: #4cc27f;
+  --warn: #f0b23a;
+  --warn-bg: #3a2d10;
+  --warn-fg: #f6d58a;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 30px -10px rgb(0 0 0 / .6);
+  --shadow-lg: 0 30px 80px -10px rgb(0 0 0 / .75);
 }
+
 
 * { box-sizing: border-box; }
 html { scrollbar-gutter: stable; }
@@ -177,6 +177,11 @@ a.btn.primary { color: var(--ink-fg); }
 @media (max-width: 440px) {
   .new-label { display: none; }
   .logo img { width: 26px; height: 26px; }
+}
+@media (max-width: 380px) {
+  .logo { font-size: .95rem; gap: .45rem; }
+  .top-actions { gap: 0; }
+  .top-actions .btn { padding: .45rem .5rem; }
 }
 
 /* ---------- layout ---------- */
@@ -485,16 +490,14 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 .badge.gewijzigd { background: #dde7ff; color: #1b3f8f; }
 .badge.ongewijzigd { color: var(--muted); }
 .badge.fout { background: #ffe1df; color: #8a1c17; }
-@media (prefers-color-scheme: dark) {
-  /* zwarte filamenten tekenen zich anders niet af tegen de donkere achtergrond */
-  .wheel .ring-outline { stroke: color-mix(in oklab, var(--fg) 24%, transparent); }
-  /* donkere kleurbolletjes (zwart filament) zichtbaar houden */
-  .swatch { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28), inset -2px -3px 5px rgb(0 0 0 / .25); }
-  .wheel .seg-edge { stroke: color-mix(in oklab, var(--fg) 14%, var(--surface)); }
-  .badge.nieuw { background: #173923; color: #a6e3b6; }
-  .badge.gewijzigd { background: #1c2a4b; color: #a9c2ff; }
-  .badge.fout { background: #47201d; color: #ffb4ad; }
-}
+/* zwarte filamenten tekenen zich anders niet af tegen de donkere achtergrond */
+[data-theme="dark"] .wheel .ring-outline { stroke: color-mix(in oklab, var(--fg) 24%, transparent); }
+/* donkere kleurbolletjes (zwart filament) zichtbaar houden */
+[data-theme="dark"] .swatch { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28), inset -2px -3px 5px rgb(0 0 0 / .25); }
+[data-theme="dark"] .wheel .seg-edge { stroke: color-mix(in oklab, var(--fg) 14%, var(--surface)); }
+[data-theme="dark"] .badge.nieuw { background: #173923; color: #a6e3b6; }
+[data-theme="dark"] .badge.gewijzigd { background: #1c2a4b; color: #a9c2ff; }
+[data-theme="dark"] .badge.fout { background: #47201d; color: #ffb4ad; }
 .warn-line { background: var(--warn-bg); color: var(--warn-fg); padding: .5rem .7rem; border-radius: 10px; margin: .35rem 0; font-size: .9rem; }
 .import-rows { list-style: none; padding: 0; margin: .6rem 0; display: grid; gap: .45rem; }
 .import-rows > li { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem; background: var(--surface-2); }

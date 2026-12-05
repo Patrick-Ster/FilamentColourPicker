@@ -1096,3 +1096,40 @@ donkere modus en met 14 voorbeeldfilamenten.
 ### Next step
 Vragen of de gebruiker een thema-schakelaar (licht/donker/automatisch) wil. Nu volgt de app de
 systeeminstelling.
+
+
+## Onderdeel 9 — themaschakelaar licht/donker/automatisch (v1.3.0)
+
+### The goal
+De gebruiker kan het donkere ontwerp gebruiken terwijl het systeem op licht staat, en omgekeerd.
+
+### Where things stand
+v1.3.0 gepusht. 129 pytest-tests en 114 browserchecks zijn groen. Met de hand getest: de knop wisselt
+auto → licht → donker, de keuze blijft na herladen bewaard en op 360 px is er geen horizontale scroll.
+
+### Files involved
+- `app/static/index.html`, `app/templates/login.html`: inline themascript in `<head>`
+  (`window.setTheme`/`getTheme`, `data-theme` op `<html>`, `color-scheme`, `theme-color`); knop
+  `#theme-btn` in de kopbalk.
+- `app/static/style.css`: de `@media (prefers-color-scheme: dark)`-blokken zijn vervangen door
+  `:root[data-theme="dark"]` en `[data-theme="dark"] …`; compacte kopbalk ≤ 380 px.
+- `app/static/app.js`: `initTheme()` met `THEMES` (icoon, label, volgende).
+- `app/static/icons.svg`: `i-sun`, `i-moon`, `i-sun-moon`.
+- `tests/test_api.py`: `test_theme_toggle_present`.
+- `app/__init__.py` (1.3.0), `CHANGELOG.md`, `README.md`.
+
+### What changed
+- Het donkere thema hangt niet meer rechtstreeks aan de media query. Een klein script bepaalt het
+  effectieve thema (eigen keuze, anders het systeem) en zet `data-theme`. Bij "automatisch" volgt het
+  live een wijziging in de systeeminstelling.
+- Het script staat inline vóór de stylesheet: geen witte flits bij het laden in donker.
+
+### What failed + why
+- Het eerste ontwerp liet de kopbalk op 360 px naar drie regels springen (5 knoppen). Dat is opgelost
+  met kleinere padding onder 380 px. Op 320 px breed loopt hij nog over twee regels; dat is
+  acceptabel.
+- Zonder JavaScript is het thema altijd licht. De app werkt zonder JavaScript toch niet.
+
+### Next step
+De gebruiker werkt de stack bij en kiest het thema met de knop naast uitloggen. Daarna wachten op
+feedback over het ontwerp.

@@ -269,3 +269,12 @@ def test_index_has_version_and_cache_busting(client):
     assert all(v.startswith(k + "?v=") for k, v in imap.items())
     # import map staat vóór het modulescript
     assert page.index("importmap") < page.index('src="/static/app.js')
+
+
+def test_theme_toggle_present(client):
+    page = client.get("/").text
+    assert 'id="theme-btn"' in page
+    # thema wordt vóór de stylesheet gezet, anders flitst de pagina eerst licht
+    assert page.index("window.setTheme") < page.index("/static/style.css")
+    css = client.get("/static/style.css").text
+    assert '[data-theme="dark"]' in css and "prefers-color-scheme" not in css
