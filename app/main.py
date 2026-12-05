@@ -77,6 +77,40 @@ def build_info() -> Optional[str]:
         return None
 
 
+def asset_token(build: Optional[str]) -> str:
+    """Wisselt bij elke nieuwe versie/build: maakt de adressen van JS/CSS uniek per versie."""
+    if build:
+        raw = f"{__version__}-{build}"
+    else:  # ontwikkeling zonder Docker: verandert zodra een frontendbestand verandert
+        stamp = max((f.stat().st_mtime_ns for f in STATIC_DIR.rglob("*") if f.is_file()), default=0)
+        raw = f"{__version__}-{stamp}"
+    return "".join(ch if ch.isalnum() or ch in ".-" else "-" for ch in raw)
+
+
+def render_index(build: Optional[str]) -> str:
+    """index.html met versie en cache-busting.
+
+    De browser mag JS/CSS van een oude versie niet hergebruiken: stylesheet en app.js krijgen
+    `?v=<versie>`, en een import map geeft ook de modules die app.js importeert (wheel.js, …) dat
+    achtervoegsel. De versieregel staat er al in, zodat hij ook zonder JavaScript zichtbaar is.
+    """
+    v = asset_token(build)
+    page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    modules = sorted(p.name for p in STATIC_DIR.glob("*.js"))
+    importmap = json.dumps({"imports": {f"/static/{m}": f"/static/{m}?v={v}" for m in modules}})
+    page = page.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"')
+    page = page.replace(
+        '<script type="module" src="/static/app.js"></script>',
+        f'<script type="importmap">{importmap}</script>\n  <script type="module" src="/static/app.js?v={v}"></script>',
+    )
+    label = f"Filament-wiel v{__version__}" + (f" · build {build}" if build else "")
+    page = page.replace(
+        '<span id="version"></span>',
+        f'<span id="version" data-version="{html.escape(__version__)}" data-build="{html.escape(build or "")}">{html.escape(label)}</span>',
+    )
+    return page
+
+
 def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
@@ -560,16 +594,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
     # ---------- frontend ----------
-    index_file = STATIC_DIR / "index.html"
+    index_html = render_index(build)
 
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(index_file)
+        return HTMLResponse(index_html)
 
     @app.get("/f/{fid}", include_in_schema=False)
     def deep_link(fid: str):
         # De frontend leest het ID uit de URL en selecteert het filament.
-        return FileResponse(index_file)
+        return HTMLResponse(index_html)
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():

@@ -2,6 +2,13 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.2.3 — 2026-12-05
+- De server zet de versie zelf in de pagina; de versieregel staat er dus ook als het JavaScript uit
+  een oude cache komt of nog laadt.
+- Cache-busting: `style.css`, `app.js` en via een import map ook `wheel.js`, `form.js`, `transfer.js`
+  en `stock.js` krijgen `?v=<versie>-<build>` in hun adres. Na elke update haalt de browser
+  gegarandeerd de nieuwe bestanden op.
+
 ## 1.2.2 — 2026-12-05
 - Browsers controleren de frontend (`index.html`, `/static/…`) bij elk bezoek op wijzigingen
   (`Cache-Control: no-cache`). Voorheen hergebruikten ze na een update nog de oude JavaScript/CSS uit

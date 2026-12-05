@@ -497,28 +497,29 @@ document.addEventListener("keydown", (e) => {
 // ---------- sessie ----------
 async function showSession() {
   try {
-    const { user, version, build } = await api("/api/session");
+    const { user } = await api("/api/session");
     $("#logout").hidden = !user;
     if (user) $("#logout button").title = `Ingelogd als ${user}`;
-    showVersion(version, build);
   } catch {}
 }
 
-// Versie rechtsonder, met bouwtijdstip (lokale tijd) als de image dat meegeeft.
-function showVersion(version, build) {
+// Versie rechtsonder: de server zet hem al in de pagina; hier alleen de buildtijd in lokale tijd.
+function showVersion() {
+  const el = $("#version");
+  const { version, build } = el.dataset;
   if (!version) return;
   let text = `Filament-wiel v${version}`;
   const d = build ? new Date(build.replace(/Z$/, ":00Z")) : null;
   if (d && !Number.isNaN(d.getTime())) {
     text += ` · build ${d.toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`;
   }
-  const el = $("#version");
   el.textContent = text;
   el.title = build ? `Gebouwd ${build}` : "Niet uit een Docker-image (ontwikkelversie)";
 }
 
 // ---------- start ----------
 async function start() {
+  showVersion();
   showSession();
   stock.init();
   try {

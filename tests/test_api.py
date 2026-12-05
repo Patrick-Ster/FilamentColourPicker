@@ -254,3 +254,18 @@ def test_frontend_not_cached_stale(client):
     assert client.get("/static/app.js", headers={"if-none-match": etag}).status_code == 304
     # API en foto's houden hun eigen regels
     assert "cache-control" not in client.get("/api/filaments").headers
+
+
+def test_index_has_version_and_cache_busting(client):
+    from app import __version__
+
+    page = client.get("/f/F001").text
+    assert f"Filament-wiel v{__version__}" in page
+    assert '/static/style.css?v=' in page and '/static/app.js?v=' in page
+    # import map: modules die app.js importeert krijgen hetzelfde achtervoegsel
+    import json, re
+    imap = json.loads(re.search(r'<script type="importmap">(.*?)</script>', page).group(1))["imports"]
+    assert set(imap) >= {"/static/wheel.js", "/static/form.js", "/static/transfer.js", "/static/stock.js"}
+    assert all(v.startswith(k + "?v=") for k, v in imap.items())
+    # import map staat vóór het modulescript
+    assert page.index("importmap") < page.index('src="/static/app.js')

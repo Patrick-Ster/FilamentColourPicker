@@ -1030,3 +1030,39 @@ een echte uvicorn-server.
 ### Next step
 1. **Eén keer Ctrl+F5 in de browser.** Dan verschijnt de versieregel direct, nog met 1.2.1.
 2. **Update the stack** naar 1.2.2. Daarna is Ctrl+F5 na updates niet meer nodig.
+
+
+## Tussenstap — versie nog steeds niet zichtbaar: cache-busting (v1.2.3)
+
+### The goal
+De versieregel rechtsonder moet na een update altijd verschijnen, ongeacht wat de browser of een
+tussenliggende cache (Cloudflare) nog heeft bewaard.
+
+### Where things stand
+v1.2.3 gepusht. De versie wordt server-side in `index.html` gezet en alle JS/CSS-adressen bevatten
+`?v=<versie>-<build>`. 128 pytest-tests en 114 browserchecks groen.
+
+### Files involved
+- `app/main.py`: `asset_token()`, `render_index()`; `/` en `/f/{id}` geven `HTMLResponse`.
+- `app/static/app.js`: `showVersion()` leest `data-version`/`data-build` uit de pagina.
+- `app/__init__.py`: 1.2.3.
+- `tests/test_api.py`: `test_index_has_version_and_cache_busting`.
+- `CHANGELOG.md`, `README.md`.
+
+### What changed
+- De pagina wordt bij het opstarten één keer opgebouwd: stylesheet en `app.js` krijgen `?v=…`, en een
+  `<script type="importmap">` zet hetzelfde achtervoegsel op de modules die `app.js` importeert
+  (een import map werkt op de opgeloste URL van `import "./wheel.js"`).
+- De versietekst staat al in de HTML; JavaScript vervangt hem alleen door de buildtijd in lokale tijd.
+- Zonder Docker-build (geen `app/BUILD`) is het token gebaseerd op de nieuwste wijzigingstijd in
+  `app/static`, zodat ontwikkelen ook niet last heeft van de cache.
+
+### What failed + why
+- v1.2.2 (`Cache-Control: no-cache`) loste het bij de gebruiker niet op. Óf de stack draaide nog 1.2.1
+  (geen rebuild), óf er zat nog een oude kopie in de cache die vóór de header werd opgeslagen. Met
+  unieke adressen per versie speelt dat laatste niet meer.
+
+### Next step
+Gebruiker: stack bijwerken, `/healthz` controleren (moet `1.2.3` zijn) en de pagina openen. Toont
+healthz een oudere versie, dan bouwt Portainer niet opnieuw. Verwijder in dat geval de image
+`filament-wiel` en werk de stack opnieuw bij.
