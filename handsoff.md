@@ -1066,3 +1066,33 @@ v1.2.3 gepusht. De versie wordt server-side in `index.html` gezet en alle JS/CSS
 Gebruiker: stack bijwerken, `/healthz` controleren (moet `1.2.3` zijn) en de pagina openen. Toont
 healthz een oudere versie, dan bouwt Portainer niet opnieuw. Verwijder in dat geval de image
 `filament-wiel` en werk de stack opnieuw bij.
+
+
+## Tussenstap — kaart en wiel bij weinig gegevens (v1.2.4)
+
+### The goal
+De app ziet er bij één filament zonder instellingen niet kaal of kapot uit.
+
+### Where things stand
+v1.2.4 gepusht. 128 pytest-tests en 114 browserchecks zijn groen. De gebruiker vond de layout lelijk
+(lichte modus, 1 filament, geen instellingen). De eerdere screenshots tonen hetzelfde ontwerp, maar in
+donkere modus en met 14 voorbeeldfilamenten.
+
+### Files involved
+- `app/static/app.js`: `stat()` geeft een object terug; `statsBlock()`; knop "Invullen" opent de editor.
+- `app/static/wheel.js`: `wedgePath()` tekent een volle ring als twee cirkels.
+- `app/static/style.css`: `.stats-empty`, `.stats-missing`, dunnere `.seg-highlight`.
+- `app/static/icons.svg`: `i-sliders-horizontal`.
+- `app/__init__.py` (1.2.4), `CHANGELOG.md`, `README.md`.
+
+### What changed
+- Lege tegels zijn vervangen door een samenvatting of een lege-staat-melding.
+- Een volle ring heeft geen naad meer.
+
+### What failed + why
+- Het wiel tekende één segment van 359,99° als wig. Daardoor liep er een zichtbare lijn van de
+  buitenrand naar de hub.
+
+### Next step
+Vragen of de gebruiker een thema-schakelaar (licht/donker/automatisch) wil. Nu volgt de app de
+systeeminstelling.

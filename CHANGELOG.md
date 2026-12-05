@@ -2,6 +2,13 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.2.4 — 2026-12-05
+- Kaart: lege instellingen worden niet meer als rij tegels met "—" getoond. Zonder instellingen staat
+  er één melding met een knop "Invullen"; zijn ze deels ingevuld, dan verschijnen alleen de gevulde
+  tegels en een regel "Nog niet ingevuld: …".
+- Wiel: een ring met één filament is een volle ring zonder naad naar het midden; de selectierand is
+  dunner.
+
 ## 1.2.3 — 2026-12-05
 - De server zet de versie zelf in de pagina; de versieregel staat er dus ook als het JavaScript uit
   een oude cache komt of nog laadt.

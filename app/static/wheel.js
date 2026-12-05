@@ -52,7 +52,11 @@ function polar(r, deg) {
 }
 
 function wedgePath(r0, r1, a0, a1) {
-  if (a1 - a0 >= 359.999) a1 = a0 + 359.99;
+  if (a1 - a0 >= 359.999) {
+    // Volle ring (één filament in de ring): twee cirkels, zonder naad naar het midden.
+    const circle = (r, sweep) => `M0 ${-r}A${r} ${r} 0 1 ${sweep} 0 ${r}A${r} ${r} 0 1 ${sweep} 0 ${-r}Z`;
+    return circle(r1, 1) + circle(r0, 0);
+  }
   const large = a1 - a0 > 180 ? 1 : 0;
   const [x0, y0] = polar(r1, a0);
   const [x1, y1] = polar(r1, a1);

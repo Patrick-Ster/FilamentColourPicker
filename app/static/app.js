@@ -225,10 +225,23 @@ const finishClass = (f) => (f.finish ? ` fin-${f.finish}` : "");
 const FINISH_LABEL = { matte: "mat", silk: "silk", transparent: "transparant", glitter: "glitter", multicolor: "multicolor" };
 
 // Tegel met waarde; `html` is al opgemaakt (met eenheden), null = niet ingevuld.
+// Lege tegels worden niet getoond maar in één regel samengevat (zie statsBlock).
 function stat(ic, label, html, title = "") {
   const empty = html === null || html === undefined || html === "";
-  return `<div class="stat${empty ? " empty" : ""}"${title ? ` title="${esc(title)}"` : ""}><dt>${icon(ic)}${label}</dt>
-    <dd>${empty ? "—" : html}</dd></div>`;
+  return { label, empty, html: empty ? "" : `<div class="stat"${title ? ` title="${esc(title)}"` : ""}><dt>${icon(ic)}${label}</dt>
+    <dd>${html}</dd></div>` };
+}
+
+function statsBlock(list) {
+  const filled = list.filter((t) => !t.empty);
+  const missing = list.filter((t) => t.empty).map((t) => t.label);
+  if (!filled.length) {
+    return `<div class="stats-empty">${icon("sliders-horizontal")}<div><strong>Nog geen printinstellingen</strong>
+      <span>Vul temperaturen, flow en retractie in na het kalibreren.</span></div>
+      <button type="button" class="btn small" data-act="fill">${icon("pencil")}Invullen</button></div>`;
+  }
+  return `<dl class="stats">${filled.map((t) => t.html).join("")}</dl>` +
+    (missing.length ? `<p class="stats-missing">Nog niet ingevuld: ${missing.map(esc).join(", ")}</p>` : "");
 }
 
 function renderCard(f) {
@@ -250,7 +263,7 @@ function renderCard(f) {
     stat("zap", "Max vol. speed", u(f.max_volumetric_speed, "mm³/s", 1), "Max volumetric speed"),
     stat("wind", "Drogen", join([u(f.dry_temp, "°C"), u(f.dry_hours, "uur", 1)].filter(Boolean), dot) || null),
     stat("calendar-check", "Gekalibreerd", date && esc(date), "Gekalibreerd op"),
-  ].join("");
+  ];
 
   const badges = [
     `<span class="badge">${esc(f.material)}</span>`,
@@ -275,7 +288,7 @@ function renderCard(f) {
       <div><span class="label">Slicerprofiel</span><code id="profile-name">${esc(f.slicer_profile || "—")}</code></div>
       <button type="button" class="btn primary" id="copy-profile" ${f.slicer_profile ? "" : "disabled"}>${icon("copy")}Kopieer</button>
     </div>
-    <dl class="stats">${stats}</dl>
+    ${statsBlock(stats)}
     <section class="stock" id="stock-section" aria-label="Voorraad"></section>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
     ${f.photo ? `<figure class="photo"><img src="/photos/${encodeURIComponent(f.photo)}" alt="Foto van sample ${esc(f.id)}" loading="lazy"></figure>` : ""}
@@ -291,6 +304,7 @@ function renderCard(f) {
   });
   $("#delete").addEventListener("click", () => deleteFilament(f));
   $("#edit").addEventListener("click", () => editor.open("edit", f, state.all));
+  card.querySelector('[data-act="fill"]')?.addEventListener("click", () => editor.open("edit", f, state.all));
   $("#duplicate").addEventListener("click", () => editor.open("duplicate", f, state.all));
   $("#archive").addEventListener("click", () => toggleArchive(f));
   stock.renderInto($("#stock-section"), f);
