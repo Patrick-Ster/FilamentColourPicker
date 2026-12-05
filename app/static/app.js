@@ -497,10 +497,24 @@ document.addEventListener("keydown", (e) => {
 // ---------- sessie ----------
 async function showSession() {
   try {
-    const { user } = await api("/api/session");
+    const { user, version, build } = await api("/api/session");
     $("#logout").hidden = !user;
     if (user) $("#logout button").title = `Ingelogd als ${user}`;
+    showVersion(version, build);
   } catch {}
+}
+
+// Versie rechtsonder, met bouwtijdstip (lokale tijd) als de image dat meegeeft.
+function showVersion(version, build) {
+  if (!version) return;
+  let text = `Filament-wiel v${version}`;
+  const d = build ? new Date(build.replace(/Z$/, ":00Z")) : null;
+  if (d && !Number.isNaN(d.getTime())) {
+    text += ` · build ${d.toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+  }
+  const el = $("#version");
+  el.textContent = text;
+  el.title = build ? `Gebouwd ${build}` : "Niet uit een Docker-image (ontwikkelversie)";
 }
 
 // ---------- start ----------

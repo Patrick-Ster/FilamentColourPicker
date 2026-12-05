@@ -19,6 +19,8 @@ RUN groupadd --system --gid 1000 app \
  && chown -R app:app /data
 
 COPY app ./app
+# Bouwtijdstip voor de versieregel rechtsonder (draait opnieuw zodra de code verandert).
+RUN date -u +%Y-%m-%dT%H:%MZ > app/BUILD
 COPY migrations ./migrations
 COPY seed ./seed
 COPY entrypoint.sh /entrypoint.sh

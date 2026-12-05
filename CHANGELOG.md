@@ -1,0 +1,23 @@
+# Changelog
+
+De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
+
+## 1.2.1 — 2026-12-05
+- Versienummer en bouwtijdstip rechtsonder in de app, ook in `/healthz` en `/api/session`.
+- Compose: `pull_policy: build`, zodat bijwerken in Portainer niet meer faalt met
+  "pull access denied for filament-wiel".
+- Donker thema: zwarte kleurbolletjes zichtbaar; vinkjes in de stijl van de app.
+
+## 1.2.0 — 2026-12-04
+- Visuele restyle: eigen lettertypes en iconen, kaart met waarden als tegels, gekozen filamentkleur als
+  accent (gloed achter het wiel, kop van de kaart), vernieuwde loginpagina.
+
+## 1.1.0 — 2026-12-04
+- Voorraad per spool: wegen (restant = weegschaal − lege spool), verbruik aftrekken, status
+  dicht/open/op, "bijna op"-grens (`LOW_STOCK_GRAMS`), gedimde segmenten, voorraadfilter en -overzicht
+  met CSV-lijst. Voorraad zit in de JSON-export.
+
+## 1.0.0 — 2026-12-04
+- Bouwvolgorde uit de specificatie compleet: kleurenwiel (ringen/filter), zoeken op ID en deep links,
+  detailkaart, beheer met foto en kleur pikken, import/export met voorbeeldweergave, speciale
+  afwerkingen, mobiel en PWA, login voor toegang van buitenaf.

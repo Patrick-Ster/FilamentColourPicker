@@ -8,7 +8,7 @@ from .conftest import LAN, make
 
 
 def test_healthz(client):
-    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/healthz").json()["status"] == "ok"
 
 
 def test_migrations_idempotent(settings, client):
@@ -224,3 +224,22 @@ def test_upgrade_from_schema_1_keeps_data(tmp_path):
         f = c.get("/api/filaments/F007").json()
         assert f["brand"] == "eSun" and f["stock"]["state"] == "unknown"
         assert c.post("/api/filaments/F007/spools", json={}).status_code == 201
+
+
+def test_version_in_healthz_and_session(client):
+    from app import __version__
+
+    h = client.get("/healthz").json()
+    assert h["status"] == "ok" and h["version"] == __version__
+    s = client.get("/api/session").json()
+    assert s["version"] == __version__ and "build" in s
+
+
+def test_build_stamp_from_file(tmp_path, monkeypatch):
+    import app.main as main
+
+    stamp = tmp_path / "BUILD"
+    stamp.write_text("2026-12-05T14:02Z\n")
+    monkeypatch.setattr(main, "BUILD_FILE", stamp)
+    with TestClient(create_app(Settings(data_dir=tmp_path / "d")), client=LAN) as c:
+        assert c.get("/api/session").json()["build"] == "2026-12-05T14:02Z"

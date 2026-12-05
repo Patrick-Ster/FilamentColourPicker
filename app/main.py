@@ -18,7 +18,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db, photos, spools, transfer
+from . import __version__, auth, db, photos, spools, transfer
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
 from .spools import Spool, SpoolIn, UseIn, WeighIn
@@ -26,6 +26,8 @@ from .spools import Spool, SpoolIn, UseIn, WeighIn
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
 EXAMPLE_CSV = Path(__file__).resolve().parent.parent / "seed" / "example.csv"
+# Bouwtijdstip, geschreven door de Dockerfile. Ontbreekt bij draaien vanuit een checkout.
+BUILD_FILE = Path(__file__).resolve().parent / "BUILD"
 PUBLIC_PATHS = {"/healthz", "/login", "/static/manifest.webmanifest", "/favicon.ico"}
 PUBLIC_PREFIXES = ("/static/icons/", "/static/fonts/")
 log = logging.getLogger("filament-wiel")
@@ -68,6 +70,13 @@ class Settings:
         )
 
 
+def build_info() -> Optional[str]:
+    try:
+        return BUILD_FILE.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
 def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
@@ -105,7 +114,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     if settings.auth_mode not in ("external", "always", "off"):
         raise ValueError(f"AUTH_MODE moet external, always of off zijn, niet {settings.auth_mode!r}")
-    app = FastAPI(title="Filament-wiel", lifespan=lifespan)
+    app = FastAPI(title="Filament-wiel", version=__version__, lifespan=lifespan)
+    build = build_info()
     app.state.settings = settings
     limiter = auth.FailureLimiter()
 
@@ -185,7 +195,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/session")
     def session(request: Request):
-        return {"user": request.state.user}
+        return {"user": request.state.user, "version": __version__, "build": build}
 
     # ---------- helpers ----------
     def fetch(c, fid: str) -> Optional[Filament]:
@@ -205,7 +215,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def healthz():
         with conn() as c:
             c.execute("SELECT 1").fetchone()
-        return {"status": "ok"}
+        return {"status": "ok", "version": __version__, "build": build}
 
     @app.get("/api/filaments", response_model=list[Filament])
     def list_filaments(

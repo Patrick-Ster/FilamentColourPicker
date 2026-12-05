@@ -951,3 +951,44 @@ Af.
 ### Next step
 - **Eenmalig de compose in Portainer aanpassen** (`pull_policy: build`, zie de vorige tussenstap) en de stack bijwerken.
 - **Op je telefoon bekijken** en feedback geven op de stijl.
+
+---
+
+## Tussenstap — versie rechtsonder
+
+### The goal
+In de app zien welke versie draait, zodat na een update in Portainer te controleren is of die gelukt is.
+
+### Where things stand
+Af. **126 pytest-tests** en **alle browsersuites** slagen. In de browser gecontroleerd op desktop en
+mobiel (rechtsonder onder de kaart, Nederlandse tijd).
+
+### Files involved
+| Bestand | Wat |
+|---|---|
+| `app/__init__.py` | `__version__ = "1.2.1"` |
+| `Dockerfile` | schrijft `app/BUILD` met het bouwtijdstip (UTC), na `COPY app` |
+| `app/main.py` | `version` en `build` in `/api/session` en `/healthz`, FastAPI-versie |
+| `app/static/index.html`, `app.js`, `style.css` | voettekst `Filament-wiel v1.2.1 · build 5 dec 2026, 14:02` |
+| `CHANGELOG.md` | nieuw: 1.0.0 (bouwvolgorde), 1.1.0 (voorraad), 1.2.0 (restyle), 1.2.1 |
+| `tests/test_api.py`, `tests/test_auth.py` | versietests; exacte dict-vergelijkingen versoepeld |
+| `.gitignore` | `app/BUILD` |
+
+### What changed
+- **Versieregel rechtsonder:**
+  - een kleine regel in monospace, rechts onder de inhoud (geen zwevend label dat knoppen kan afdekken);
+  - de tooltip toont het exacte bouwtijdstip;
+  - draai je zonder Docker (ontwikkeling), dan staat er alleen het versienummer.
+- **Bouwtijdstip:** verandert bij elke build waarin de code veranderd is. Docker draait die `RUN`-stap
+  opnieuw zodra `COPY app` iets nieuws oplevert. Na "Update the stack" zie je dus aan de tijd of de nieuwe code erin zit.
+- **Versienummer:** dat verhoog ik voortaan bij elke release en noteer ik in `CHANGELOG.md`.
+
+### What failed + why
+- **Vijf bestaande tests faalden.** Ze vergeleken `/healthz` en `/api/session` met een exacte dict
+  (`{"status": "ok"}`) en vielen over de nieuwe velden. Ze controleren nu alleen de relevante sleutel.
+- **Niet getest:** een echte Docker-build van de Dockerfile-regel. Het is een standaard
+  `date`-commando in de image; je ziet het resultaat na de eerstvolgende update rechtsonder.
+
+### Next step
+- **Compose in Portainer aanpassen** (`pull_policy: build`) en **Update the stack**. Rechtsonder moet
+  daarna `v1.2.1` met de bouwtijd van vandaag staan.

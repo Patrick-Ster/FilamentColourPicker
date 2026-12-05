@@ -518,3 +518,14 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 .stock-g { font: 600 .92rem var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stock-g.low { color: var(--warn-fg); background: var(--warn-bg); padding: .05rem .45rem; border-radius: 6px; }
 .stock-g.empty { color: var(--danger); }
+
+/* ---------- versieregel ---------- */
+.app-footer {
+  max-width: 1320px; margin: 0 auto; padding: 0 clamp(.75rem, 2.5vw, 1.75rem) 1.25rem;
+  display: flex; justify-content: flex-end;
+}
+.app-footer span {
+  font: 500 .72rem var(--font-mono); color: var(--muted); opacity: .8; letter-spacing: .01em;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.app-footer span:empty { display: none; }

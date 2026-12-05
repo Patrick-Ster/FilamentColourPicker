@@ -33,7 +33,7 @@ def test_lan_needs_no_login(app, client_addr):
     with TestClient(app, client=client_addr) as c:
         assert c.get("/api/filaments").status_code == 200
         assert c.get("/", follow_redirects=False).status_code == 200
-        assert c.get("/api/session").json() == {"user": None}
+        assert c.get("/api/session").json()["user"] is None
 
 
 def test_tunnel_from_lan_address_needs_login(app):
@@ -75,7 +75,7 @@ def test_login_flow(app):
         assert "HttpOnly" in cookie and "SameSite=lax" in cookie and "Secure" in cookie
         assert "Max-Age=2592000" in cookie
         assert c.get("/api/filaments", headers=CF).status_code == 200
-        assert c.get("/api/session", headers=CF).json() == {"user": "patrick"}
+        assert c.get("/api/session", headers=CF).json()["user"] == "patrick"
         # login-pagina stuurt een ingelogde gebruiker door
         assert c.get("/login", headers=CF, follow_redirects=False).status_code == 303
         r = c.post("/logout", headers=CF, follow_redirects=False)

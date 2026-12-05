@@ -80,6 +80,10 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.2.1 · build 5 dec 2026, 14:02`.
+Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
+[`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
+
 ## Configuratie
 
 | Variabele | Standaard | Betekenis |
