@@ -5,6 +5,7 @@ import { Stock, STOCK_LABEL } from "./stock.js";
 import { Tags } from "./tags.js";
 import { Nozzles } from "./nozzles.js";
 import { ColorMatch } from "./colormatch.js";
+import { History } from "./history.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -22,11 +23,15 @@ const state = {
 };
 
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
-const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport });
+const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport, onLog: () => historyView.open() });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange });
 const colorMatch = new ColorMatch({
   api, onPick: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
+});
+const historyView = new History({
+  api, toast: (m) => toast(m), onRestored: (f) => variantSaved(f),
+  onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
 });
 const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => variantSaved(f) });
 const tags = new Tags({
@@ -317,6 +322,7 @@ function renderCard(f, { animate = true } = {}) {
     <div class="actions">
       <button type="button" class="btn" id="edit">${icon("pencil")}Bewerken</button>
       <button type="button" class="btn" id="duplicate" title="Nieuw filament met dezelfde merk/type-instellingen">${icon("copy-plus")}Dupliceren</button>
+      <button type="button" class="btn ghost icon-only" id="history-btn" aria-label="Geschiedenis" title="Geschiedenis en kalibraties terugzetten">${icon("history")}</button>
       <button type="button" class="btn" id="archive">${icon(f.archived ? "archive-restore" : "archive")}${f.archived ? "Terugzetten" : "Archiveren"}</button>
       <button type="button" class="btn ghost danger push icon-only" id="delete" aria-label="Verwijderen" title="Verwijderen">${icon("trash-2")}</button>
     </div>`;
@@ -329,6 +335,7 @@ function renderCard(f, { animate = true } = {}) {
   card.querySelector('[data-act="fill"]')?.addEventListener("click", () => editor.open("edit", card0, state.all));
   $("#duplicate").addEventListener("click", () => editor.open("duplicate", card0, state.all));
   $("#archive").addEventListener("click", () => toggleArchive(card0));
+  $("#history-btn").addEventListener("click", () => historyView.open(card0));
   nozzles.bind(card, card0, () => renderCard(card0, { animate: false }));
   stock.renderInto($("#stock-section"), card0).then(() => flashSpool());
   tags.renderInto($("#tag-section"), card0);

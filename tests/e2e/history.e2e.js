@@ -1,0 +1,41 @@
+// Browsertest geschiedenis: wijziging zichtbaar, kalibratie terugzetten, logboek, naar filament.
+const { chromium } = require('playwright');
+const OUT = process.env.SHOTS_DIR || 'shots/';
+const B = process.env.BASE_URL || 'http://localhost:8090';
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('dialog', d => d.accept());
+  const check = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
+  const api = ctx.request;
+  const f = await (await api.get(B + '/api/filaments/F003')).json();
+  for (const k of ['photo', 'calibrated', 'stock', 'variants', 'created_at', 'updated_at']) delete f[k];
+  await api.put(B + '/api/filaments/F003', { data: { ...f, flow_ratio: 0.9, notes: 'te weinig flow?' } });
+  await page.goto(B + '/f/F003'); await page.waitForSelector('#history-btn');
+  check('flow 0,9 na wijziging', (await page.textContent('#card .stats')).includes('0,9'));
+  await page.click('#history-btn'); await page.waitForSelector('#history[open] .hist');
+  const first = await page.textContent('#history .hist:first-child');
+  check('wijziging met oud → nieuw', first.includes('flow ratio') && first.includes('0,9') && first.includes('thuisnetwerk'), first.replace(/\s+/g, ' '));
+  await page.screenshot({ path: OUT + 'history.png' });
+  await page.click('#history .hist:first-child [data-restore]');
+  await page.waitForFunction(() => document.querySelector('#history .hist:first-child .badge')?.textContent.includes('teruggezet'), null, { timeout: 3000 }).catch(() => {});
+  check('teruggezet gelogd', (await page.textContent('#history .hist:first-child .badge')).includes('teruggezet'));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#card .stats')?.textContent.includes('0,9 '), null, { timeout: 3000 }).catch(() => {});
+  const stats = await page.textContent('#card .stats');
+  check('kaart: oude flow terug', !/Flow ratio\s*0,9(?!\d)/.test(stats), stats.replace(/\s+/g, ' ').slice(0, 200));
+  check('notitie blijft', (await page.textContent('#card')).includes('te weinig flow?'));
+  // logboek via Import/export
+  await page.click('#transfer-btn'); await page.waitForSelector('#transfer[open]');
+  await page.click('#transfer [data-act="log"]');
+  await page.waitForSelector('#history[open] .hist');
+  check('logboek toont filamentnaam', (await page.textContent('#history .hist:first-child')).includes('F003'));
+  await page.click('#history .hist:first-child [data-open]');
+  await page.waitForFunction(() => document.querySelector('.hub-id')?.textContent === 'F003', null, { timeout: 3000 }).catch(() => {});
+  check('logboek → filament gekozen', (await page.textContent('.hub-id')) === 'F003');
+  check('geen JS-fouten', errors.length === 0, errors.join(' | '));
+  await browser.close();
+})();

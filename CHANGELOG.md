@@ -2,6 +2,13 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.9.0 — 2026-12-11
+- **Geschiedenis** per filament (knop op de kaart) met oud → nieuw per veld, wie en wanneer;
+  kalibratiewaarden **terugzetten** (basis of per nozzle).
+- **Logboek** van alle wijzigingen (Import/export → Logboek): aanmaken, wijzigen, verwijderen,
+  hernoemen, imports, nozzle-varianten, terugzetten.
+- Database: migratie 006.
+
 ## 1.8.0 — 2026-12-11
 - **Kleur zoeken**: dichtstbijzijnde filamenten bij een kleur (kleurkiezer, hex, pipet, of uit een
   foto), gemeten met CIEDE2000; filter op voorraad; kiezen draait het wiel. API `/api/match`.

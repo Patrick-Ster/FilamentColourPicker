@@ -1424,3 +1424,38 @@ Klaar. 211 pytest-tests en 188 browserchecks (10 suites) zijn groen.
 
 ### Next step
 Onderdeel 11f: kalibratiegeschiedenis.
+
+
+## Onderdeel 11f + 11g — kalibratiegeschiedenis en logboek (v1.9.0)
+
+### The goal
+Terugzien wat er aan een filament veranderd is (vooral kalibratiewaarden), een slechte kalibratie
+terug kunnen draaien, en één logboek van alle wijzigingen (feature 6 en 9 samen, zelfde tabel).
+
+### Where things stand
+Klaar. 219 pytest-tests en alle browsertests (11 suites, ~196 checks) zijn groen.
+
+### Files involved
+- `migrations/006_history.sql`: tabel `history` (filament_id met ON UPDATE CASCADE / ON DELETE SET
+  NULL, label, kind, nozzle, before/after als JSON, user, created_at).
+- `app/history.py` (nieuw): `diff()`, `record()` (slaat lege wijzigingen over), `Entry`, `from_row()`;
+  welke velden kalibratie zijn (`CALIBRATION`).
+- `app/main.py`: vastleggen bij create/update/delete/import/variant/variant-delete/restore;
+  `GET /api/history`, `GET /api/filaments/{fid}/history`, `POST /api/history/{hid}/restore`.
+- `app/static/history.js` (nieuw), `app.js` (knop `#history-btn`), `transfer.js` (sectie Logboek via
+  `onLog`), `index.html` (`#history`), `style.css` (`.hist*`), `icons.svg` (history).
+- `tests/test_history.py`, `tests/e2e/history.e2e.js`, `scripts/e2e.sh`, `tests/test_api.py`.
+
+### What changed
+- Kaart: knop Geschiedenis. Import/export: knop Logboek. Terugzetten alleen voor kalibratievelden;
+  merk/kleur/notities worden nooit automatisch teruggezet.
+- Gebruiker = login-naam, of "thuisnetwerk" bij toegang zonder login.
+
+### What failed + why
+- **Circulaire import transfer.js ↔ app.js:** opgelost met een `onLog`-callback.
+- **Import-regel toonde "nieuw → true":** wordt nu als tekst "Nieuw filament uit een import" getoond.
+- **Niet getest:** geschiedenis bij gelijktijdige bewerking door twee browsers (laatste schrijft wint,
+  beide wijzigingen staan wel in het logboek).
+
+### Next step
+Onderdeel 11h: droogbeheer (open sinds / laatst gedroogd, waarschuwing voor hygroscopische materialen).

@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.8.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.9.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -175,6 +175,25 @@ De gekozen nozzle geldt voor alle filamenten en wordt per browser onthouden. Teg
 voor die nozzle, met eronder welke eigen waarden het zijn. Heeft een filament nog geen waarden voor de
 gekozen nozzle, dan zie je de standaardwaarden met een melding. Slicerprofielen volgen de keuze: het
 profiel heet dan `F012 … 0.6`. Varianten gaan mee in de JSON-back-up (`variants`).
+
+## Geschiedenis en logboek
+
+Elke wijziging aan een filament wordt vastgelegd: wie (gebruikersnaam, of *thuisnetwerk* zonder
+login), wanneer, en per veld de oude en nieuwe waarde. Ook aanmaken, verwijderen, imports, nozzle-
+varianten en hernoemen (ander F-nummer) komen erin.
+
+- **Geschiedenis** (knop op de kaart): wijzigingen aan dat filament, nieuwste eerst. Bij wijzigingen
+  aan kalibratiewaarden (temperaturen, flow, pressure advance, retractie, max volumetric speed,
+  drogen, kalibratiedatum) staat **Terugzetten**: dat zet alleen die waarden terug naar vóór de
+  wijziging, voor het basisfilament of voor de betreffende nozzle. Het terugzetten zelf komt ook in de
+  geschiedenis, dus het is weer ongedaan te maken.
+- **Import/export → Logboek**: alle wijzigingen over alle filamenten, per 100 te laden; klik een
+  filament om het wiel ernaartoe te draaien.
+
+Na het verwijderen van een filament blijft de regel in het logboek staan (zonder koppeling).
+
+API: `GET /api/history?limit=100&before_id=…`, `GET /api/filaments/F012/history`,
+`POST /api/history/{id}/restore`.
 
 ## Printer en automatisch verbruik
 

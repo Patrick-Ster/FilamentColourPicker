@@ -20,7 +20,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, db, photos, spools, tags, transfer, variants
+from . import __version__, auth, db, history, photos, spools, tags, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -357,8 +357,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen filament met dit ID")
         return f
 
+    def who(request: Request) -> str:
+        return request.state.user or ("thuisnetwerk" if not auth.is_external(request) else "onbekend")
+
+    def plain(f: Filament) -> dict:
+        return f.model_dump(mode="json")
+
     @app.post("/api/filaments", response_model=Filament, status_code=status.HTTP_201_CREATED)
-    def create_filament(data: FilamentIn):
+    def create_filament(data: FilamentIn, request: Request):
         with conn() as c:
             fid = data.id
             if fid is None:
@@ -371,10 +377,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             cols = ", ".join(COLUMNS)
             marks = ", ".join(f":{k}" for k in COLUMNS)
             c.execute(f"INSERT INTO filaments ({cols}) VALUES ({marks})", values)
-            return fetch(c, fid)
+            created = fetch(c, fid)
+            history.record(c, fid=fid, label=history.label_of(plain(created)), kind="create",
+                           before={}, after={}, user=who(request))
+            return created
 
     @app.put("/api/filaments/{fid}", response_model=Filament)
-    def update_filament(fid: str, data: FilamentIn):
+    def update_filament(fid: str, data: FilamentIn, request: Request):
         fid = resolve_id(fid)
         new_id = data.id or fid
         with conn() as c:
@@ -389,16 +398,25 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             updatable = [k for k in COLUMNS if k not in ("photo", "created_at")]
             assignments = ", ".join(f"{k} = :{k}" for k in updatable)
             c.execute(f"UPDATE filaments SET {assignments} WHERE id = :old_id", values)
-            return fetch(c, new_id)
+            updated = fetch(c, new_id)
+            old, new = plain(existing), plain(updated)
+            before, after = history.diff(old, new)
+            if new_id != fid:
+                before["id"], after["id"] = fid, new_id
+            history.record(c, fid=new_id, label=history.label_of(new), kind="update",
+                           before=before, after=after, user=who(request))
+            return updated
 
     @app.delete("/api/filaments/{fid}", status_code=status.HTTP_204_NO_CONTENT)
-    def delete_filament(fid: str):
+    def delete_filament(fid: str, request: Request):
         fid = resolve_id(fid)
         with conn() as c:
             existing = fetch(c, fid)
             if not existing:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen filament met dit ID")
             c.execute("DELETE FROM filaments WHERE id = ?", (fid,))
+            history.record(c, fid=None, label=history.label_of(plain(existing)), kind="delete",
+                           before={}, after={}, user=who(request))
         photos.remove(settings.photos_dir, existing.photo)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -771,7 +789,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
     @app.put("/api/filaments/{fid}/variants/{nozzle}", response_model=Filament)
-    def put_variant(fid: str, nozzle: str, data: variants.VariantIn):
+    def put_variant(fid: str, nozzle: str, data: variants.VariantIn, request: Request):
         """Afwijkende waarden voor een andere nozzle opslaan (leeg = zelfde als standaard)."""
         nozzle = clean_nozzle(nozzle)
         if nozzle is None:
@@ -784,6 +802,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             count = c.execute("SELECT COUNT(*) FROM variants WHERE filament_id = ? AND nozzle <> ?", (fid, nozzle)).fetchone()[0]
             if count >= variants.MAX_VARIANTS:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Maximaal {variants.MAX_VARIANTS} nozzles per filament")
+            old = variants.variant_map(c, fid).get(fid, {}).get(nozzle, {})
             row = {**variants.to_row(data), "filament_id": fid, "nozzle": nozzle, "updated_at": _now()}
             cols = ", ".join(row)
             sets = ", ".join(f"{k} = excluded.{k}" for k in row if k not in ("filament_id", "nozzle"))
@@ -791,16 +810,77 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 f"INSERT INTO variants ({cols}) VALUES ({', '.join(':' + k for k in row)})"
                 f" ON CONFLICT (filament_id, nozzle) DO UPDATE SET {sets}", row,
             )
-            return fetch(c, fid)
+            result = fetch(c, fid)
+            before, after = history.diff(old, result.variants.get(nozzle, {}), variants.VARIANT_FIELDS)
+            history.record(c, fid=fid, label=history.label_of(plain(result)), kind="variant", nozzle=nozzle,
+                           before=before, after=after, user=who(request))
+            return result
 
     @app.delete("/api/filaments/{fid}/variants/{nozzle}", response_model=Filament)
-    def delete_variant(fid: str, nozzle: str):
+    def delete_variant(fid: str, nozzle: str, request: Request):
         nozzle = clean_nozzle(nozzle)
         with conn() as c:
             fid = require_filament(c, fid)
+            old = variants.variant_map(c, fid).get(fid, {}).get(nozzle, {})
             if not c.execute("DELETE FROM variants WHERE filament_id = ? AND nozzle = ?", (fid, nozzle)).rowcount:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, f"Geen waarden voor nozzle {nozzle}")
-            return fetch(c, fid)
+            result = fetch(c, fid)
+            history.record(c, fid=fid, label=history.label_of(plain(result)), kind="variant-delete", nozzle=nozzle,
+                           before={k: old.get(k) for k in variants.VARIANT_FIELDS if old.get(k) is not None},
+                           after={}, user=who(request))
+            return result
+
+    # ---------- logboek en kalibratiegeschiedenis ----------
+    @app.get("/api/history", response_model=list[history.Entry])
+    def history_all(limit: int = 200, before_id: Optional[int] = None):
+        """Laatste wijzigingen over alle filamenten (nieuwste eerst)."""
+        limit = max(1, min(limit, 500))
+        with conn() as c:
+            sql = "SELECT * FROM history" + (" WHERE id < ?" if before_id else "") + " ORDER BY id DESC LIMIT ?"
+            rows = c.execute(sql, ((before_id, limit) if before_id else (limit,))).fetchall()
+        return [history.from_row(r) for r in rows]
+
+    @app.get("/api/filaments/{fid}/history", response_model=list[history.Entry])
+    def history_filament(fid: str):
+        with conn() as c:
+            fid = require_filament(c, fid)
+            rows = c.execute("SELECT * FROM history WHERE filament_id = ? ORDER BY id DESC LIMIT 500", (fid,)).fetchall()
+        return [history.from_row(r) for r in rows]
+
+    @app.post("/api/history/{hid}/restore", response_model=Filament)
+    def history_restore(hid: int, request: Request):
+        """Kalibratiewaarden terugzetten naar wat ze vóór deze wijziging waren."""
+        with conn() as c:
+            row = c.execute("SELECT * FROM history WHERE id = ?", (hid,)).fetchone()
+            if not row:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Onbekende wijziging")
+            entry = history.from_row(row)
+            if not entry.calibration or not entry.filament_id:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Deze wijziging bevat geen kalibratie om terug te zetten")
+            fid = entry.filament_id
+            current = fetch(c, fid)
+            if current is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Filament bestaat niet meer")
+            restore = {k: v for k, v in entry.before.items() if k in history.CALIBRATION}
+            if entry.kind == "variant" and entry.nozzle:
+                old = current.variants.get(entry.nozzle, {})
+                merged_v = {**old, **restore}
+                vals = {k: merged_v.get(k) for k in variants.VARIANT_FIELDS}
+                row_v = {**vals, "filament_id": fid, "nozzle": entry.nozzle, "updated_at": _now()}
+                sets = ", ".join(f"{k} = excluded.{k}" for k in row_v if k not in ("filament_id", "nozzle"))
+                c.execute(
+                    f"INSERT INTO variants ({', '.join(row_v)}) VALUES ({', '.join(':' + k for k in row_v)})"
+                    f" ON CONFLICT (filament_id, nozzle) DO UPDATE SET {sets}", row_v,
+                )
+                before, after = history.diff(old, {k: v for k, v in vals.items() if v is not None}, variants.VARIANT_FIELDS)
+            else:
+                sets = ", ".join(f"{k} = :{k}" for k in restore)
+                c.execute(f"UPDATE filaments SET {sets}, updated_at = :now WHERE id = :fid", {**restore, "now": _now(), "fid": fid})
+                before, after = history.diff(plain(current), plain(fetch(c, fid)), history.CALIBRATION)
+            result = fetch(c, fid)
+            history.record(c, fid=fid, label=history.label_of(plain(result)), kind="restore", nozzle=entry.nozzle,
+                           before=before, after={**after, "_van": hid}, user=who(request))
+            return result
 
     # ---------- slicerprofielen ----------
     @app.get("/api/filaments/{fid}/profile.json")
@@ -860,7 +940,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return FileResponse(EXAMPLE_CSV, media_type="text/csv; charset=utf-8", filename="voorbeeld.csv")
 
     @app.post("/api/import")
-    async def import_filaments(file: UploadFile = File(...), dry_run: bool = True):
+    async def import_filaments(request: Request, file: UploadFile = File(...), dry_run: bool = True):
         data = await file.read(transfer.MAX_IMPORT_BYTES + 1)
         try:
             rows, columns, fmt = transfer.parse(data, file.filename or "")
@@ -885,6 +965,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                         continue
                     values = _row_values(FilamentIn(**r["values"]), r["id"])
                     values["updated_at"] = now
+                    old_f = fetch(c, r["id"])
                     if r["action"] == "new":
                         values["photo"] = None
                         values["created_at"] = now
@@ -915,6 +996,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                             )
                             for uid in uids:
                                 put_tag(c, uid, None, cur.lastrowid, now)
+                    new_f = fetch(c, r["id"])
+                    if old_f is None:
+                        history.record(c, fid=r["id"], label=history.label_of(plain(new_f)), kind="import",
+                                       before={}, after={"nieuw": True}, user=who(request))
+                    else:
+                        before, after = history.diff(plain(old_f), plain(new_f))
+                        history.record(c, fid=r["id"], label=history.label_of(plain(new_f)), kind="import",
+                                       before=before, after=after, user=who(request))
                     if r.get("variants") is not None:
                         c.execute("DELETE FROM variants WHERE filament_id = ?", (r["id"],))
                         for nozzle, vals in r["variants"].items():

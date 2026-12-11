@@ -13,8 +13,9 @@ const ACTION = {
 };
 
 export class Transfer {
-  constructor({ toast, onImported }) {
+  constructor({ toast, onImported, onLog }) {
     this.toast = toast;
+    this.onLog = onLog;
     this.onImported = onImported;
     this.dialog = document.getElementById("transfer");
     this.dialog.addEventListener("click", (e) => { if (e.target === this.dialog) this.dialog.close(); });
@@ -36,6 +37,11 @@ export class Transfer {
               <a class="btn" href="/api/export?format=json" download>${icon("download")}JSON (back-up)</a>
               <a class="btn" href="/api/export?format=csv" download>${icon("download")}CSV (Excel)</a>
             </div>
+          </section>
+          <section>
+            <h3>Logboek</h3>
+            <p class="hint-text">Wie wanneer wat veranderde aan filamenten en nozzles.</p>
+            <div class="photo-actions"><button type="button" class="btn" data-act="log">${icon("history")}Logboek openen</button></div>
           </section>
           <section>
             <h3>Slicerprofielen</h3>
@@ -94,6 +100,7 @@ export class Transfer {
       if (act === "close") this.dialog.close();
       if (act === "apply") this.apply();
       if (act === "example") this.loadExample();
+      if (act === "log") { this.dialog.close(); this.onLog?.(); }
     });
     this.dialog.showModal();
   }

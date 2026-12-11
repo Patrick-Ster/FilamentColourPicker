@@ -38,6 +38,7 @@ start; seed; run slicer.e2e.js; stop
 start; seed; run printer.e2e.js; stop
 start; seed; run nozzle.e2e.js; stop
 start; seed; run match.e2e.js; stop
+start; seed; run history.e2e.js; stop
 
 echo "Screenshots: $SHOTS_DIR"
 [ "$FAILED" = 0 ] && echo "Alle browsertests geslaagd" || { echo "Er zijn browsertests mislukt"; exit 1; }
