@@ -1773,3 +1773,84 @@ Onderdeel 12d:
 - spoolkaart met één hoofdactie (Gewogen of Verbruik) plus een "⋯"-menu voor de rest;
 - voorraadrand en droogmarkering per segment op het wiel;
 - eventueel een overzicht "Vandaag" (bijna op, drogen nodig, laatste prints).
+
+---
+
+## Onderdeel 12d — Spoolmenu, voorraadmarkeringen in het wiel, overzicht Vandaag (v1.16.0)
+
+### The goal
+De laatste stap van de telefoon-redesign:
+- de spoolkaart rustiger maken (één hoofdactie plus een ⋯-menu in plaats van 5–6 knoppen die over
+  twee regels lopen);
+- in het wiel meteen laten zien wat bijna op is en wat moet drogen;
+- één scherm "Vandaag" met wat nu aandacht vraagt.
+
+### Where things stand
+Klaar, getest, gepusht als v1.16.0.
+- pytest: 255 geslaagd (+4 in `tests/test_today.py`).
+- Browsertests: 17 suites geslaagd. Nieuw is `today.e2e.js` (menu, markeringen, Vandaag, telefoon, kopbalk).
+- Niet getest op een echte telefoon of met echte Home Assistant-prints.
+- De hele e2e-run duurt nu bijna 5 minuten. Bij nog meer suites moet de run in de achtergrond of in delen.
+
+### Files involved
+- `app/static/menu.js` (nieuw): ⋯-menu volgens het WAI-ARIA menu-button-patroon.
+  - Delegatie op document-niveau via `initMenus()`.
+  - Focus op het eerste item; pijltjes, Home/End, Escape (focus terug), Tab en buitenklik sluiten.
+  - Klapt omhoog als er onder te weinig ruimte is (onderbalk of onderkant kaart).
+  - Zet `.menu-host` op het kaartonderdeel, zodat het menu boven de volgende onderdelen ligt.
+- `app/static/stock.js` (`spoolItem`): zichtbaar Gewogen, Verbruik en, als de termijn voorbij is,
+  Gedroogd. In het menu: In/uit printer, Gedroogd (vandaag), Spool wijzigen. Menu-items houden
+  `data-sp`, dus de bestaande klikafhandeling werkt ongewijzigd.
+- `app/static/wheel.js` (`_segment`):
+  - `seg-low`: boog langs de buitenrand met een witte onderlaag;
+  - `seg-dry`: stip;
+  - de tooltip noemt "bijna op" en "moet drogen".
+- `app/today.py` (nieuw): `low_stock()`, `recent_usage()` (48 uur, max. 50).
+- `app/main.py`: `GET /api/today`, die `printers()` en `drying_list()` hergebruikt.
+- `app/static/today.js` (nieuw): klasse `Today` met kerncijfers (lokale tijdzone), secties, Gedroogd-knop, open-op-tik en `refresh()` bij een live usage-event.
+- `app/static/app.js`:
+  - `todayView`, `#today-btn`, `?open=today`, Meer → Vandaag;
+  - `initMenus()`;
+  - de legenda toont de markeringen;
+  - `usageArrived` ververst Vandaag.
+- `app/static/index.html` (`#today-btn`, `dialog#today`), `mobile.js` (Meer-item), `manifest.webmanifest` (snelkoppeling Vandaag).
+- `app/static/style.css`:
+  - `.menu*`, `.seg-low*`, `.seg-dry`, legenda-markeringen, `.today-*`;
+  - kopbalk één rij vanaf 701 px.
+- Tests:
+  - nieuw: `tests/test_today.py`, `tests/e2e/today.e2e.js`;
+  - aangepast: `tests/test_pwa.py` (snelkoppelingen), `printer.e2e.js` en `stock.e2e.js` (acties via het menu), `scripts/e2e.sh`.
+- `README.md` (Voorraad, Drogen, Printer, nieuwe sectie Vandaag), `CHANGELOG.md`, `app/__init__.py`.
+
+### What changed
+- Spoolkaart: van maximaal 6 knoppen naar 2–3 plus ⋯. De knop Gedroogd blijft zichtbaar zolang de
+  termijn voorbij is, omdat dat dan de actie is die telt.
+- Wiel: markeringen draaien mee met de ring en hebben `pointer-events: none` (tikken en slepen werken
+  als voorheen). De ring-indeling is ongewijzigd.
+- Vandaag:
+  - bereikbaar via de topbalk, Meer en de app-snelkoppeling;
+  - "vandaag" wordt in de browser berekend, omdat de server UTC opslaat;
+  - de server geeft de laatste 48 uur.
+- Kopbalk:
+  - op 1200 px liep hij door de extra knop over twee rijen; nu blijft hij één rij;
+  - het zoekveld krimpt (minimaal 200 px);
+  - knoplabels vallen weg op 701–1100 px, de logotekst op 701–860 px.
+
+### What failed + why
+- **Het menu viel onder de knoppen eronder** (Playwright: "#archive intercepts pointer events"). Elk
+  kaartonderdeel heeft door de instapanimatie (`animation-fill-mode: both` op opacity/transform) een
+  eigen stapelcontext, dus `z-index` van het menu werkt alleen binnen het eigen onderdeel. Opgelost
+  door het onderdeel met het open menu tijdelijk `position: relative; z-index: 6` te geven (`.menu-host`).
+- **Kopbalk over twee rijen op 1200 px** na het toevoegen van Vandaag. Gevonden in de desktopscreenshot
+  en opgelost met `nowrap` plus breakpoints. De e2e controleert nu 1200, 1024 en 760 px.
+- **Twee oudere tests klikten direct** op In printer / Wijzigen. Die zitten nu in het menu; de tests
+  openen het menu eerst (`menuAct()` in `printer.e2e.js`).
+
+### Next step
+De telefoon-redesign (12a–12d) is af. Mogelijke vervolgstappen:
+1. In de echte omgeving testen: Portainer-update, installeren via het cloudflared-adres op Android,
+   offline gedrag, slepen van het onderblad, ⋯-menu op touch.
+2. De gepauzeerde slicer-koppeling: post-processing-script voor Anycubic Slicer Next/OrcaSlicer,
+   `/api/jobs`, en "print klaar" uit Home Assistant per filament afboeken. Vandaag krijgt dan ook
+   geplande en lopende prints.
+3. Later eventueel de Android-app (Capacitor) met native NFC voor Bambu-tags.

@@ -105,6 +105,7 @@ export class Mobile {
       <div class="sheet">
         <div class="sheet-grip" aria-hidden="true"></div>
         <div class="more-list">
+          ${item("today", "calendar-check", "Vandaag", "Printer, drogen, bijna op, laatste verbruik")}
           ${item("newFilament", "plus", "Nieuw filament")}
           ${this.nfc ? item("match", "palette", "Kleur zoeken", "Welk filament komt het dichtst bij?") : ""}
           ${item("stats", "chart-column", "Statistieken")}

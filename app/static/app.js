@@ -10,6 +10,8 @@ import { History } from "./history.js";
 import { Pwa } from "./pwa.js";
 import { Mobile } from "./mobile.js";
 import { CardSheet } from "./sheet.js";
+import { initMenus } from "./menu.js";
+import { Today } from "./today.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -43,6 +45,11 @@ const colorMatch = new ColorMatch({
 const historyView = new History({
   api, toast: (m) => toast(m), onRestored: (f) => variantSaved(f),
   onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
+});
+const todayView = new Today({
+  api, toast: (m) => toast(m),
+  onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
+  onChanged: () => afterStockChange(null, { quiet: true }),
 });
 const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => variantSaved(f) });
 const tags = new Tags({
@@ -199,11 +206,17 @@ function renderFinishLegend() {
   const present = new Set(visible().map((f) => f.finish).filter(Boolean));
   const items = LEGEND_ORDER.filter((k) => present.has(k));
   const el = $("#finish-legend");
-  el.hidden = !items.length;
+  // Voorraadmarkeringen in het wiel alleen uitleggen als ze er staan.
+  const shown = visible();
+  const marks = [
+    shown.some((f) => f.stock.state === "low") && `<span class="legend-item mark"><svg class="mark-low" viewBox="0 0 20 10" aria-hidden="true"><path d="M2 8 Q10 1 18 8"/></svg>bijna op</span>`,
+    shown.some((f) => f.stock.dry > 0) && `<span class="legend-item mark"><svg class="mark-dry" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.6"/></svg>moet drogen</span>`,
+  ].filter(Boolean);
+  el.hidden = !items.length && !marks.length;
   el.innerHTML = items.map((k) => {
     const demo = { finish: k, color_hex: "#7E8CA3", extra_colors: ["#E53935", "#FDD835", "#43A047"] };
     return `<span class="legend-item"><span class="swatch fin-${k}" style="${esc(ballStyle(demo))}"></span>${FINISH_LABEL[k]}</span>`;
-  }).join("");
+  }).join("") + marks.join("");
 }
 
 function chip(key, label) {
@@ -427,6 +440,7 @@ async function usageArrived(ev) {
   const f = state.all.find((x) => x.id === ev.filament_id);
   const cost = ev.cost != null ? ` (${euro(ev.cost)})` : "";
   toast(`Print${ev.job ? ` ${ev.job}` : ""}: −${ev.grams} g${cost} van ${ev.filament_id}${f ? ` ${f.color_name}` : ""} · nog ${ev.remaining} g`);
+  todayView.refresh(); // staat Vandaag open: meteen bijwerken
   if (document.querySelector("dialog[open]")) return;
   await load();
   render();
@@ -641,6 +655,7 @@ searchInput.addEventListener("focus", () => searchInput.select());
 $("#new").addEventListener("click", () => editor.open("new", null, state.all));
 $("#transfer-btn").addEventListener("click", () => transfer.open());
 $("#match-btn").addEventListener("click", () => colorMatch.open());
+$("#today-btn").addEventListener("click", () => todayView.open());
 $("#stock-btn").addEventListener("click", () => stock.openOverview(state.all, {
   ballStyle,
   onPick: (id) => {
@@ -745,6 +760,7 @@ const mobile = new Mobile({
     stock: () => $("#stock-btn").click(),
     newFilament: () => $("#new").click(),
     stats: () => statsView.open(),
+    today: () => todayView.open(),
     log: () => historyView.open(),
     transfer: () => transfer.open(),
     logout: () => logout(),
@@ -771,6 +787,7 @@ $("#logout").addEventListener("submit", (e) => { e.preventDefault(); logout(); }
 // Snelkoppelingen (lang drukken op het app-icoon) openen /?open=stock|match|scan|new.
 function openFromShortcut(what) {
   if (what === "stock") $("#stock-btn").click();
+  else if (what === "today") todayView.open();
   else if (what === "match") colorMatch.open();
   else if (what === "new") $("#new").click();
   else if (what === "scan") {
@@ -788,6 +805,7 @@ async function start() {
   tags.init();
   mobile.init({ nfc: tags.nfc });
   sheet.init();
+  initMenus();
   // Scanstatus van de NFC-knop ook in de onderbalk tonen.
   new MutationObserver(() => mobile.sync()).observe($("#nfc-btn"), { attributes: true, attributeFilter: ["class"] });
   pwa.init().then(updateChrome);

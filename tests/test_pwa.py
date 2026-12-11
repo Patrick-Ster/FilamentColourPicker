@@ -50,7 +50,7 @@ def test_manifest_has_id_and_shortcuts(client):
     m = client.get("/static/manifest.webmanifest").json()
     assert m["id"] == "/" and m["display"] == "standalone"
     urls = {s["url"] for s in m["shortcuts"]}
-    assert urls == {"/?open=stock", "/?open=match", "/?open=scan", "/?open=new"}
+    assert urls == {"/?open=today", "/?open=stock", "/?open=match", "/?open=scan", "/?open=new"}
 
 
 def test_index_mobile_chrome(client):

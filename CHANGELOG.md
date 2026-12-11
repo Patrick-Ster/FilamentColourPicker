@@ -2,6 +2,17 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.16.0 — 2026-12-11
+- **Spoolkaart opgeruimd:** zichtbaar alleen Gewogen en Verbruik (plus Gedroogd als de droogtermijn
+  voorbij is); In/uit printer, Gedroogd (vandaag) en Spool wijzigen zitten in een **⋯**-menu
+  (toetsenbord: pijltjes, Home/End, Escape).
+- **Wiel:** oranje rand = bijna op, blauwe stip = moet drogen; uitleg in de legenda; ook in de
+  tooltip van elk segment.
+- **Vandaag:** nieuw overzicht (topbalk, Meer, app-snelkoppeling `/?open=today`) met kerncijfers van
+  vandaag, spools in de printer, drogen, bijna op en het verbruik van de laatste 48 uur. Ververst live.
+  API `GET /api/today`.
+- Kopbalk op computer/tablet blijft één rij: labels vallen weg onder 1100 px, logotekst onder 860 px.
+
 ## 1.15.0 — 2026-12-11
 - **Telefoon: filamentkaart als onderblad** boven de onderbalk. Dicht toont het blad alleen de kop
   (kleurbol, naam, tabbladen); open (tikken, omhoog slepen) de inhoud. Sluiten met omlaag slepen,

@@ -110,6 +110,9 @@ export class Stock {
     ].filter(Boolean).join(" · ");
     const live = s.status !== "empty";
     const d = s.dry || {};
+    const dryDue = s.status === "open" && d.due;
+    const item = (act, ic, label, sub = "") =>
+      `<button type="button" role="menuitem" tabindex="-1" data-sp="${act}">${icon(ic)}<span>${label}${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`;
     const dryNote = d.due
       ? `<div class="dry-note">${icon("droplets")}<span><strong>Drogen</strong>: ${days(d.days)} open sinds ${d.since === s.dried_at ? "de laatste keer drogen" : "openen"}, termijn ${days(d.limit)}${this.filament?.dry_temp ? ` · ${this.filament.dry_temp}&nbsp;°C${this.filament.dry_hours ? `, ${String(this.filament.dry_hours).replace(".", ",")} uur` : ""}` : ""}</span></div>`
       : "";
@@ -125,14 +128,19 @@ export class Stock {
       ${dryNote}
       <div class="spool-actions">
         ${live ? `<button type="button" class="btn small primary" data-sp="weigh">${icon("scale")}Gewogen</button>
-        <button type="button" class="btn small" data-sp="use">${icon("minus")}Verbruik</button>
-        ${s.printer
-          ? `<button type="button" class="btn small ghost" data-sp="unload" title="Uit de printer halen">${icon("log-out")}Uit printer</button>`
-          : `<button type="button" class="btn small ghost" data-sp="load" title="In de printer zetten: verbruik na een print gaat dan automatisch van deze spool af">${icon("printer")}In printer</button>`}` : ""}
-        ${s.status === "open" ? (d.due
-          ? `<button type="button" class="btn small warn-btn" data-sp="dried" title="Spool is gedroogd: teller begint opnieuw">${icon("wind")}Gedroogd</button>`
-          : `<button type="button" class="btn small ghost icon-only" data-sp="dried" aria-label="Gedroogd" title="Gedroogd (vandaag)${d.limit ? ` · ${days(d.days ?? 0)} van ${days(d.limit)}` : ""}">${icon("wind")}</button>`) : ""}
-        <button type="button" class="btn small ghost icon-only" data-sp="edit" aria-label="Spool wijzigen" title="Spool wijzigen">${icon("pencil")}</button>
+        <button type="button" class="btn small" data-sp="use">${icon("minus")}Verbruik</button>` : ""}
+        ${dryDue ? `<button type="button" class="btn small warn-btn" data-sp="dried" title="Spool is gedroogd: teller begint opnieuw">${icon("wind")}Gedroogd</button>` : ""}
+        <div class="menu-wrap">
+          <button type="button" class="btn small ghost icon-only" data-menu aria-haspopup="menu" aria-expanded="false"
+            aria-label="Meer acties voor spool #${s.id}" title="Meer acties">${icon("ellipsis")}</button>
+          <div class="menu" role="menu" aria-label="Spool #${s.id}" hidden>
+            ${live ? (s.printer
+              ? item("unload", "log-out", "Uit printer halen")
+              : item("load", "printer", "In printer zetten", "Verbruik na een print gaat dan automatisch van deze spool af")) : ""}
+            ${s.status === "open" && !dryDue ? item("dried", "wind", "Gedroogd (vandaag)", d.limit ? `${days(d.days ?? 0)} van ${days(d.limit)} sinds openen of drogen` : "") : ""}
+            ${item("edit", "pencil", "Spool wijzigen", "Gewicht, status, prijs, notities of verwijderen")}
+          </div>
+        </div>
       </div>
     </li>`;
   }

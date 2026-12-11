@@ -2,6 +2,12 @@
 const { chromium } = require('playwright');
 const OUT = process.env.SHOTS_DIR || 'shots/';
 const B = process.env.BASE_URL || 'http://localhost:8090';
+// Acties als In printer / Uit printer zitten in het ⋯-menu van de spool.
+const menuAct = async (page, act) => {
+  const li = page.locator(`#stock-section .spool:has([data-sp="${act}"])`).first();
+  await li.locator('[data-menu]').click();
+  await li.locator(`[role="menuitem"][data-sp="${act}"]`).click();
+};
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
@@ -11,8 +17,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   const check = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
   const api = ctx.request;
   const sp = await (await api.post(B + '/api/filaments/F001/spools', { data: { net_weight: 1000, tare_weight: 200, status: 'sealed' } })).json();
-  await page.goto(B + '/f/F001'); await page.waitForSelector('[data-sp="load"]');
-  await page.click('[data-sp="load"]'); await page.waitForSelector('#spool[open]');
+  await page.goto(B + '/f/F001'); await page.waitForSelector('[data-sp="load"]', { state: 'attached' });
+  await menuAct(page, 'load'); await page.waitForSelector('#spool[open]');
   await page.click('#spool button[type=submit]');
   check('printer verplicht', (await page.textContent('#spool .err[data-for="printer"]')) === 'Verplicht');
   await page.fill('#spool [name=printer]', 'Kobra 3');
@@ -24,8 +30,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   check('dichte spool wordt open', (await page.textContent('#stock-section')).includes('open'));
   // tweede spool, zelfde plek → eerste gaat eruit (preview zegt het)
   const sp2 = await (await api.post(B + '/api/filaments/F002/spools', { data: { net_weight: 1000, status: 'open', remaining: 500 } })).json();
-  await page.goto(B + '/f/F002'); await page.waitForSelector('[data-sp="load"]');
-  await page.click('[data-sp="load"]'); await page.waitForSelector('#spool[open]');
+  await page.goto(B + '/f/F002'); await page.waitForSelector('[data-sp="load"]', { state: 'attached' });
+  await menuAct(page, 'load'); await page.waitForSelector('#spool[open]');
   check('printernaam onthouden', (await page.inputValue('#spool [name=printer]')) === 'Kobra 3');
   await page.fill('#spool [name=slot]', '2');
   check('waarschuwing bezette plek', (await page.textContent('#spool .result')).includes('F001'));
@@ -44,8 +50,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   await page.waitForTimeout(500);
   await page.screenshot({ path: OUT + 'printer-card.png' });
   // ---- uit printer ----
-  await page.click('[data-sp="unload"]');
-  const back = await page.waitForSelector('#stock-section [data-sp="load"]', { timeout: 4000 }).then(() => true, () => false);
+  await menuAct(page, 'unload');
+  const back = await page.waitForSelector('#stock-section [data-sp="load"]', { state: 'attached', timeout: 4000 }).then(() => true, () => false);
   check('uit printer', back && await page.locator('.printer-badge').count() === 0);
   const bad = await api.post(B + '/api/usage', { data: { printer: 'Kobra 3', slot: 2, grams: 5 } });
   check('geen spool meer op plek → 409', bad.status() === 409);

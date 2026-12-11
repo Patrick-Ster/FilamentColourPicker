@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.15.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.16.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -142,13 +142,13 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
   - Draaien aan het wiel laat het blad dicht; de kop volgt het wiel.
   - Het laatst gekozen tabblad blijft onthouden zolang de app open is. Een oranje stip bij Voorraad
     betekent: bijna op, op of drogen nodig.
-- **Meer:** Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
+- **Meer:** Vandaag, Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
   Import/export, thema (Auto/Licht/Donker), App installeren of Bijwerken, Uitloggen en de versie.
 - **Installeren als app:**
   - Android/Chrome/Edge: **Meer → App installeren** (op de computer: knop **Installeren** bovenin).
   - iPhone/iPad: Safari → **Deel** → **Zet op beginscherm**.
   - De app opent dan zonder adresbalk, met een eigen icoon.
-  - Lang drukken op het icoon geeft snelkoppelingen: Voorraad, Kleur zoeken, Tag scannen, Nieuw filament.
+  - Lang drukken op het icoon geeft snelkoppelingen: Vandaag, Voorraad, Kleur zoeken, Tag scannen, Nieuw filament.
 - **Offline:** de app bewaart de laatst geladen pagina en gegevens. Zonder verbinding zie je die, met
   een gele balk "Offline". Wijzigen kan dan niet; je krijgt de melding "Geen verbinding: wijziging
   niet opgeslagen".
@@ -176,12 +176,29 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 | op | restant 0; telt niet meer mee, blijft als historie onder "lege spools" |
 
 - **Kaart**: per spool restant, percentage, balkje (oranje = bijna op), datum gewogen/geopend/gedroogd.
-- **Wiel**: filament waarvan alle spools op zijn, wordt gedimd. Het keuzemenu naast Ringen/Filter toont
+  Knoppen: **Gewogen** en **Verbruik**, plus **Gedroogd** zodra de droogtermijn voorbij is. De rest
+  zit in **⋯**: *In printer zetten* / *Uit printer halen*, *Gedroogd (vandaag)* en *Spool wijzigen*
+  (ook met het toetsenbord: pijltjes, Enter, Escape).
+- **Wiel**: filament waarvan alle spools op zijn, wordt gedimd. Een **oranje rand** langs de buitenkant
+  van een kleur = bijna op; een **blauwe stip** = een open spool moet drogen. De legenda onder het wiel
+  legt ze uit zodra ze voorkomen. Het keuzemenu naast Ringen/Filter toont
   *Alle filamenten*, *Op voorraad* of *Bijna op of op* (wordt onthouden; alleen zichtbaar zodra je
   voorraad bijhoudt).
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+### Vandaag
+Knop **Vandaag** in de topbalk (telefoon: **Meer → Vandaag**, of lang drukken op het app-icoon). Eén
+scherm met:
+- **kerncijfers van vandaag**: aantal prints, verbruikte grammen en kosten (in de tijd van je toestel);
+- **In de printer**: welke spool in welke printer en slot zit, met restant;
+- **Moet drogen**: spools over hun droogtermijn, met knop **Gedroogd**;
+- **Bijna op of op**: lege eerst, dan minst over (gearchiveerde filamenten niet);
+- **Laatste verbruik**: prints, handmatig verbruik en weegverschillen van de laatste 48 uur.
+
+Tik op een regel om dat filament te openen. Komt er een print binnen terwijl het scherm openstaat,
+dan ververst het meteen. API: `GET /api/today`.
 
 ### Prijs en kosten
 
@@ -235,7 +252,8 @@ tellen niet mee. Aanpassen met `DRY_DAYS`, bv. `DRY_DAYS=PETG=21,PLA=0`.
 
 - Op de spool: een blauwe melding met het aantal dagen en de droogtemperatuur/-duur van het filament,
   en de knop **Gedroogd** (zet *gedroogd* op vandaag; de teller begint opnieuw). Bij spools die nog
-  binnen de termijn zitten is dezelfde knop een klein icoon.
+  binnen de termijn zitten staat *Gedroogd (vandaag)* in het **⋯**-menu van de spool.
+- In het wiel: blauwe stip op de kleur.
 - Op de kaart: badge **moet drogen** bij Voorraad.
 - Wielfilter **Moet drogen**: alleen filamenten met zo'n spool.
 - **Voorraad**-overzicht: teller en lijst *Moet drogen* (langst over de termijn eerst), met
@@ -288,7 +306,7 @@ API: `GET /api/history?limit=100&before_id=…`, `GET /api/filaments/F012/histor
 
 ## Printer en automatisch verbruik
 
-Zet een spool **in de printer** (spool → **In printer**, met slotnummer bij een AMS/ACE). Na een
+Zet een spool **in de printer** (spool → **⋯** → **In printer zetten**, met slotnummer bij een AMS/ACE). Na een
 print kan Home Assistant het gewicht naar `POST /api/usage` sturen; de app trekt het af van die
 spool, een open app toont direct een melding en het nieuwe restant. Een lege spool gaat vanzelf uit de
 printer. Uitleg en voorbeeld-automatisering: [`docs/home-assistant.md`](docs/home-assistant.md).

@@ -243,6 +243,15 @@ a.btn.primary { color: var(--ink-fg); }
 .wheel .seg { cursor: pointer; transition: opacity .2s; }
 .wheel .seg-edge { stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; }
 .wheel .seg.out { opacity: .22; }
+/* Voorraadmarkeringen: rand = bijna op, stip = moet drogen. Witte omlijning voor contrast op elke kleur. */
+.wheel .seg-low-bg { fill: none; stroke: #fff; stroke-width: 5.4; stroke-linecap: round; pointer-events: none; opacity: .95; }
+.wheel .seg-low { fill: none; stroke: var(--warn); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
+.wheel .seg-dry { fill: var(--dry, #2f7fd8); stroke: #fff; stroke-width: 1.4; pointer-events: none;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / .45)); }
+.legend-item.mark { padding-left: .45rem; }
+.legend-item.mark svg { width: 1.05rem; height: .8rem; }
+.mark-low path { fill: none; stroke: var(--warn); stroke-width: 2.6; stroke-linecap: round; }
+.mark-dry circle { fill: var(--dry, #2f7fd8); stroke: #fff; stroke-width: 1.2; }
 .wheel .ring-outline { fill: none; stroke: color-mix(in oklab, var(--fg) 10%, transparent); stroke-width: 1; pointer-events: none; }
 .wheel .seg-highlight {
   fill: none; stroke: var(--fg); stroke-width: 2.5; stroke-linejoin: round; pointer-events: none;
@@ -374,7 +383,28 @@ a.btn.primary { color: var(--ink-fg); }
 .spool-of, .spool-meta { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .spool-meta { margin-top: .35rem; }
 .spool-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .6rem; }
-.spool-actions .icon-only { margin-left: auto; }
+.spool-actions .menu-wrap { margin-left: auto; }
+
+/* ---------- uitklapmenu (⋯) ---------- */
+.menu-wrap { position: relative; display: inline-flex; }
+.menu-host { position: relative; z-index: 6; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 15; min-width: 15rem; max-width: min(20rem, 86vw);
+  padding: .3rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg);
+  animation: menu-in .14s ease-out;
+}
+.menu.up { top: auto; bottom: calc(100% + 4px); }
+.menu[hidden] { display: none; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
+.menu [role="menuitem"] {
+  display: flex; align-items: flex-start; gap: .65rem; width: 100%; padding: .55rem .6rem; border: 0; border-radius: 8px;
+  background: none; color: var(--fg); font: 500 .9rem var(--font); text-align: left; cursor: pointer;
+}
+.menu [role="menuitem"]:hover, .menu [role="menuitem"]:focus-visible { background: var(--surface-2); outline: none; }
+.menu [role="menuitem"] > .i { width: 1.05rem; height: 1.05rem; margin-top: .1rem; flex: none; color: var(--fg-2); }
+.menu [role="menuitem"] > span { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.menu [role="menuitem"] small { font-size: .76rem; font-weight: 400; color: var(--muted); }
+.menu-wrap.open > [data-menu] { background: color-mix(in oklab, var(--fg) 8%, transparent); color: var(--fg); }
 .btn.icon-only { padding-left: .5rem; padding-right: .5rem; }
 .bar { height: 10px; border-radius: 999px; background: color-mix(in oklab, var(--fg) 8%, transparent); overflow: hidden; margin-top: .45rem; }
 .bar span {
@@ -903,3 +933,36 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 }
 @keyframes fade-in { from { opacity: 0; } }
 @media (max-width: 700px) and (prefers-reduced-motion: reduce) { .card { transition: none; } }
+
+/* ---------- Vandaag ---------- */
+.today-tiles { margin-top: .2rem; }
+.today-sec { margin-top: 1.2rem; }
+.today-sec h3 { display: flex; align-items: center; gap: .45rem; margin: 0 0 .45rem; font: 650 1rem var(--font-display); }
+.today-sec h3 .i { width: 1.05rem; height: 1.05rem; color: var(--fg-2); }
+.today-count { font: 600 .72rem/1.2rem var(--font); min-width: 1.3rem; padding: 0 .35rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); text-align: center; color: var(--fg-2); }
+.today-sec .hint-text { margin: 0; font-size: .86rem; color: var(--muted); }
+.today-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
+.today-row { display: flex; align-items: center; gap: .4rem; }
+.today-open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; padding: .5rem .55rem; border: 0; border-radius: 10px;
+  background: none; color: var(--fg); text-align: left; cursor: pointer; font: inherit;
+}
+.today-open:hover, .today-open:focus-visible { background: var(--surface-2); }
+.today-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+.today-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
+.today-name code { font: 600 .84rem var(--font-mono); }
+.today-main small { font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; font: 600 .9rem var(--font); font-variant-numeric: tabular-nums; }
+.today-end small { font-size: .76rem; font-weight: 400; color: var(--muted); }
+
+/* Kopbalk op computer/tablet altijd één rij: zoekveld krimpt, knoplabels vallen weg onder 1100 px. */
+@media (min-width: 701px) {
+  .topbar { flex-wrap: nowrap; }
+  .topbar .search { min-width: 200px; flex: 1 1 260px; }
+  .top-actions { flex: none; }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  .top-actions .wide-only { display: none; }
+  .top-actions .btn:not(.primary) { padding-left: .6rem; padding-right: .6rem; }
+}
+@media (min-width: 701px) and (max-width: 860px) { .logo span { display: none; } .logo { margin: 0; } }

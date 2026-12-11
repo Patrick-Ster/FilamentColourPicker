@@ -184,7 +184,8 @@ export class Wheel {
     const seg = el("g", { class: out ? "seg out" : "seg", "data-ring": ringIdx, "data-i": i, role: "option" }, g);
     const d = wedgePath(r0, r1, a0, a1);
     const title = el("title", {}, seg);
-    title.textContent = `${f.id} · ${f.brand} ${f.material} ${f.color_name}${out ? " · op" : ""}`;
+    const marks = [out && "op", f.stock?.state === "low" && "bijna op", f.stock?.dry > 0 && "moet drogen"].filter(Boolean);
+    title.textContent = `${f.id} · ${f.brand} ${f.material} ${f.color_name}${marks.map((m) => ` · ${m}`).join("")}`;
     const finish = f.finish || "";
     if (finish === "multicolor" && f.extra_colors && f.extra_colors.length) {
       const colors = [f.color_hex, ...f.extra_colors];
@@ -200,6 +201,24 @@ export class Wheel {
       el("path", { class: "seg-fill seg-edge", d, fill: f.color_hex }, seg);
       if (finish === "silk") el("path", { d, fill: "url(#fx-silk)", "pointer-events": "none" }, seg);
       if (finish === "glitter") el("path", { d, fill: "url(#fx-glitter)", "pointer-events": "none" }, seg);
+    }
+    // Voorraadmarkeringen: oranje rand langs de buitenkant = bijna op; blauwe stip = moet drogen.
+    const st = f.stock || {};
+    if (st.state === "low") {
+      const r = r1 - 2.4;
+      const pad = Math.min(1, (a1 - a0) * 0.1);
+      const arc = a1 - a0 >= 359.999
+        ? `M0 ${-r}A${r} ${r} 0 1 1 0 ${r}A${r} ${r} 0 1 1 0 ${-r}`
+        : (() => {
+          const [x0, y0] = polar(r, a0 + pad), [x1, y1] = polar(r, a1 - pad);
+          return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 - 2 * pad > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+        })();
+      el("path", { class: "seg-low-bg", d: arc }, seg); // witte onderlaag: zichtbaar op oranje/gele segmenten
+      el("path", { class: "seg-low", d: arc }, seg);
+    }
+    if (st.dry > 0) {
+      const [x, y] = polar(r1 - Math.min(7, (r1 - r0) / 2), (a0 + a1) / 2);
+      el("circle", { class: "seg-dry", cx: x.toFixed(2), cy: y.toFixed(2), r: 3.3 }, seg);
     }
     seg._d = d;
     return seg;

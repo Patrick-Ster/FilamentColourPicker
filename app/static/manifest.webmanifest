@@ -37,6 +37,17 @@
   ],
   "shortcuts": [
     {
+      "name": "Vandaag",
+      "short_name": "Vandaag",
+      "url": "/?open=today",
+      "icons": [
+        {
+          "src": "/static/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Voorraad",
       "short_name": "Voorraad",
       "url": "/?open=stock",

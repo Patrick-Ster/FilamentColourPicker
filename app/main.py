@@ -20,7 +20,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, bambu, db, drying, history, photos, spools, stats, tags, transfer, variants
+from . import __version__, auth, bambu, db, drying, history, photos, spools, stats, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -613,6 +613,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "name": f'{r["brand"]} {r["material"]} {r["color_name"]}', "color_hex": r["color_hex"],
             })
         return [{"printer": p, "spools": v} for p, v in out.items()]
+
+    @app.get("/api/today")
+    def today_overview():
+        """Wat vraagt nu aandacht: in de printer, bijna op, drogen, recent verbruik."""
+        with conn() as c:
+            low = today.low_stock(c, settings.low_stock, settings.dry_days)
+            recent = today.recent_usage(c)
+        return {"printers": printers(), "low": low, "drying": drying_list(), "recent": recent}
 
     def spool_for_usage(c, data: PrintUsageIn) -> dict:
         if data.uid:

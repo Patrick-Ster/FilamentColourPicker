@@ -115,7 +115,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   // ---- wijzigen en verwijderen ----
   await waitStock('lege spool');
   await page.click('.empty-spools summary');
-  await page.click('.empty-spools [data-sp="edit"]');
+  await page.click('.empty-spools [data-menu]');
+  await page.click('.empty-spools [role="menuitem"][data-sp="edit"]');
   await page.waitForSelector('#spool[open]');
   check('bewerken: restant uit bij status op', await page.isDisabled('#spool [name=remaining]'));
   await page.click('#spool [data-act="delete"]');
