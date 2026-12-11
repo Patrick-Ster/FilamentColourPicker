@@ -1394,3 +1394,33 @@ Klaar. 202 pytest-tests en 178 browserchecks (9 suites) zijn groen.
 
 ### Next step
 Onderdeel 11e: kleur zoeken (dichtstbijzijnde filamenten op kleurverschil, ΔE).
+
+
+## Onderdeel 11e — kleur zoeken (v1.8.0)
+
+### The goal
+Snel zien welk filament het best past bij een kleur (van een onderdeel, foto of hexcode).
+
+### Where things stand
+Klaar. 211 pytest-tests en 188 browserchecks (10 suites) zijn groen.
+
+### Files involved
+- `app/colors.py`: `hex_to_lab()`, `delta_e()` (CIEDE2000), `color_distance()`, `match_label()`.
+- `app/main.py`: `GET /api/match` (hex, limit ≤ 50, archived, in_stock; multicolor via extra kleuren).
+- `app/static/colormatch.js` (nieuw): dialoog met kleurkiezer, hex, EyeDropper (indien aanwezig),
+  foto-canvas (gemiddelde van 9×9 px) en resultaten; laatste kleur en voorraadfilter in localStorage.
+- `app/static/index.html` (`#match-btn`, `#match`), `app.js`, `style.css`, `icons.svg` (palette,
+  pipette, camera).
+- `tests/test_match.py` (CIEDE2000-referentieparen van Sharma et al. 2005, endpoint, filters),
+  `tests/e2e/match.e2e.js`.
+
+### What changed
+- Nieuwe knop **Kleur** in de kopbalk. Het resultaat toont twee vlakjes naast elkaar (gezocht en
+  filament), een label en de ΔE.
+
+### What failed + why
+- **Hexveld rekte uit tot de volle breedte:** de algemene invoerregel `.editor input:not(...)` heeft
+  een hogere specificiteit. Opgelost met `!important` op de breedte.
+
+### Next step
+Onderdeel 11f: kalibratiegeschiedenis.

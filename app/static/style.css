@@ -610,3 +610,27 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 .nz-note { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; font-size: .78rem; color: var(--muted); }
 .nz-note .i { width: .9rem; height: .9rem; flex: none; }
 .editor-foot .push { flex: 1; }
+
+/* kleur zoeken */
+.match-pick { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .8rem 0; }
+.editor .match-pick input[type=color] { width: 3.2rem; height: 2.55rem; }
+.editor .match-pick input[name=hex] { width: 7.5rem !important; flex: none; font-family: var(--font-mono); text-transform: uppercase; }
+.match-photo { margin: 0 0 .8rem; }
+.match-photo canvas { max-width: 100%; max-height: 50vh; border-radius: 12px; cursor: crosshair; display: block; touch-action: manipulation; }
+.match .check { margin-bottom: .6rem; }
+.match-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; }
+.match-list button {
+  width: 100%; display: flex; align-items: center; gap: .7rem; padding: .5rem .55rem; border: 0; border-radius: 10px;
+  background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer;
+}
+.match-list button:hover { background: color-mix(in oklab, var(--fg) 6%, transparent); }
+.match-swatches { display: inline-flex; flex: none; border-radius: 9px; overflow: hidden; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .15); }
+.match-swatches span { width: 1.4rem; height: 2rem; }
+.match-name { flex: 1; min-width: 0; font-size: .9rem; }
+.match-name strong { font-family: var(--font-mono); font-size: .85rem; margin-right: .2rem; }
+.match-de { font-size: .78rem; font-weight: 600; white-space: nowrap; text-align: right; }
+.match-de small { display: block; font-weight: 400; color: var(--muted); }
+.de-same { color: var(--ok); }
+.de-near { color: color-mix(in oklab, var(--ok) 55%, var(--warn)); }
+.de-rel { color: var(--warn); }
+.de-far { color: var(--muted); }

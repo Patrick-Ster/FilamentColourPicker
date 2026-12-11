@@ -2,6 +2,10 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.8.0 — 2026-12-11
+- **Kleur zoeken**: dichtstbijzijnde filamenten bij een kleur (kleurkiezer, hex, pipet, of uit een
+  foto), gemeten met CIEDE2000; filter op voorraad; kiezen draait het wiel. API `/api/match`.
+
 ## 1.7.0 — 2026-12-11
 - Kalibratie per nozzle: varianten (0.6, 0.2, 0.4 HF, …) met alleen de afwijkende waarden; rij
   **Nozzle** op de kaart, keuze per browser onthouden. Slicerprofielen per nozzle (`?nozzle=0.6`,

@@ -4,6 +4,7 @@ import { Transfer } from "./transfer.js";
 import { Stock, STOCK_LABEL } from "./stock.js";
 import { Tags } from "./tags.js";
 import { Nozzles } from "./nozzles.js";
+import { ColorMatch } from "./colormatch.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -24,6 +25,9 @@ const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange });
+const colorMatch = new ColorMatch({
+  api, onPick: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
+});
 const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => variantSaved(f) });
 const tags = new Tags({
   api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected,
@@ -557,6 +561,7 @@ searchInput.addEventListener("focus", () => searchInput.select());
 // ---------- overige invoer ----------
 $("#new").addEventListener("click", () => editor.open("new", null, state.all));
 $("#transfer-btn").addEventListener("click", () => transfer.open());
+$("#match-btn").addEventListener("click", () => colorMatch.open());
 $("#stock-btn").addEventListener("click", () => stock.openOverview(state.all, {
   ballStyle,
   onPick: (id) => {

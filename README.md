@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.7.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.8.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -152,6 +152,17 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+## Kleur zoeken
+
+**Kleur** in de kopbalk: kies een kleur met de kleurkiezer, typ een hexcode, gebruik de **Pipet**
+(Chrome/Edge op de computer: overal op het scherm) of **Uit foto** (camera of afbeelding; tik op de
+plek). Je ziet de 6 filamenten die er het dichtst bij liggen, met het kleurverschil zoals het oog het
+ziet (CIEDE2000): *vrijwel gelijk* (ΔE < 2), *dichtbij* (< 5), *verwant* (< 10). Multicolor-filamenten
+tellen met hun dichtstbijzijnde kleur. Optioneel alleen filamenten op voorraad. Klik op een resultaat
+en het wiel draait ernaartoe.
+
+API: `GET /api/match?hex=%23C62828&limit=5&in_stock=true`.
 
 ## Kalibratie per nozzle
 

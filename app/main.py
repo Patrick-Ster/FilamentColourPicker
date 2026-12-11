@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, auth, db, photos, spools, tags, transfer, variants
 from . import slicer as slicer_mod
-from .colors import wheel_sort_key
+from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
 from .spools import LoadIn, PrintUsageIn, Spool, SpoolIn, UseIn, WeighIn
 
@@ -735,6 +735,31 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if tag.spool_id is not None:
             target += f"?spool={tag.spool_id}"
         return RedirectResponse(target, status_code=303)
+
+    # ---------- kleur zoeken ----------
+    @app.get("/api/match")
+    def match_color(hex: str, limit: int = 5, archived: bool = False, in_stock: bool = False):
+        """Filamenten die het dichtst bij een kleur liggen (CIEDE2000), dichtstbijzijnde eerst."""
+        try:
+            target = normalize_hex(hex if hex.startswith("#") else f"#{hex}")
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+        limit = max(1, min(limit, 50))
+        with conn() as c:
+            stock = spools.stock_map(c, settings.low_stock)
+            rows = [Filament.from_row(r, stock.get(r["id"])) for r in c.execute("SELECT * FROM filaments")]
+        out = []
+        for f in rows:
+            if f.archived and not archived:
+                continue
+            if in_stock and f.stock.state not in ("ok", "low"):
+                continue
+            # multicolor: de dichtstbijzijnde van alle kleuren telt
+            de, best = min((color_distance(target, h), h) for h in [f.color_hex, *(f.extra_colors or [])])
+            out.append({"id": f.id, "name": f"{f.brand} {f.material} {f.color_name}", "color_hex": f.color_hex,
+                        "matched_hex": best, "delta_e": round(de, 2), "label": match_label(de), "stock": f.stock.state})
+        out.sort(key=lambda m: (m["delta_e"], m["id"]))
+        return {"hex": target, "matches": out[:limit]}
 
     # ---------- kalibratie per nozzle ----------
     def clean_nozzle(raw: Optional[str]) -> Optional[str]:
