@@ -2,6 +2,15 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.6.0 — 2026-12-11
+- Spool **in de printer** zetten (met slot voor AMS/ACE); badge op de spool, **Uit printer**.
+- `POST /api/usage`: verbruik na een print aftrekken van de spool in printer/slot of via een tag;
+  open browsers tonen een melding en het nieuwe restant. Handleiding Home Assistant in
+  `docs/home-assistant.md`.
+- Verbruikslog (tabel `usage`): print, handmatig verbruik en het verschil bij een weging.
+- `SCANNER_TOKEN` geldt nu ook voor `/api/usage` (van buitenaf).
+- Database: migratie 004.
+
 ## 1.5.0 — 2026-12-11
 - Slicerprofielen exporteren voor OrcaSlicer, Bambu Studio en Anycubic Slicer Next: per filament
   (downloadknop op de kaart) of alles als zip (Import/export). Bevat temperaturen, flow, pressure

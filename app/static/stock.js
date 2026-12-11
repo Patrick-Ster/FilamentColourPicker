@@ -78,7 +78,10 @@ export class Stock {
       const btn = e.target.closest("[data-sp]");
       if (!btn) return;
       const spool = this.spools.find((s) => String(s.id) === btn.closest("[data-id]")?.dataset.id);
-      ({ add: () => this.openSpool(null), weigh: () => this.openWeigh(spool), use: () => this.openUse(spool), edit: () => this.openSpool(spool) })[btn.dataset.sp]?.();
+      ({
+        add: () => this.openSpool(null), weigh: () => this.openWeigh(spool), use: () => this.openUse(spool),
+        edit: () => this.openSpool(spool), load: () => this.openLoad(spool), unload: () => this.unload(spool),
+      })[btn.dataset.sp]?.();
     };
   }
 
@@ -94,15 +97,72 @@ export class Stock {
         <span class="badge">${STATUS[s.status]}</span>
         <strong>${grams(s.remaining)}</strong>
         <span class="spool-of">van ${grams(s.net_weight)} · ${s.percent}%</span>
+        ${s.printer ? `<span class="badge printer-badge" title="Verbruik na een print wordt van deze spool afgetrokken">${icon("printer")}${esc(s.printer)}${s.slot ? ` · slot ${s.slot}` : ""}</span>` : ""}
       </div>
       ${bar(s, this.low)}
       <div class="spool-meta">${esc(meta)}${s.notes ? ` · ${esc(s.notes)}` : ""}</div>
       <div class="spool-actions">
         ${live ? `<button type="button" class="btn small primary" data-sp="weigh">${icon("scale")}Gewogen</button>
-        <button type="button" class="btn small" data-sp="use">${icon("minus")}Verbruik</button>` : ""}
+        <button type="button" class="btn small" data-sp="use">${icon("minus")}Verbruik</button>
+        ${s.printer
+          ? `<button type="button" class="btn small ghost" data-sp="unload" title="Uit de printer halen">${icon("log-out")}Uit printer</button>`
+          : `<button type="button" class="btn small ghost" data-sp="load" title="In de printer zetten: verbruik na een print gaat dan automatisch van deze spool af">${icon("printer")}In printer</button>`}` : ""}
         <button type="button" class="btn small ghost icon-only" data-sp="edit" aria-label="Spool wijzigen" title="Spool wijzigen">${icon("pencil")}</button>
       </div>
     </li>`;
+  }
+
+  // ---------- printer ----------
+  async openLoad(s) {
+    let known = [];
+    try { known = await this.api("/api/printers"); } catch {}
+    const names = [...new Set([localStorage.getItem("printer"), ...known.map((p) => p.printer)].filter(Boolean))];
+    const occupied = known.flatMap((p) => p.spools.map((x) => ({ ...x, printer: p.printer })));
+    const form = this.shell("In printer zetten", `
+      <p class="hint-text">${this.name()} · ${grams(s.remaining)}. Verbruik dat Home Assistant na een print doorgeeft,
+        gaat dan van deze spool af. Een spool die al op die plek zat, gaat eruit.</p>
+      <div class="grid">
+        <label class="field"><span>Printer</span>
+          <input name="printer" list="printer-names" autocomplete="off" value="${esc(names[0] || "")}" placeholder="bv. Kobra 3">
+          <datalist id="printer-names">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+          <span class="err" data-for="printer"></span></label>
+        <label class="field"><span>Slot <span class="unit">(AMS/ACE, anders leeg)</span></span>
+          <input name="slot" type="text" inputmode="numeric" autocomplete="off" placeholder="—">
+          <span class="err" data-for="slot"></span></label>
+      </div>
+      <p class="result" aria-live="polite"></p>`,
+      `<button type="button" class="btn" data-act="close">Annuleren</button><button type="submit" class="btn primary">In printer</button>`);
+    const out = form.querySelector(".result");
+    const preview = () => {
+      const p = form.elements.printer.value.trim().toLowerCase();
+      const slot = Number(form.elements.slot.value) || null;
+      const other = occupied.find((x) => x.printer.toLowerCase() === p && (x.slot ?? null) === slot && x.spool_id !== s.id);
+      out.textContent = other ? `Nu in deze plek: ${other.filament_id} ${other.name} — die gaat eruit` : "";
+    };
+    form.addEventListener("input", preview);
+    preview();
+    form.elements.printer.focus();
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const printer = form.elements.printer.value.trim();
+      const rawSlot = form.elements.slot.value.trim();
+      const slot = rawSlot ? Number(rawSlot) : null;
+      form.querySelector('.err[data-for="printer"]').textContent = printer ? "" : "Verplicht";
+      const badSlot = rawSlot && !(Number.isInteger(slot) && slot >= 1 && slot <= 32);
+      form.querySelector('.err[data-for="slot"]').textContent = badSlot ? "Een getal van 1 tot 32" : "";
+      if (!printer || badSlot) return;
+      localStorage.setItem("printer", printer);
+      this.submit(form, `/api/spools/${s.id}/load`, { printer, slot })
+        .then((r) => r && this.toast(`In ${printer}${slot ? ` slot ${slot}` : ""}`));
+    });
+  }
+
+  async unload(s) {
+    try {
+      await this.api(`/api/spools/${s.id}/unload`, { method: "POST" });
+      await this.onChanged(this.filament.id);
+      this.toast("Uit de printer gehaald");
+    } catch (e) { this.toast(e.message); }
   }
 
   // ---------- dialogen ----------

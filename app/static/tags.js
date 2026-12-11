@@ -35,7 +35,8 @@ function fromMessage(message) {
 }
 
 export class Tags {
-  constructor({ api, toast, onFound, current }) {
+  constructor({ api, toast, onFound, current, onUsage }) {
+    this.onUsage = onUsage;     // verbruik na een print (Home Assistant) → voorraad verversen
     this.api = api;
     this.toast = toast;
     this.onFound = onFound;     // (filamentId, spoolId|null, label) → app selecteert en draait het wiel
@@ -66,6 +67,9 @@ export class Tags {
       let ev;
       try { ev = JSON.parse(e.data); } catch { return; }
       this.received(ev.uid, ev.known ? ev : null, "lezer");
+    });
+    es.addEventListener("usage", (e) => {
+      try { this.onUsage?.(JSON.parse(e.data)); } catch {}
     });
     this.events = es;
   }

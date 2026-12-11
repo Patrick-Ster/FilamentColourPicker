@@ -23,7 +23,10 @@ const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange });
-const tags = new Tags({ api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected });
+const tags = new Tags({
+  api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected,
+  onUsage: (ev) => usageArrived(ev),
+});
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -324,6 +327,19 @@ export function slicerPref() {
   return v in SLICERS ? v : "orca";
 }
 const profileUrl = (f) => `/api/filaments/${encodeURIComponent(f.id)}/profile.json?slicer=${slicerPref()}`;
+
+// Verbruik na een print (Home Assistant → /api/usage): melding en voorraad bijwerken.
+async function usageArrived(ev) {
+  const f = state.all.find((x) => x.id === ev.filament_id);
+  toast(`Print${ev.job ? ` ${ev.job}` : ""}: −${ev.grams} g van ${ev.filament_id}${f ? ` ${f.color_name}` : ""} · nog ${ev.remaining} g`);
+  if (document.querySelector("dialog[open]")) return;
+  await load();
+  render();
+  if (state.selected) {
+    const cur = state.all.find((x) => x.id === state.selected.id);
+    if (cur) selectFilament(cur, { animate: false });
+  }
+}
 
 // ---------- RFID/NFC ----------
 // Gescande tag: draai het wiel naar het filament en laat bij een spooltag die spool oplichten.

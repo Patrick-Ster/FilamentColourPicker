@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.5.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.6.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -94,7 +94,7 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 | `AUTH_USERNAME` | — | gebruikersnaam voor de loginpagina |
 | `AUTH_PASSWORD` | — | wachtwoord; **leeg = toegang van buitenaf geweigerd** |
 | `AUTH_MODE` | `external` | `external`: login alleen van buitenaf · `always`: altijd · `off`: nooit |
-| `SCANNER_TOKEN` | — | geheim voor een losse RFID-lezer die **van buitenaf** scans stuurt (header `X-Scanner-Token`); in het thuisnetwerk niet nodig |
+| `SCANNER_TOKEN` | — | geheim voor apparaten die **van buitenaf** `/api/scan` (RFID-lezer) of `/api/usage` (Home Assistant) aanroepen (header `X-Scanner-Token`); in het thuisnetwerk niet nodig |
 | `LOW_STOCK_GRAMS` | `150` | onder dit restant (in gram, alle spools samen) telt een filament als "bijna op" |
 | `SESSION_DAYS` | `30` | hoe lang "Ingelogd blijven" geldig is |
 | `SESSION_SECRET` | willekeurig | sleutel voor sessiecookies (anders bewaard in `/data/session_secret`) |
@@ -151,6 +151,21 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+## Printer en automatisch verbruik
+
+Zet een spool **in de printer** (spool → **In printer**, met slotnummer bij een AMS/ACE). Na een
+print kan Home Assistant het gewicht naar `POST /api/usage` sturen; de app trekt het af van die
+spool, een open app toont direct een melding en het nieuwe restant. Een lege spool gaat vanzelf uit de
+printer. Uitleg en voorbeeld-automatisering: [`docs/home-assistant.md`](docs/home-assistant.md).
+
+```bash
+curl -X POST http://<server>:8090/api/usage -H 'Content-Type: application/json' \
+  -d '{"printer": "X1C", "slot": 2, "grams": 23.4, "job": "houder.gcode"}'
+```
+
+In plaats van printer/slot kan ook `"uid"` (een spool- of filamenttag). Alle verbruik (print,
+handmatig, verschil bij wegen) komt in een verbruikslog.
 
 ## Slicerprofielen
 

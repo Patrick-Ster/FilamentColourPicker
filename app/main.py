@@ -24,7 +24,7 @@ from . import __version__, auth, db, photos, spools, tags, transfer
 from . import slicer as slicer_mod
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
-from .spools import Spool, SpoolIn, UseIn, WeighIn
+from .spools import LoadIn, PrintUsageIn, Spool, SpoolIn, UseIn, WeighIn
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
@@ -33,6 +33,8 @@ EXAMPLE_CSV = Path(__file__).resolve().parent.parent / "seed" / "example.csv"
 BUILD_FILE = Path(__file__).resolve().parent / "BUILD"
 PUBLIC_PATHS = {"/healthz", "/login", "/static/manifest.webmanifest", "/favicon.ico"}
 PUBLIC_PREFIXES = ("/static/icons/", "/static/fonts/")
+# Paden die een apparaat (RFID-lezer, Home Assistant) van buitenaf met SCANNER_TOKEN mag aanroepen.
+DEVICE_PATHS = {"/api/scan", "/api/usage"}
 log = logging.getLogger("filament-wiel")
 SlicerName = Literal["orca", "bambu", "anycubic"]
 
@@ -187,7 +189,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         path = posixpath.normpath(request.url.path)
         if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES) or not auth.login_required(cfg, request):
             return await call_next(request)
-        if path == "/api/scan" and scanner_ok(request):
+        if path in DEVICE_PATHS and scanner_ok(request):
             return await call_next(request)
         if not cfg.configured:
             msg = "Toegang van buitenaf staat uit: stel AUTH_USERNAME en AUTH_PASSWORD in."
@@ -448,6 +450,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             c.execute("DELETE FROM spools WHERE id = ?", (sid,))
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+    def log_usage(c, spool: dict, grams: int, source: str, job: Optional[str] = None) -> None:
+        if grams > 0:
+            c.execute(
+                "INSERT INTO usage (spool_id, filament_id, grams, source, job, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (spool["id"], spool["filament_id"], grams, source, job, _now()),
+            )
+
+    def consume(c, current: dict, remaining: int) -> dict:
+        """Nieuw restant opslaan; een lege spool gaat uit de printer."""
+        changes = spools.after_change(current, remaining)
+        if changes.get("status") == "empty":
+            changes.update(printer=None, slot=None)
+        update_spool(c, current["id"], changes)
+        return changes
+
     @app.post("/api/spools/{sid}/weigh", response_model=Spool)
     def weigh_spool(sid: int, data: WeighIn):
         """Restant = bruto gewicht − gewicht van de lege spool."""
@@ -456,9 +473,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             tare = data.tare_weight if data.tare_weight is not None else current["tare_weight"]
             if tare is None:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Vul het gewicht van de lege spool in")
-            changes = spools.after_change(current, data.gross - tare)
-            changes.update(tare_weight=tare, weighed_at=_now())
-            update_spool(c, sid, changes)
+            changes = consume(c, current, data.gross - tare)
+            update_spool(c, sid, {"tare_weight": tare, "weighed_at": _now()})
+            # Verschil met het vorige restant telt als verbruik (alleen als het minder werd).
+            log_usage(c, current, current["remaining"] - changes["remaining"], "weigh")
             return spool_out(c, sid)
 
     @app.post("/api/spools/{sid}/use", response_model=Spool)
@@ -466,8 +484,96 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         """Verbruik aftrekken, bv. het gewicht van een print uit de slicer."""
         with conn() as c:
             current = fetch_spool(c, sid)
-            update_spool(c, sid, spools.after_change(current, current["remaining"] - data.grams))
+            changes = consume(c, current, current["remaining"] - data.grams)
+            log_usage(c, current, current["remaining"] - changes["remaining"], "manual")
             return spool_out(c, sid)
+
+    # ---------- printers en automatisch verbruik ----------
+    @app.post("/api/spools/{sid}/load", response_model=Spool)
+    def load_spool(sid: int, data: LoadIn):
+        """Spool in een printer (slot) zetten. Een spool die daar al zat, gaat eruit."""
+        with conn() as c:
+            current = fetch_spool(c, sid)
+            if current["status"] == "empty":
+                raise HTTPException(status.HTTP_409_CONFLICT, "Deze spool is op")
+            if data.slot is None:
+                c.execute("UPDATE spools SET printer = NULL, slot = NULL WHERE printer = ? COLLATE NOCASE AND slot IS NULL AND id <> ?",
+                          (data.printer, sid))
+            else:
+                c.execute("UPDATE spools SET printer = NULL, slot = NULL WHERE printer = ? COLLATE NOCASE AND slot = ? AND id <> ?",
+                          (data.printer, data.slot, sid))
+            changes = {"printer": data.printer, "slot": data.slot}
+            if current["status"] == "sealed":
+                changes.update(status="open", opened_at=current["opened_at"] or spools.today())
+            update_spool(c, sid, changes)
+            return spool_out(c, sid)
+
+    @app.post("/api/spools/{sid}/unload", response_model=Spool)
+    def unload_spool(sid: int):
+        with conn() as c:
+            fetch_spool(c, sid)
+            update_spool(c, sid, {"printer": None, "slot": None})
+            return spool_out(c, sid)
+
+    @app.get("/api/printers")
+    def printers():
+        """Spools die nu in een printer zitten, per printer en slot."""
+        with conn() as c:
+            rows = c.execute(
+                "SELECT s.*, f.brand, f.material, f.color_name, f.color_hex FROM spools s"
+                " JOIN filaments f ON f.id = s.filament_id WHERE s.printer IS NOT NULL ORDER BY s.printer, s.slot"
+            ).fetchall()
+        out: dict[str, list] = {}
+        for r in rows:
+            out.setdefault(r["printer"], []).append({
+                "slot": r["slot"], "spool_id": r["id"], "filament_id": r["filament_id"], "remaining": r["remaining"],
+                "name": f'{r["brand"]} {r["material"]} {r["color_name"]}', "color_hex": r["color_hex"],
+            })
+        return [{"printer": p, "spools": v} for p, v in out.items()]
+
+    def spool_for_usage(c, data: PrintUsageIn) -> dict:
+        if data.uid:
+            tag = tags.resolve(c, clean_uid(data.uid))
+            if not tag:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Onbekende tag")
+            if tag.spool_id is not None:
+                return fetch_spool(c, tag.spool_id)
+            rows = c.execute(
+                "SELECT * FROM spools WHERE filament_id = ? AND status <> 'empty'"
+                " ORDER BY printer IS NULL, CASE status WHEN 'open' THEN 0 ELSE 1 END, id",
+                (tag.filament_id,),
+            ).fetchall()
+            if not rows:
+                raise HTTPException(status.HTTP_409_CONFLICT, f"{tag.filament_id} heeft geen spool met voorraad")
+            return dict(rows[0])
+        if not data.printer:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Geef printer (en slot) of uid op")
+        if data.slot is not None:
+            rows = c.execute("SELECT * FROM spools WHERE printer = ? COLLATE NOCASE AND slot = ?", (data.printer, data.slot)).fetchall()
+        else:
+            rows = c.execute("SELECT * FROM spools WHERE printer = ? COLLATE NOCASE", (data.printer,)).fetchall()
+        if not rows:
+            where = f"{data.printer}" + (f" slot {data.slot}" if data.slot is not None else "")
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Geen spool in {where}: zet er een in via de app")
+        if len(rows) > 1:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Er zitten {len(rows)} spools in {data.printer}: geef het slot op")
+        return dict(rows[0])
+
+    @app.post("/api/usage")
+    def print_usage(data: PrintUsageIn):
+        """Verbruik na een print aftrekken (Home Assistant, script, slicer-nabewerking)."""
+        grams = max(1, round(data.grams))
+        with conn() as c:
+            current = spool_for_usage(c, data)
+            if current["status"] == "empty":
+                raise HTTPException(status.HTTP_409_CONFLICT, f"Spool #{current['id']} staat al op leeg")
+            changes = consume(c, current, current["remaining"] - grams)
+            log_usage(c, current, current["remaining"] - changes["remaining"], "print", data.job)
+            spool = spool_out(c, current["id"])
+        hub.publish({"type": "usage", "filament_id": spool.filament_id, "spool_id": spool.id,
+                     "grams": grams, "remaining": spool.remaining, "job": data.job})
+        return {"spool": spool.model_dump(), "filament_id": spool.filament_id, "grams": grams,
+                "remaining": spool.remaining, "empty": spool.status == "empty"}
 
     @app.get("/api/tare")
     def default_tare(brand: str = ""):
@@ -591,7 +697,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 while True:
                     try:
                         data = await asyncio.wait_for(q.get(), timeout=15)
-                        yield f"event: scan\ndata: {data}\n\n"
+                        kind = json.loads(data).get("type", "scan")
+                        yield f"event: {kind}\ndata: {data}\n\n"
                     except asyncio.TimeoutError:
                         if await request.is_disconnected():
                             break

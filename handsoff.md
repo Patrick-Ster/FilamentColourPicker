@@ -1304,3 +1304,49 @@ echte OrcaSlicer, Bambu Studio of Anycubic Slicer Next (die draaien niet in deze
 
 ### Next step
 Onderdeel 11c: verbruik automatisch aftrekken via Home Assistant (spool "in de printer").
+
+
+## Onderdeel 11c — printer en automatisch verbruik (v1.6.0)
+
+### The goal
+Na een print automatisch het verbruik van de juiste spool aftrekken (via Home Assistant), zonder te
+wegen.
+
+### Where things stand
+Klaar. 186 pytest-tests en 173 browserchecks (8 suites) zijn groen. De Home Assistant-automatisering
+staat alleen in de documentatie en is niet in een echte HA-installatie getest.
+
+### Files involved
+- `migrations/004_printer_usage.sql`: `spools.printer`, `spools.slot`, tabel `usage`.
+- `app/spools.py`: `LoadIn`, `PrintUsageIn` (accepteert strings van HA-templates), `Spool.printer/slot`.
+- `app/main.py`:
+  - `log_usage()`, `consume()`;
+  - `POST /api/spools/{id}/load|unload`, `GET /api/printers`, `POST /api/usage`;
+  - `DEVICE_PATHS` met token;
+  - de SSE-eventnaam volgt `type`.
+- `app/static/stock.js`: knoppen In printer / Uit printer, `openLoad()` (datalist, waarschuwing bij
+  een bezette plek), printerbadge.
+- `app/static/tags.js` (`onUsage`), `app/static/app.js` (`usageArrived()`).
+- `app/static/icons.svg` (`i-printer`), `app/static/style.css`.
+- `docs/home-assistant.md` (nieuw).
+- `tests/test_usage.py` (11 tests), `tests/e2e/printer.e2e.js`.
+- `README.md`, `CHANGELOG.md`.
+
+### What changed
+- **In printer zetten:** zet een dichte spool op open. Een andere spool op dezelfde plek gaat eruit.
+- **Usage:**
+  - kiest de spool op volgorde: tag, dan printer + slot, dan de enige spool in die printer;
+  - rondt grammen af;
+  - een lege spool gaat uit de printer;
+  - logt het verbruik en publiceert een `usage`-event.
+- **Verbruikslog:** wegen logt het verschil met het vorige restant als verbruik; handmatig
+  verbruik logt als `manual`.
+
+### What failed + why
+- **Test "uit printer":** controleerde te vroeg, terwijl de kaart opnieuw laadde. De test wacht nu op
+  de knop.
+- **Onzeker:** de namen van HA-entities en -attributen verschillen per integratie. De docs zeggen
+  dat je ze moet controleren.
+
+### Next step
+Onderdeel 11d: instellingen per nozzle/printer.

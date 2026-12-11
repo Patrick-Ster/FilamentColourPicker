@@ -66,6 +66,44 @@ class UseIn(BaseModel):
     grams: int = Field(ge=1, le=10000)
 
 
+class LoadIn(BaseModel):
+    """Spool in een printer zetten; slot voor meerkleurensystemen (AMS, ACE), anders leeg."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    printer: str = Field(min_length=1, max_length=60)
+    slot: Optional[int] = Field(default=None, ge=1, le=32)
+
+
+class PrintUsageIn(BaseModel):
+    """Verbruik na een print, bv. vanuit Home Assistant.
+
+    Welke spool: `uid` (gescande spool- of filamenttag), anders `printer` + `slot`. Zonder slot moet er
+    precies één spool in die printer staan. `grams` mag een kommagetal zijn (wordt afgerond).
+    """
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    grams: float = Field(gt=0, le=10000)
+    printer: Optional[str] = Field(default=None, max_length=60)
+    slot: Optional[int] = Field(default=None, ge=1, le=32)
+    uid: Optional[str] = Field(default=None, max_length=80)
+    job: Optional[str] = Field(default=None, max_length=200)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blank(cls, data: Any) -> Any:
+        data = _empty_to_none(data)
+        # Home Assistant stuurt templates vaak als tekst: "12.5", "2", "none".
+        if isinstance(data, dict):
+            for k in ("grams", "slot"):
+                v = data.get(k)
+                if isinstance(v, str):
+                    v = v.strip().replace(",", ".")
+                    data[k] = None if v.lower() in ("none", "unknown", "unavailable", "null") else v
+        return data
+
+
 class Spool(BaseModel):
     id: int
     filament_id: str
@@ -77,6 +115,8 @@ class Spool(BaseModel):
     opened_at: Optional[str] = None
     dried_at: Optional[str] = None
     notes: Optional[str] = None
+    printer: Optional[str] = None
+    slot: Optional[int] = None
     percent: int
     created_at: str
     updated_at: str
