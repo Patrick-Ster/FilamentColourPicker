@@ -1575,3 +1575,56 @@ Klaar. 237 pytest-tests en alle browsertests (14 suites) zijn groen. Geen migrat
 ### Next step
 Onderdeel 11k: Bambu-spooltags lezen. Eerst nagaan wat technisch haalbaar en verantwoord is
 (MIFARE Classic met afgeleide sleutels) voordat er code komt.
+
+
+## Onderdeel 11k — Bambu-spooltags lezen (v1.13.0)
+
+### The goal
+Een Bambu Lab-spool scannen en direct de juiste gegevens hebben: bestaand filament herkennen of een
+nieuw filament met spool aanmaken uit wat er op de tag staat.
+
+### Where things stand
+Klaar in software; **niet getest op echte hardware of echte Bambu-tags**. 246 pytest-tests en alle
+browsertests (15 suites) zijn groen.
+
+Haalbaarheid vooraf nagegaan: de tagindeling en de sleutelafleiding zijn openbaar gedocumenteerd door de
+Bambu Research Group (BambuLabRfid.md, deriveKeys.py). Alleen lezen; de tags zijn RSA-ondertekend en
+worden niet beschreven of nagemaakt.
+
+### Files involved
+- `app/bambu.py` (nieuw): `hkdf_sha256()`, `keys()`, `parse_blocks()`, `parse()` → `BambuInfo`,
+  `material_and_finish()`, `BambuInfo.prefill()`.
+- `migrations/008_tag_tray.sql`: `tags.tray_uid` + index.
+- `app/tags.py`: `ScanIn.blocks`, `TagIn.tray_uid`.
+- `app/main.py`: `/api/scan` parseert blokken, herkent de tweede tag via tray-ID, stuurt `bambu`
+  (met `prefill`) en `suggestions` mee; `put_tag(..., tray_uid)`; `POST /api/tags` neemt de andere tag
+  van dezelfde spool mee; `bambu_suggestions()`.
+- `app/static/tags.js` (Bambu-kaart, suggesties, nieuwe spool, Nieuw filament), `form.js`
+  (`open(..., {prefill, then})`), `app.js` (`newFromTag()`), `style.css` (`.bambu-*`).
+- `docs/esp32/filament-scanner.ino`: `bambuKeys()` (HKDF via `mbedtls_md_hmac`), `readBambu()`.
+- `tests/test_bambu.py` (9 tests), `tests/e2e/bambu.e2e.js`, `scripts/e2e.sh`, `tests/test_api.py`
+  (migratie 8).
+
+### What changed
+- Unieke ID's per tag blijven de sleutel; het tray-ID koppelt alleen de twee tags van één spool.
+- Nieuwe-spooloptie staat standaard aan bij een Bambu-tag met gewicht.
+
+### What failed + why
+- **Kruiscontrole met het referentiescript (pycryptodomex) is geweigerd:** het uitvoeren van een
+  gedownload script werd door de sessie geblokkeerd. In plaats daarvan:
+  (1) de HKDF-implementatie is getest met de officiële testvectoren uit RFC 5869 (case 1 en 3);
+  (2) de parameters (ikm = UID, salt = master, info = "RFID-A\0", 16 × 6 bytes) zijn regel voor regel
+  vergeleken met deriveKeys.py;
+  (3) de C-versie in de sketch is op de host gecompileerd (OpenSSL in plaats van mbedtls) en geeft
+  voor 3 UID's exact dezelfde sleutels als de Python-versie.
+  Een controle tegen een echte Bambu-tag ontbreekt nog.
+- **Selectievakje-label viel uiteen:** `.check` is flex; de tekst staat nu in één span.
+- **Onzeker in de bron:** velden met een vraagteken (nozzlediameter, filamentlengte) worden niet
+  gebruikt. De betekenis van "bed temperature type" is onbekend en wordt genegeerd.
+- **Niet gedaan:** tray-ID in de JSON-back-up; lezen via telefoon (Web NFC kan geen beveiligde
+  MIFARE-sectoren lezen).
+
+### Next step
+Alle elf features uit het voorstel zijn af. Volgende stap: in de echte omgeving testen
+(Portainer-update, ESP32-lezer met een Bambu-spool, Home Assistant-automatisering, slicerimport) en
+gevonden problemen oplossen.

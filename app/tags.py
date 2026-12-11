@@ -12,7 +12,7 @@ import json
 import re
 from typing import Optional
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 _SEP = re.compile(r"[\s:\-]")
 _UID = re.compile(r"^[0-9A-Z]{4,64}$")
@@ -33,10 +33,28 @@ def pretty_uid(uid: str) -> str:
     return uid
 
 
+_TRAY = re.compile(r"^[0-9A-F]{8,64}$")
+
+
+def _tray(v: Optional[str]) -> Optional[str]:
+    if v is None or v == "":
+        return None
+    t = _SEP.sub("", v).upper()
+    if not _TRAY.match(t):
+        raise ValueError("Ongeldig tray-ID")
+    return t
+
+
 class TagIn(BaseModel):
     uid: str
     filament_id: Optional[str] = None
     spool_id: Optional[int] = None
+    tray_uid: Optional[str] = None   # Bambu: zelfde op beide tags van een spool
+
+    @field_validator("tray_uid")
+    @classmethod
+    def _tray_uid(cls, v: Optional[str]) -> Optional[str]:
+        return _tray(v)
 
     @field_validator("uid")
     @classmethod
@@ -53,6 +71,8 @@ class TagIn(BaseModel):
 class ScanIn(BaseModel):
     uid: str
     source: Optional[str] = None  # bv. "esp32-werkbank"; alleen informatief
+    # Bambu-spooltag: gelezen blokken {"1": "32 hex", …}; zie app/bambu.py en docs/esp32.
+    blocks: Optional[dict[str, str]] = Field(default=None, max_length=24)
 
     @field_validator("uid")
     @classmethod

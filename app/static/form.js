@@ -66,15 +66,18 @@ export class Editor {
   }
 
   // mode: "new" | "edit" | "duplicate"
-  async open(mode, filament = null, all = []) {
+  // opts.prefill: beginwaarden voor een nieuw filament (bv. van een Bambu-tag);
+  // opts.then: (opgeslagen filament) → extra stap na opslaan (bv. tag koppelen).
+  async open(mode, filament = null, all = [], opts = {}) {
     this.mode = mode;
+    this.then = opts.then || null;
     this.original = mode === "edit" ? filament : null;
     this.all = all;
     this.photoFile = null;
     this.removePhoto = false;
     this.dirty = false;
 
-    let data = {};
+    let data = mode === "new" && opts.prefill ? { ...opts.prefill } : {};
     if (mode === "edit") data = { ...filament };
     if (mode === "duplicate") {
       for (const k of DUPLICATE_FIELDS) data[k] = filament[k];
@@ -449,6 +452,11 @@ export class Editor {
       this.dirty = false;
       this.dialog.close();
       this.onSaved(saved, this.mode);
+      if (this.then) {
+        const next = this.then;
+        this.then = null;
+        try { await next(saved); } catch (err) { this.toast(err.message); }
+      }
     } catch (e) {
       this.form.querySelector(".form-error").textContent = `Opslaan mislukt: ${e.message}`;
     } finally {

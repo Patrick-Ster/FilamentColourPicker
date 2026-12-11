@@ -2,6 +2,13 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.13.0 — 2026-12-11
+- **Bambu Lab-spooltags uitlezen** met de ESP32-lezer: materiaal, kleur(en), gewicht, temperaturen,
+  drogen, productiedatum. Koppelvenster met gegevens, suggesties van bestaande filamenten, nieuwe
+  spool, of **Nieuw filament** (voorgevuld). Tweede tag van dezelfde spool wordt automatisch herkend.
+- ESP32-sketch: sleutelafleiding (HKDF-SHA256) en lezen van sectoren 0–4 (`READ_BAMBU`).
+- Database: migratie 008 (`tags.tray_uid`).
+
 ## 1.12.0 — 2026-12-11
 - **Statistieken** (Voorraad → Statistieken): verbruik en kosten per maand, per materiaal en per
   filament, met verbruikstempo en een schatting wanneer de voorraad op is. Periode 3/6/12 maanden of

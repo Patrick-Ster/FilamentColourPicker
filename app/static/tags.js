@@ -35,8 +35,9 @@ function fromMessage(message) {
 }
 
 export class Tags {
-  constructor({ api, toast, onFound, current, onUsage }) {
-    this.onUsage = onUsage;     // verbruik na een print (Home Assistant) → voorraad verversen
+  constructor({ api, toast, onFound, current, onUsage, onNewFromTag }) {
+    this.onUsage = onUsage;
+    this.onNewFromTag = onNewFromTag; // ({prefill, uid, tray_uid, weight}) → nieuw-filamentformulier     // verbruik na een print (Home Assistant) → voorraad verversen
     this.api = api;
     this.toast = toast;
     this.onFound = onFound;     // (filamentId, spoolId|null, label) → app selecteert en draait het wiel
@@ -66,7 +67,7 @@ export class Tags {
     es.addEventListener("scan", (e) => {
       let ev;
       try { ev = JSON.parse(e.data); } catch { return; }
-      this.received(ev.uid, ev.known ? ev : null, "lezer");
+      this.received(ev.uid, ev.known ? ev : null, "lezer", ev);
     });
     es.addEventListener("usage", (e) => {
       try { this.onUsage?.(JSON.parse(e.data)); } catch {}
@@ -112,9 +113,10 @@ export class Tags {
   }
 
   // ---------- een scan verwerken ----------
-  async received(uid, known, source) {
+  async received(uid, known, source, ev = {}) {
     if (!uid) return;
-    if (this.waiting) return this.waiting(uid);
+    if (this.waiting) return this.waiting(uid, ev);
+    if (ev.auto_linked) this.toast("Andere tag van dezelfde Bambu-spool herkend en gekoppeld");
     let tag = known;
     if (!tag) {
       try {
@@ -131,7 +133,7 @@ export class Tags {
     if (document.querySelector("dialog[open]")) {
       return this.toast(`Onbekende tag ${prettyUid(uid)} (${source}) — sluit eerst het venster om hem te koppelen`);
     }
-    this.openLink({ uid });
+    this.openLink({ uid, bambu: ev.bambu, suggestions: ev.suggestions });
   }
 
   // ---------- kaart ----------
@@ -164,8 +166,28 @@ export class Tags {
   }
 
   // ---------- koppelen ----------
-  async openLink({ uid = null, filament = null } = {}) {
-    const f = filament || this.current();
+  bambuCard(b, suggestions) {
+    const temps = b.nozzle_min ? `${b.nozzle_min}–${b.nozzle_max}&nbsp;°C` : "";
+    const meta = [b.weight && grams(b.weight), b.diameter && `${String(b.diameter).replace(".", ",")}&nbsp;mm`, temps,
+      b.bed_temp && `bed ${b.bed_temp}&nbsp;°C`, b.dry_temp && `drogen ${b.dry_temp}&nbsp;°C${b.dry_hours ? ` · ${b.dry_hours}&nbsp;u` : ""}`,
+      b.produced && `gemaakt ${esc(b.produced.slice(0, 10))}`].filter(Boolean).join(" · ");
+    const sw = b.extra_colors?.length
+      ? `background: conic-gradient(${[b.color_hex, ...b.extra_colors].map(esc).join(", ")}, ${esc(b.color_hex)})`
+      : `background:${esc(b.color_hex || "#888")}`;
+    return `<div class="bambu-card">
+      <span class="swatch" style="${sw}"></span>
+      <div><strong>Bambu Lab ${esc(b.detail || b.filament_type || "")}</strong>
+        <span class="hint-text">${meta}${b.material_id ? ` · ${esc(b.material_id)}` : ""}</span></div>
+      ${this.onNewFromTag ? `<button type="button" class="btn small" data-act="new-from-tag">${icon("plus")}Nieuw filament</button>` : ""}
+    </div>
+    ${suggestions?.length ? `<div class="bambu-sugg"><span class="hint-text">Lijkt op:</span>${suggestions.map((x) => `
+      <button type="button" class="chip" data-sugg="${esc(x.id)}" title="${esc(x.label)} (ΔE ${x.delta_e})">
+        <span class="swatch" style="background:${esc(x.color_hex)}"></span>${esc(x.id)} ${esc(x.name)}</button>`).join("")}</div>` : ""}`;
+  }
+
+  async openLink({ uid = null, filament = null, bambu = null, suggestions = [] } = {}) {
+    let b = bambu;
+    const f = filament || (b ? null : this.current());
     const readerHint = this.nfc
       ? "Houd de tag tegen je telefoon, scan hem met de losse lezer, of typ het ID."
       : "Scan de tag met de losse lezer, of typ het ID (staat vaak in de app van je lezer).";
@@ -181,6 +203,7 @@ export class Tags {
             <div><strong class="scan-state">${uid ? `Tag ${esc(prettyUid(uid))}` : "Wacht op een tag…"}</strong>
             <span class="hint-text">${uid ? "Koppel hem aan een filament of een van zijn spools." : readerHint}</span></div>
           </div>
+          <div class="bambu-slot">${b ? this.bambuCard(b, suggestions) : ""}</div>
           <label class="field"><span>Tag-ID</span>
             <input name="uid" autocomplete="off" spellcheck="false" placeholder="bv. 04:A2:1B:7C" value="${esc(uid ? prettyUid(uid) : "")}">
             <small class="err" data-for="uid"></small></label>
@@ -188,6 +211,8 @@ export class Tags {
             <input name="filament" autocomplete="off" spellcheck="false" placeholder="F012" value="${esc(f?.id || "")}">
             <small class="err" data-for="filament"></small></label>
           <fieldset class="target"><legend>Op</legend><div class="target-list"></div></fieldset>
+          <label class="check bambu-new-spool" ${b?.weight ? "" : "hidden"}><input type="checkbox" name="newspool" ${b?.weight ? "checked" : ""}>
+            <span>Nieuwe spool toevoegen (<span class="ns-weight">${b?.weight ? grams(b.weight) : ""}</span>, dicht) en de tag daaraan koppelen</span></label>
           ${this.nfc ? `<label class="check"><input type="checkbox" name="write"> Link op de tag schrijven
             <span class="hint-text">Dan opent ook een iPhone het filament. Lukt niet op Bambu-spooltags (beveiligd).</span></label>` : ""}
           <p class="form-error" role="alert"></p>
@@ -197,7 +222,15 @@ export class Tags {
     const form = this.dialog.querySelector("form");
     const els = form.elements;
     const err = (name, msg) => { form.querySelector(`.err[data-for="${name}"]`).textContent = msg || ""; };
-    form.addEventListener("click", (e) => { if (e.target.closest('[data-act="close"]')) this.dialog.close(); });
+    form.addEventListener("click", (e) => {
+      if (e.target.closest('[data-act="close"]')) this.dialog.close();
+      const sugg = e.target.closest("[data-sugg]");
+      if (sugg) { els.filament.value = sugg.dataset.sugg; loadTargets(); }
+      if (e.target.closest('[data-act="new-from-tag"]') && b) {
+        this.dialog.close();
+        this.onNewFromTag({ prefill: b.prefill, uid: normalizeUid(els.uid.value), tray_uid: b.tray_uid, weight: b.weight });
+      }
+    });
 
     const loadTargets = async () => {
       const id = els.filament.value.trim().toUpperCase();
@@ -218,7 +251,15 @@ export class Tags {
     els.filament.addEventListener("change", loadTargets);
     await loadTargets();
 
-    this.waiting = (scanned) => {
+    this.waiting = (scanned, ev = {}) => {
+      if (ev.bambu) {
+        b = ev.bambu;
+        form.querySelector(".bambu-slot").innerHTML = this.bambuCard(b, ev.suggestions);
+        const ns = form.querySelector(".bambu-new-spool");
+        ns.hidden = !b.weight;
+        els.newspool.checked = Boolean(b.weight);
+        ns.querySelector(".ns-weight").textContent = b.weight ? grams(b.weight) : "";
+      }
       els.uid.value = prettyUid(scanned);
       err("uid", "");
       form.querySelector(".scan-wait").classList.add("got");
@@ -236,9 +277,17 @@ export class Tags {
       const target = form.querySelector('input[name="target"]:checked');
       if (!target) return err("filament", "Kies een bestaand filament");
       const body = target.value ? { uid: tagUid, spool_id: Number(target.value) } : { uid: tagUid, filament_id: els.filament.value.trim() };
+      if (b?.tray_uid) body.tray_uid = b.tray_uid;
       const btn = form.querySelector('button[type="submit"]');
       btn.disabled = true;
       try {
+        if (b?.weight && els.newspool?.checked) {
+          const sp = await this.api(`/api/filaments/${encodeURIComponent(els.filament.value.trim())}/spools`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ net_weight: b.weight, status: "sealed" }),
+          });
+          delete body.filament_id;
+          body.spool_id = sp.id;
+        }
         const tag = await this.api("/api/tags", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const write = els.write?.checked;
         this.dialog.close();

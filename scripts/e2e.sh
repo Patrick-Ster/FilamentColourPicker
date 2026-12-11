@@ -39,6 +39,7 @@ start; seed; run printer.e2e.js; stop
 start; seed; run drying.e2e.js; stop
 start; seed; run prices.e2e.js; stop
 start; seed; run stats.e2e.js; stop
+start; seed; run bambu.e2e.js; stop
 start; seed; run nozzle.e2e.js; stop
 start; seed; run match.e2e.js; stop
 start; seed; run history.e2e.js; stop

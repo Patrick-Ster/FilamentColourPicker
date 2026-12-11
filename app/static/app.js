@@ -41,7 +41,31 @@ const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => var
 const tags = new Tags({
   api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected,
   onUsage: (ev) => usageArrived(ev),
+  onNewFromTag: (t) => newFromTag(t),
 });
+
+// Nieuw filament uit een Bambu-tag: formulier voorgevuld; na opslaan een dichte spool met het gewicht
+// van de tag toevoegen en de tag (met tray-ID, zodat de andere kant mee herkend wordt) eraan koppelen.
+function newFromTag({ prefill, uid, tray_uid, weight }) {
+  editor.open("new", null, state.all, {
+    prefill,
+    then: async (saved) => {
+      const json = { "Content-Type": "application/json" };
+      let spoolId = null;
+      if (weight) {
+        const sp = await api(`/api/filaments/${saved.id}/spools`, { method: "POST", headers: json, body: JSON.stringify({ net_weight: weight, status: "sealed" }) });
+        spoolId = sp.id;
+      }
+      if (uid) {
+        const body = spoolId ? { uid, spool_id: spoolId } : { uid, filament_id: saved.id };
+        if (tray_uid) body.tray_uid = tray_uid;
+        await api("/api/tags", { method: "POST", headers: json, body: JSON.stringify(body) });
+      }
+      await afterStockChange(saved.id);
+      toast(`${saved.id} aangemaakt${spoolId ? " met spool" : ""}${uid ? " en tag gekoppeld" : ""}`);
+    },
+  });
+}
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

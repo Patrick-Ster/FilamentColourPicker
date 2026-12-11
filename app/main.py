@@ -20,7 +20,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, db, drying, history, photos, spools, stats, tags, transfer, variants
+from . import __version__, auth, bambu, db, drying, history, photos, spools, stats, tags, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -714,12 +714,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return out
 
     # ---------- RFID/NFC-tags ----------
-    def put_tag(c, uid: str, fid: Optional[str], sid: Optional[int], now: str) -> None:
+    def put_tag(c, uid: str, fid: Optional[str], sid: Optional[int], now: str, tray_uid: Optional[str] = None) -> None:
         """Tag (opnieuw) koppelen; een tag die elders zat verhuist."""
         c.execute(
-            "INSERT INTO tags (uid, filament_id, spool_id, created_at) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT (uid) DO UPDATE SET filament_id = excluded.filament_id, spool_id = excluded.spool_id",
-            (uid, fid, sid, now),
+            "INSERT INTO tags (uid, filament_id, spool_id, created_at, tray_uid) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT (uid) DO UPDATE SET filament_id = excluded.filament_id, spool_id = excluded.spool_id,"
+            " tray_uid = COALESCE(excluded.tray_uid, tags.tray_uid)",
+            (uid, fid, sid, now, tray_uid),
         )
 
     def tag_or_404(c, uid: str) -> tags.Tag:
@@ -752,7 +753,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             fid = require_filament(c, data.filament_id) if data.filament_id is not None else None
             if data.spool_id is not None:
                 fetch_spool(c, data.spool_id)
-            put_tag(c, data.uid, fid, data.spool_id, _now())
+            put_tag(c, data.uid, fid, data.spool_id, _now(), data.tray_uid)
+            if data.tray_uid:
+                # De andere tag van dezelfde Bambu-spool gaat mee.
+                c.execute("UPDATE tags SET filament_id = ?, spool_id = ? WHERE tray_uid = ? AND uid <> ?",
+                          (fid, data.spool_id, data.tray_uid, data.uid))
             return tag_or_404(c, data.uid)
 
     @app.delete("/api/tags/{uid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -763,18 +768,50 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             c.execute("DELETE FROM tags WHERE uid = ?", (uid,))
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+    def bambu_suggestions(c, info: bambu.BambuInfo) -> list[dict]:
+        """Bestaande filamenten die bij een Bambu-tag passen: zelfde type, dichtstbijzijnde kleur."""
+        if not info.color_hex:
+            return []
+        want = slicer_mod.material_type(info.prefill()["material"])[0]
+        out = []
+        for r in c.execute("SELECT id, brand, material, color_name, color_hex FROM filaments WHERE archived = 0"):
+            if slicer_mod.material_type(r["material"])[0] != want:
+                continue
+            de = color_distance(info.color_hex, r["color_hex"])
+            if de < 10:
+                out.append({"id": r["id"], "name": f'{r["brand"]} {r["material"]} {r["color_name"]}',
+                            "color_hex": r["color_hex"], "delta_e": round(de, 1), "label": match_label(de),
+                            "_bambu": "bambu" in r["brand"].lower()})
+        out.sort(key=lambda x: (not x["_bambu"], x["delta_e"]))
+        return [{k: v for k, v in x.items() if k != "_bambu"} for x in out[:3]]
+
     @app.post("/api/scan")
     async def scan(data: tags.ScanIn):
         """Een scan van een losse lezer (ESP32). Open browsers tonen het filament direct."""
+        info = bambu.parse(bambu.parse_blocks(data.blocks)) if data.blocks else None
+        auto = False
         with conn() as c:
             tag = tags.resolve(c, data.uid)
+            if not tag and info and info.tray_uid:
+                # Andere kant van een Bambu-spool waarvan één tag al gekoppeld is.
+                sib = c.execute("SELECT filament_id, spool_id FROM tags WHERE tray_uid = ? LIMIT 1", (info.tray_uid,)).fetchone()
+                if sib:
+                    put_tag(c, data.uid, sib["filament_id"], sib["spool_id"], _now(), info.tray_uid)
+                    tag, auto = tags.resolve(c, data.uid), True
             if tag:
-                c.execute("UPDATE tags SET last_seen_at = ? WHERE uid = ?", (_now(), data.uid))
+                c.execute("UPDATE tags SET last_seen_at = ?, tray_uid = COALESCE(tray_uid, ?) WHERE uid = ?",
+                          (_now(), info.tray_uid if info else None, data.uid))
+            suggestions = bambu_suggestions(c, info) if info and not tag else []
         event = {
             "type": "scan", "uid": data.uid, "label": tags.pretty_uid(data.uid), "known": tag is not None,
             "filament_id": tag.filament_id if tag else None, "spool_id": tag.spool_id if tag else None,
             "source": data.source,
         }
+        if auto:
+            event["auto_linked"] = True
+        if info and not tag:
+            event["bambu"] = {**info.model_dump(), "prefill": info.prefill()}
+            event["suggestions"] = suggestions
         hub.publish(event)
         return {**event, "listeners": hub.listeners}
 

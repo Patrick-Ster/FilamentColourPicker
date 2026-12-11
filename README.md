@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.12.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.13.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -308,8 +308,33 @@ Drie manieren om te scannen:
 | **Losse lezer** | elke open browser | ESP32 + PN532 die `POST /api/scan` doet; open browsers springen live mee (Server-Sent Events, `/api/events`) |
 
 **Welke tags?** NTAG213/215-stickers (13,56 MHz) werken overal en zijn beschrijfbaar. De tags in
-Bambu-spools (MIFARE Classic, versleuteld) leest de losse lezer wel (het ID), maar veel telefoons
-niet, en er kan geen link op. Bambu-spools hebben twee tags (één per zijkant): koppel ze allebei.
+Bambu-spools (MIFARE Classic, versleuteld) leest de losse lezer volledig (zie hieronder); een telefoon
+ziet hooguit het ID, en er kan geen link op.
+
+### Bambu Lab-spools
+
+De losse lezer leest van een Bambu-spooltag ook de inhoud: materiaal (bv. *PLA Matte*), kleur (ook de
+tweede kleur van tweekleurige spools), netto gewicht, diameter, nozzlebereik, bedtemperatuur,
+droogtemperatuur/-duur en productiedatum. De sectorsleutels leidt de lezer zelf af uit het tag-ID
+(HKDF-SHA256 met de sleutel die de [Bambu Research Group](https://github.com/Bambu-Research-Group/RFID-Tag-Guide)
+publiceerde). Alleen lezen: de tags zijn door Bambu ondertekend en worden niet beschreven.
+
+Een onbekende Bambu-tag opent het koppelvenster met:
+- een kaart met de gegevens van de tag;
+- **Lijkt op**: tot 3 bestaande filamenten van hetzelfde type met de dichtstbijzijnde kleur (Bambu
+  Lab eerst); klik om te kiezen;
+- **Nieuwe spool toevoegen** (standaard aan): maakt een dichte spool met het gewicht van de tag en
+  koppelt de tag aan die spool;
+- **Nieuw filament**: opent het formulier voorgevuld (merk Bambu Lab, materiaal, afwerking, kleur,
+  nozzle = midden van het bereik, bed, drogen; het bereik en de Bambu-code in de notities). Na opslaan
+  komen er een spool en de tag bij.
+
+Elke Bambu-spool heeft twee tags (één per zijkant) met hetzelfde *tray-ID*. Na het koppelen van de ene
+wordt de andere bij de eerste scan automatisch herkend en gekoppeld.
+
+Beperkingen: alleen via de ESP32-lezer (Web NFC op Android kan geen beveiligde MIFARE-sectoren lezen).
+Niet getest met echte Bambu-spools of de echte lezer; de indeling komt uit de openbare documentatie.
+Het tray-ID gaat niet mee in de JSON-back-up (de tags zelf wel).
 
 **Losse lezer bouwen:** zie [`docs/esp32/filament-scanner.ino`](docs/esp32/filament-scanner.ino)
 (ESP32 + PN532 via I2C, met bedrading). Vul wifi en het adres van de app in en upload met de Arduino
@@ -321,6 +346,9 @@ Zelf testen zonder lezer (vanuit het thuisnetwerk):
 ```bash
 curl -X POST http://<server>:8090/api/scan -H 'Content-Type: application/json' -d '{"uid":"04:A2:1B:7C"}'
 ```
+
+Met Bambu-gegevens: voeg `"blocks": {"2": "<32 hex>", "4": "…", "5": "…", …}` toe (blokken 1, 2, 4, 5,
+6, 8, 9, 10, 12, 13, 14, 16, 17 als hex, 16 bytes per blok).
 
 **Back-up:** tags gaan mee in de JSON-export (`tags` per filament en per spool) en worden bij een
 import teruggezet; een tag die in het bestand ergens anders hoort, verhuist. Een oudere back-up zonder

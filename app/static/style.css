@@ -721,3 +721,16 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 .hb-bar { height: 14px; flex: none; width: calc((100% - 5rem) * var(--p)); background: var(--series-1); border-radius: 0 4px 4px 0; }
 .hb-val { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg); font-weight: 500; }
 .stats-sec td.rough { color: var(--muted); }
+
+/* ---------- Bambu-spooltag ---------- */
+.bambu-card {
+  display: flex; align-items: center; gap: .75rem; margin: .7rem 0; padding: .65rem .8rem;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
+}
+.bambu-card .swatch { width: 2.2rem; height: 2.2rem; border-radius: 50%; flex: none; }
+.bambu-card > div { min-width: 0; flex: 1; display: grid; gap: .1rem; }
+.bambu-card .hint-text { font-size: .78rem; }
+.bambu-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: -.2rem 0 .6rem; }
+.bambu-sugg .chip { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg); cursor: pointer; }
+.bambu-sugg .chip:hover { border-color: var(--focus); }
+.bambu-sugg .swatch { width: .8rem; height: .8rem; border-radius: 50%; }
