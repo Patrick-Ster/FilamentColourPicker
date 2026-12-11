@@ -2,6 +2,12 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.10.0 — 2026-12-11
+- **Drogen**: waarschuwing als een open spool langer dan de termijn voor het materiaal ligt (PA 7 dagen
+  … PLA 90 dagen, aan te passen met `DRY_DAYS`); knop **Gedroogd**; badge op de kaart; wielfilter
+  **Moet drogen**; lijst in het Voorraad-overzicht. API `/api/drying`, `/api/spools/{id}/dried`.
+- Compose: `DEFAULT_NOZZLE` en `DRY_DAYS` doorgeven.
+
 ## 1.9.0 — 2026-12-11
 - **Geschiedenis** per filament (knop op de kaart) met oud → nieuw per veld, wie en wanneer;
   kalibratiewaarden **terugzetten** (basis of per nozzle).

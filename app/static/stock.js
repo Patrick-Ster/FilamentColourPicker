@@ -24,6 +24,8 @@ export function parseGrams(v) {
   return Math.round(Number(normal));
 }
 
+const days = (n) => `${n} ${n === 1 ? "dag" : "dagen"}`;
+
 function bar(spool, low) {
   const cls = spool.status === "empty" ? "empty" : spool.remaining <= low ? "low" : "";
   return `<div class="bar ${cls}" role="img" aria-label="${spool.percent}% over"><span style="width:${spool.percent}%"></span></div>`;
@@ -67,6 +69,7 @@ export class Stock {
       <div class="stock-head">
         <h3>Voorraad${active.length ? ` <span class="stock-total">${grams(total)}</span>` : ""}</h3>
         ${f.stock.state === "low" || f.stock.state === "empty" ? `<span class="badge warn">${STOCK_LABEL[f.stock.state]}</span>` : ""}
+        ${f.stock.dry ? `<span class="badge dry-badge" title="Open spool ligt langer dan de droogtermijn voor dit materiaal">${icon("droplets")}moet drogen</span>` : ""}
         <button type="button" class="btn small" data-sp="add">${icon("plus")}Spool</button>
       </div>
       ${list.length ? "" : `<p class="hint-text">Nog niet bijgehouden. Voeg een spool toe en weeg hem af en toe.</p>`}
@@ -81,6 +84,7 @@ export class Stock {
       ({
         add: () => this.openSpool(null), weigh: () => this.openWeigh(spool), use: () => this.openUse(spool),
         edit: () => this.openSpool(spool), load: () => this.openLoad(spool), unload: () => this.unload(spool),
+        dried: () => this.dried(spool),
       })[btn.dataset.sp]?.();
     };
   }
@@ -92,6 +96,10 @@ export class Stock {
       s.dried_at && `gedroogd ${shortDate(s.dried_at)}`,
     ].filter(Boolean).join(" · ");
     const live = s.status !== "empty";
+    const d = s.dry || {};
+    const dryNote = d.due
+      ? `<div class="dry-note">${icon("droplets")}<span><strong>Drogen</strong>: ${days(d.days)} open sinds ${d.since === s.dried_at ? "de laatste keer drogen" : "openen"}, termijn ${days(d.limit)}${this.filament?.dry_temp ? ` · ${this.filament.dry_temp}&nbsp;°C${this.filament.dry_hours ? `, ${String(this.filament.dry_hours).replace(".", ",")} uur` : ""}` : ""}</span></div>`
+      : "";
     return `<li class="spool st-${s.status}" data-id="${s.id}">
       <div class="spool-top">
         <span class="badge">${STATUS[s.status]}</span>
@@ -101,12 +109,16 @@ export class Stock {
       </div>
       ${bar(s, this.low)}
       <div class="spool-meta">${esc(meta)}${s.notes ? ` · ${esc(s.notes)}` : ""}</div>
+      ${dryNote}
       <div class="spool-actions">
         ${live ? `<button type="button" class="btn small primary" data-sp="weigh">${icon("scale")}Gewogen</button>
         <button type="button" class="btn small" data-sp="use">${icon("minus")}Verbruik</button>
         ${s.printer
           ? `<button type="button" class="btn small ghost" data-sp="unload" title="Uit de printer halen">${icon("log-out")}Uit printer</button>`
           : `<button type="button" class="btn small ghost" data-sp="load" title="In de printer zetten: verbruik na een print gaat dan automatisch van deze spool af">${icon("printer")}In printer</button>`}` : ""}
+        ${s.status === "open" ? (d.due
+          ? `<button type="button" class="btn small warn-btn" data-sp="dried" title="Spool is gedroogd: teller begint opnieuw">${icon("wind")}Gedroogd</button>`
+          : `<button type="button" class="btn small ghost icon-only" data-sp="dried" aria-label="Gedroogd" title="Gedroogd (vandaag)${d.limit ? ` · ${days(d.days ?? 0)} van ${days(d.limit)}` : ""}">${icon("wind")}</button>`) : ""}
         <button type="button" class="btn small ghost icon-only" data-sp="edit" aria-label="Spool wijzigen" title="Spool wijzigen">${icon("pencil")}</button>
       </div>
     </li>`;
@@ -162,6 +174,14 @@ export class Stock {
       await this.api(`/api/spools/${s.id}/unload`, { method: "POST" });
       await this.onChanged(this.filament.id);
       this.toast("Uit de printer gehaald");
+    } catch (e) { this.toast(e.message); }
+  }
+
+  async dried(s) {
+    try {
+      await this.api(`/api/spools/${s.id}/dried`, { method: "POST" });
+      await this.onChanged(this.filament.id);
+      this.toast("Gedroogd: teller staat weer op 0");
     } catch (e) { this.toast(e.message); }
   }
 
@@ -337,6 +357,7 @@ export class Stock {
     const short = tracked.filter((f) => f.stock.state !== "ok").length;
     const totalG = tracked.reduce((a, f) => a + f.stock.remaining, 0);
     const untracked = all.filter((f) => !f.archived && f.stock.state === "unknown").length;
+    const dryCount = all.filter((f) => !f.archived).reduce((a, f) => a + (f.stock.dry || 0), 0);
     this.overviewDialog.innerHTML = `
       <div class="editor">
         <header class="editor-head">
@@ -348,7 +369,9 @@ export class Stock {
             <div><strong>${tracked.length}</strong><span>bijgehouden</span></div>
             <div class="${short ? "warn" : ""}"><strong>${short}</strong><span>bijna op of op</span></div>
             <div><strong>${(totalG / 1000).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} kg</strong><span>totaal op voorraad</span></div>
+            <div class="${dryCount ? "warn" : ""}"><strong>${dryCount}</strong><span>moet drogen</span></div>
           </div>
+          <div class="dry-list" hidden></div>
           ${untracked ? `<p class="hint-text">${untracked} filamenten zonder voorraadgegevens staan niet in deze lijst.</p>` : ""}
           ${tracked.length ? `<ul class="stock-list">${tracked.map((f) => `
             <li><button type="button" data-id="${f.id}">
@@ -365,11 +388,43 @@ export class Stock {
           <button type="button" class="btn" data-act="close">Sluiten</button>
         </footer>
       </div>`;
-    this.overviewDialog.onclick = (e) => {
+    this.overviewDialog.onclick = async (e) => {
       if (e.target === this.overviewDialog || e.target.closest('[data-act="close"]')) { this.overviewDialog.close(); return; }
+      const dried = e.target.closest("[data-dried]");
+      if (dried) {
+        dried.disabled = true;
+        try {
+          await this.api(`/api/spools/${dried.dataset.dried}/dried`, { method: "POST" });
+          dried.closest("li").remove();
+          this.toast("Gedroogd: teller staat weer op 0");
+          await this.onChanged(dried.dataset.fid, { quiet: true });
+        } catch (err) { this.toast(err.message); dried.disabled = false; }
+        return;
+      }
       const id = e.target.closest("[data-id]")?.dataset.id;
       if (id) { this.overviewDialog.close(); onPick(id); }
     };
     this.overviewDialog.showModal();
+    if (dryCount) this.renderDryList(this.overviewDialog.querySelector(".dry-list"), ballStyle, all);
+  }
+
+  async renderDryList(el, ballStyle, all) {
+    let list;
+    try { list = await this.api("/api/drying"); } catch { return; }
+    if (!list.length) return;
+    const byId = new Map(all.map((f) => [f.id, f]));
+    el.innerHTML = `<h3>${icon("droplets")}Moet drogen</h3>
+      <ul class="stock-list">${list.map((x) => {
+        const f = byId.get(x.filament_id);
+        const how = x.dry_temp ? `${x.dry_temp}&nbsp;°C${x.dry_hours ? ` · ${String(x.dry_hours).replace(".", ",")} u` : ""}` : "";
+        return `<li class="dry-row"><button type="button" data-id="${esc(x.filament_id)}">
+            <span class="swatch" style="${esc(f ? ballStyle(f) : `background:${x.color_hex}`)}"></span>
+            <span class="rid">${esc(x.filament_id)}</span>
+            <span class="rname">${esc(x.name)} <small>· ${grams(x.spool.remaining)}${x.spool.printer ? ` · ${esc(x.spool.printer)}` : ""}</small></span>
+            <span class="dry-days" title="Termijn ${days(x.spool.dry.limit)}">${days(x.spool.dry.days)} open${how ? ` · <small>${how}</small>` : ""}</span>
+          </button>
+          <button type="button" class="btn small" data-dried="${x.spool.id}" data-fid="${esc(x.filament_id)}">${icon("wind")}Gedroogd</button></li>`;
+      }).join("")}</ul>`;
+    el.hidden = false;
   }
 }

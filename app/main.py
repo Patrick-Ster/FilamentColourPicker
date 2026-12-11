@@ -11,7 +11,7 @@ import logging
 import os
 import posixpath
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Optional
 from urllib.parse import quote
@@ -20,11 +20,11 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, db, history, photos, spools, tags, transfer, variants
+from . import __version__, auth, db, drying, history, photos, spools, tags, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
-from .spools import LoadIn, PrintUsageIn, Spool, SpoolIn, UseIn, WeighIn
+from .spools import DriedIn, LoadIn, PrintUsageIn, Spool, SpoolIn, UseIn, WeighIn
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGIN_TEMPLATE = Path(__file__).resolve().parent / "templates" / "login.html"
@@ -60,6 +60,8 @@ class Settings:
     scanner_token: Optional[str] = None
     # Nozzle waarvoor de waarden op het filament zelf gelden; andere nozzles zijn varianten.
     default_nozzle: str = variants.DEFAULT_NOZZLE
+    # Dagen dat een open spool mag liggen voordat hij gedroogd moet worden, per filamenttype.
+    dry_days: dict = field(default_factory=lambda: dict(drying.DEFAULT_DAYS))
 
     @property
     def db_path(self) -> Path:
@@ -80,6 +82,7 @@ class Settings:
             low_stock=int(os.environ.get("LOW_STOCK_GRAMS") or spools.DEFAULT_LOW_STOCK),
             scanner_token=os.environ.get("SCANNER_TOKEN") or None,
             default_nozzle=variants.normalize_nozzle(os.environ.get("DEFAULT_NOZZLE") or variants.DEFAULT_NOZZLE),
+            dry_days=drying.parse_days(os.environ.get("DRY_DAYS")),
         )
 
 
@@ -267,7 +270,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/api/session")
     def session(request: Request):
         return {"user": request.state.user, "version": __version__, "build": build,
-                "default_nozzle": settings.default_nozzle}
+                "default_nozzle": settings.default_nozzle, "dry_days": settings.dry_days}
 
     # ---------- helpers ----------
     def fetch(c, fid: str) -> Optional[Filament]:
@@ -275,7 +278,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not row:
             return None
         return Filament.from_row(
-            row, spools.stock_map(c, settings.low_stock, fid).get(fid), variants.variant_map(c, fid).get(fid)
+            row, spools.stock_map(c, settings.low_stock, fid, settings.dry_days).get(fid), variants.variant_map(c, fid).get(fid)
         )
 
     def resolve_id(raw: str) -> str:
@@ -327,7 +330,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id"
         with conn() as c:
-            stock = spools.stock_map(c, settings.low_stock)
+            stock = spools.stock_map(c, settings.low_stock, dry_days=settings.dry_days)
             vmap = variants.variant_map(c)
             rows = [Filament.from_row(r, stock.get(r["id"]), vmap.get(r["id"])) for r in c.execute(sql, params).fetchall()]
         if sort == "hue":
@@ -429,8 +432,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen spool met dit nummer")
         return dict(row)
 
+    def material_of(c, fid: str) -> str:
+        row = c.execute("SELECT material FROM filaments WHERE id = ?", (fid,)).fetchone()
+        return row["material"] if row else ""
+
     def spool_out(c, sid: int) -> Spool:
-        return Spool.from_row(fetch_spool(c, sid))
+        row = fetch_spool(c, sid)
+        return Spool.from_row(row, material_of(c, row["filament_id"]), settings.dry_days)
 
     def require_filament(c, raw: str) -> str:
         fid = resolve_id(raw)
@@ -448,7 +456,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         with conn() as c:
             fid = require_filament(c, fid)
             rows = c.execute(f"SELECT * FROM spools WHERE filament_id = ? ORDER BY {SPOOL_ORDER}", (fid,)).fetchall()
-            return [Spool.from_row(r) for r in rows]
+            material = material_of(c, fid)
+            return [Spool.from_row(r, material, settings.dry_days) for r in rows]
 
     @app.post("/api/filaments/{fid}/spools", response_model=Spool, status_code=status.HTTP_201_CREATED)
     def create_spool(fid: str, data: SpoolIn):
@@ -540,6 +549,40 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             update_spool(c, sid, {"printer": None, "slot": None})
             return spool_out(c, sid)
 
+    # ---------- drogen ----------
+    @app.post("/api/spools/{sid}/dried", response_model=Spool)
+    def spool_dried(sid: int, data: DriedIn = DriedIn()):
+        """Spool is gedroogd (vandaag, of op `date`): de droogteller begint opnieuw."""
+        with conn() as c:
+            current = fetch_spool(c, sid)
+            if current["status"] == "empty":
+                raise HTTPException(status.HTTP_409_CONFLICT, "Deze spool is op")
+            when = (data.date or dt.date.today()).isoformat()
+            changes = {"dried_at": when}
+            if current["status"] == "sealed":
+                changes.update(status="open", opened_at=current["opened_at"] or when)
+            update_spool(c, sid, changes)
+            return spool_out(c, sid)
+
+    @app.get("/api/drying")
+    def drying_list():
+        """Open spools die gedroogd moeten worden, langst over de termijn eerst."""
+        with conn() as c:
+            due = spools.due_spools(c, settings.dry_days)
+            names = {r["id"]: r for r in c.execute(
+                "SELECT id, brand, material, color_name, color_hex, dry_temp, dry_hours FROM filaments")}
+        out = []
+        for row, _, st in due:
+            f = names[row["filament_id"]]
+            out.append({
+                "spool": Spool.from_row(row, f["material"], settings.dry_days).model_dump(),
+                "filament_id": f["id"], "name": f'{f["brand"]} {f["material"]} {f["color_name"]}',
+                "color_hex": f["color_hex"], "dry_temp": f["dry_temp"], "dry_hours": f["dry_hours"],
+                "over": st.days - st.limit,
+            })
+        out.sort(key=lambda x: (-x["over"] / max(1, x["spool"]["dry"]["limit"]), x["filament_id"]))
+        return out
+
     @app.get("/api/printers")
     def printers():
         """Spools die nu in een printer zitten, per printer en slot."""
@@ -616,7 +659,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def stock_csv():
         """Boodschappenlijst: per filament met voorraadgegevens het restant, laagste eerst."""
         with conn() as c:
-            stock = spools.stock_map(c, settings.low_stock)
+            stock = spools.stock_map(c, settings.low_stock, dry_days=settings.dry_days)
             rows = c.execute("SELECT * FROM filaments WHERE archived = 0").fetchall()
         items = [(Filament.from_row(r, stock.get(r["id"]))) for r in rows if r["id"] in stock]
         order = {"empty": 0, "low": 1, "ok": 2}
@@ -764,7 +807,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
         limit = max(1, min(limit, 50))
         with conn() as c:
-            stock = spools.stock_map(c, settings.low_stock)
+            stock = spools.stock_map(c, settings.low_stock, dry_days=settings.dry_days)
             rows = [Filament.from_row(r, stock.get(r["id"])) for r in c.execute("SELECT * FROM filaments")]
         out = []
         for f in rows:

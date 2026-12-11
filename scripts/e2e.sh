@@ -36,6 +36,7 @@ start; seed; run stock.e2e.js; stop
 start; seed; run tags.e2e.js; stop
 start; seed; run slicer.e2e.js; stop
 start; seed; run printer.e2e.js; stop
+start; seed; run drying.e2e.js; stop
 start; seed; run nozzle.e2e.js; stop
 start; seed; run match.e2e.js; stop
 start; seed; run history.e2e.js; stop

@@ -15,6 +15,9 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from . import drying
+from .drying import DryState
+
 SpoolStatus = Literal["sealed", "open", "empty"]
 StockState = Literal["unknown", "empty", "low", "ok"]
 DEFAULT_LOW_STOCK = 150
@@ -64,6 +67,17 @@ class UseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     grams: int = Field(ge=1, le=10000)
+
+
+class DriedIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: Optional[dt.date] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blank(cls, data: Any) -> Any:
+        return _empty_to_none(data)
 
 
 class LoadIn(BaseModel):
@@ -118,12 +132,15 @@ class Spool(BaseModel):
     printer: Optional[str] = None
     slot: Optional[int] = None
     percent: int
+    dry: DryState = Field(default_factory=DryState)
     created_at: str
     updated_at: str
 
     @classmethod
-    def from_row(cls, row: Any) -> "Spool":
-        d = dict(row)
+    def from_row(cls, row: Any, material: Optional[str] = None, dry_days: Optional[dict] = None) -> "Spool":
+        d = {k: v for k, v in dict(row).items() if not k.startswith("_")}
+        if material is not None:
+            d["dry"] = drying.state(d, material, dry_days or drying.DEFAULT_DAYS)
         d["percent"] = max(0, min(100, round(100 * d["remaining"] / d["net_weight"]))) if d["net_weight"] else 0
         return cls(**d)
 
@@ -134,6 +151,7 @@ class Stock(BaseModel):
     state: StockState = "unknown"
     spools: int = 0      # spools die niet op zijn
     remaining: int = 0   # gram, opgeteld over die spools
+    dry: int = 0         # open spools die gedroogd moeten worden
 
 
 def today() -> str:
@@ -176,7 +194,7 @@ def stock_from(total: int, active: int, remaining: int, low: int) -> Stock:
     return Stock(state="low" if remaining <= low else "ok", spools=active, remaining=remaining)
 
 
-def stock_map(conn, low: int, fid: Optional[str] = None) -> dict[str, Stock]:
+def stock_map(conn, low: int, fid: Optional[str] = None, dry_days: Optional[dict] = None) -> dict[str, Stock]:
     sql = (
         "SELECT filament_id, COUNT(*) AS total, SUM(status != 'empty') AS active,"
         " SUM(CASE WHEN status != 'empty' THEN remaining ELSE 0 END) AS rem FROM spools"
@@ -186,7 +204,35 @@ def stock_map(conn, low: int, fid: Optional[str] = None) -> dict[str, Stock]:
         sql += " WHERE filament_id = ?"
         params = (fid,)
     sql += " GROUP BY filament_id"
-    return {r["filament_id"]: stock_from(r["total"], r["active"] or 0, r["rem"] or 0, low) for r in conn.execute(sql, params)}
+    out = {r["filament_id"]: stock_from(r["total"], r["active"] or 0, r["rem"] or 0, low) for r in conn.execute(sql, params)}
+    for fid_, n in due_counts(conn, dry_days, fid).items():
+        if fid_ in out:
+            out[fid_].dry = n
+    return out
+
+
+def due_spools(conn, dry_days: Optional[dict] = None, fid: Optional[str] = None) -> list[tuple[dict, str, DryState]]:
+    """Open spools die gedroogd moeten worden: (spool, materiaal, toestand)."""
+    sql = "SELECT s.*, f.material AS _material FROM spools s JOIN filaments f ON f.id = s.filament_id WHERE s.status = 'open'"
+    params: tuple = ()
+    if fid:
+        sql += " AND s.filament_id = ?"
+        params = (fid,)
+    table = dry_days or drying.DEFAULT_DAYS
+    out = []
+    for r in conn.execute(sql, params):
+        d = dict(r)
+        st = drying.state(d, d["_material"], table)
+        if st.due:
+            out.append((d, d["_material"], st))
+    return out
+
+
+def due_counts(conn, dry_days: Optional[dict] = None, fid: Optional[str] = None) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for d, _, _ in due_spools(conn, dry_days, fid):
+        counts[d["filament_id"]] = counts.get(d["filament_id"], 0) + 1
+    return counts
 
 
 def summary(spools: list[dict]) -> str:

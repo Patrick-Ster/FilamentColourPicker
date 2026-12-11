@@ -10,7 +10,7 @@ import { History } from "./history.js";
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
 const STOCK_KEY = "filament-wiel.stock";
-const STOCK_FILTERS = { all: () => true, in: (f) => f.stock.state === "ok" || f.stock.state === "low", short: (f) => f.stock.state === "low" || f.stock.state === "empty" };
+const STOCK_FILTERS = { all: () => true, in: (f) => f.stock.state === "ok" || f.stock.state === "low", short: (f) => f.stock.state === "low" || f.stock.state === "empty", dry: (f) => f.stock.dry > 0 };
 const ALL = "__alle__";
 
 const $ = (sel) => document.querySelector(sel);
@@ -410,10 +410,11 @@ async function showScanned(filamentId, spoolId, label, { quiet = false } = {}) {
 }
 
 // Na wegen/verbruik/spool wijzigen: voorraadstand in wiel en kaart verversen.
-async function afterStockChange(id) {
+async function afterStockChange(id, { quiet = false } = {}) {
   await load();
   render();
-  const f = state.all.find((x) => x.id === id);
+  // quiet: vanuit het overzicht; de gekozen kaart blijft staan (wel ververst).
+  const f = state.all.find((x) => x.id === (quiet ? state.selected?.id : id));
   if (f) selectFilament(f, { animate: false });
 }
 

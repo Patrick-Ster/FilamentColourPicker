@@ -21,6 +21,8 @@ services:
       # Alleen voor een losse RFID-lezer (ESP32) die via internet scans stuurt. Vul in onder
       # "Environment variables", net als AUTH_PASSWORD. In het thuisnetwerk niet nodig.
       - SCANNER_TOKEN=${SCANNER_TOKEN:-}
+      - DEFAULT_NOZZLE=${DEFAULT_NOZZLE:-}
+      - DRY_DAYS=${DRY_DAYS:-}
       # - AUTH_MODE=external   # external (standaard) | always | off
       # - SESSION_DAYS=30      # hoe lang "Ingelogd blijven" geldig is
     restart: unless-stopped

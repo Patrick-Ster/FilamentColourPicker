@@ -1459,3 +1459,41 @@ Klaar. 219 pytest-tests en alle browsertests (11 suites, ~196 checks) zijn groen
 
 ### Next step
 Onderdeel 11h: droogbeheer (open sinds / laatst gedroogd, waarschuwing voor hygroscopische materialen).
+
+
+## Onderdeel 11h — droogbeheer (v1.10.0)
+
+### The goal
+Zien welke open spools vocht getrokken kunnen hebben en gedroogd moeten worden, en dat met één klik
+afvinken.
+
+### Where things stand
+Klaar. 226 pytest-tests en alle browsertests (12 suites) zijn groen. Geen databasemigratie nodig:
+`opened_at` en `dried_at` bestonden al op spools.
+
+### Files involved
+- `app/drying.py` (nieuw): termijnen per filamenttype (`DEFAULT_DAYS`), `parse_days()` voor
+  `DRY_DAYS`, `limit_for()`, `state()` → `DryState(since, days, limit, due)`.
+- `app/spools.py`: `Spool.dry`, `Stock.dry`, `due_spools()`, `due_counts()`, `DriedIn`;
+  `stock_map(..., dry_days)`.
+- `app/main.py`: `Settings.dry_days`, `material_of()`, `POST /api/spools/{sid}/dried`,
+  `GET /api/drying`; `/api/session` geeft `dry_days`.
+- `app/static/stock.js` (melding, knop Gedroogd, badge, lijst in overzicht), `app.js` (filter `dry`,
+  `afterStockChange(id, {quiet})`), `index.html` (filteroptie), `style.css` (`.dry-*`).
+- `docker-compose.yml`, `docker-compose.portainer.yml` (`DEFAULT_NOZZLE`, `DRY_DAYS`).
+- `tests/test_drying.py` (7 tests), `tests/e2e/drying.e2e.js`, `scripts/e2e.sh`,
+  `tests/test_spools.py` (verwachting `stock` met `dry`).
+
+### What changed
+- Teller loopt vanaf de laatste van geopend/gedroogd; dichte en lege spools tellen niet.
+- Gedroogd op een dichte spool zet hem op open (je opent hem om te drogen).
+- Gedroogd vanuit het overzicht laat de gekozen kaart staan (`quiet`).
+
+### What failed + why
+- **E2E-filtercheck zocht `[data-id]` in het wiel:** segmenten hebben die niet. De test telt nu `.seg`.
+- **Screenshot van de kaart was leeg:** hij werd tijdens de inloopanimatie gemaakt; de test wacht nu.
+- **Termijnen zijn vuistregels**, geen meetwaarden. Wie in een droogbox bewaart, zet ze hoger met
+  `DRY_DAYS`.
+
+### Next step
+Onderdeel 11i: prijs en kosten (prijs per spool, €/kg, kosten bij verbruik, voorraadwaarde).

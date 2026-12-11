@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.9.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.10.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -96,6 +96,7 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 | `AUTH_MODE` | `external` | `external`: login alleen van buitenaf · `always`: altijd · `off`: nooit |
 | `SCANNER_TOKEN` | — | geheim voor apparaten die **van buitenaf** `/api/scan` (RFID-lezer) of `/api/usage` (Home Assistant) aanroepen (header `X-Scanner-Token`); in het thuisnetwerk niet nodig |
 | `DEFAULT_NOZZLE` | `0.4` | nozzle waarvoor de waarden op het filament zelf gelden; andere nozzles zijn varianten |
+| `DRY_DAYS` | zie [Drogen](#drogen) | droogtermijn per materiaal aanpassen, bv. `PETG=21,PLA=0` (0 = nooit waarschuwen) |
 | `LOW_STOCK_GRAMS` | `150` | onder dit restant (in gram, alle spools samen) telt een filament als "bijna op" |
 | `SESSION_DAYS` | `30` | hoe lang "Ingelogd blijven" geldig is |
 | `SESSION_SECRET` | willekeurig | sleutel voor sessiecookies (anders bewaard in `/data/session_secret`) |
@@ -152,6 +153,34 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+## Drogen
+
+Een open spool neemt vocht op. De app telt per open spool de dagen sinds **openen** of de laatste
+keer **drogen** (de laatste van de twee) en waarschuwt als de termijn voor het materiaal voorbij is:
+
+| Materiaal | Termijn |
+|---|---|
+| PA/nylon, PA-CF, PVA | 7 dagen |
+| TPU, PC | 14 dagen |
+| PETG, PETG-CF, PET | 30 dagen |
+| ASA, ABS, HIPS | 45 dagen |
+| PLA-CF | 60 dagen |
+| PLA (ook silk, PLA+) | 90 dagen |
+
+Het materiaal wordt herkend zoals bij de slicerprofielen ("PA12-CF" → PA-CF). Dichte en lege spools
+tellen niet mee. Aanpassen met `DRY_DAYS`, bv. `DRY_DAYS=PETG=21,PLA=0`.
+
+- Op de spool: een blauwe melding met het aantal dagen en de droogtemperatuur/-duur van het filament,
+  en de knop **Gedroogd** (zet *gedroogd* op vandaag; de teller begint opnieuw). Bij spools die nog
+  binnen de termijn zitten is dezelfde knop een klein icoon.
+- Op de kaart: badge **moet drogen** bij Voorraad.
+- Wielfilter **Moet drogen**: alleen filamenten met zo'n spool.
+- **Voorraad**-overzicht: teller en lijst *Moet drogen* (langst over de termijn eerst), met
+  **Gedroogd** per spool.
+
+API: `GET /api/drying`, `POST /api/spools/{id}/dried` (optioneel `{"date": "2026-12-01"}`). Elke spool
+heeft `dry: {since, days, limit, due}`, elk filament `stock.dry` (aantal spools dat moet drogen).
 
 ## Kleur zoeken
 

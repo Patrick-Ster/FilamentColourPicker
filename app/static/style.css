@@ -512,7 +512,7 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 .diff.errors { color: var(--danger); }
 
 /* ---------- voorraadoverzicht ---------- */
-.stock-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .8rem 0 .4rem; }
+.stock-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: .8rem 0 .4rem; }
 .stock-summary div { padding: .6rem .75rem; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
 .stock-summary strong { display: block; font: 650 1.35rem var(--font-display); font-variant-numeric: tabular-nums; }
 .stock-summary span { font-size: .76rem; color: var(--muted); }
@@ -651,3 +651,23 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 .hist.k-restore { border-color: color-mix(in oklab, var(--focus) 35%, var(--line)); }
 .hist.k-delete { border-color: color-mix(in oklab, var(--danger) 35%, var(--line)); }
 .hist-more { margin-top: .6rem; text-align: center; }
+
+/* ---------- drogen ---------- */
+.badge.dry-badge { background: color-mix(in oklab, #2f7fd8 14%, var(--surface)); color: color-mix(in oklab, #2f7fd8 70%, var(--fg)); }
+.badge.dry-badge svg { width: .85rem; height: .85rem; }
+.dry-note {
+  display: flex; gap: .45rem; align-items: flex-start; margin-top: .45rem; padding: .45rem .6rem; border-radius: 9px;
+  font-size: .8rem; background: color-mix(in oklab, #2f7fd8 9%, var(--surface)); color: var(--fg-2);
+}
+.dry-note svg { width: .95rem; height: .95rem; flex: none; margin-top: .1rem; color: #2f7fd8; }
+.btn.warn-btn { border-color: color-mix(in oklab, #2f7fd8 45%, var(--line)); color: color-mix(in oklab, #2f7fd8 75%, var(--fg)); }
+.btn.warn-btn:hover:not(:disabled) { background: color-mix(in oklab, #2f7fd8 10%, var(--surface)); }
+.dry-list { margin: .9rem 0 .4rem; }
+.dry-list h3 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .2rem; font: 600 .9rem var(--font); }
+.dry-list h3 svg { width: 1rem; height: 1rem; color: #2f7fd8; }
+.dry-list .dry-row { display: flex; align-items: center; gap: .4rem; }
+.dry-list .dry-row > button:first-child { flex: 1; min-width: 0; }
+.dry-list .dry-days { margin-left: auto; font-size: .8rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dry-list .rname small { color: var(--muted); }
+@media (max-width: 560px) { .stock-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dry-list .dry-row > .btn { width: auto; display: inline-flex; flex: none; padding: .35rem .65rem; border: 1px solid var(--line); background: var(--surface); }
