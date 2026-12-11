@@ -9,6 +9,9 @@ services:
       - "8090:8090"
     volumes:
       - filament-data:/data
+      # Optioneel: back-ups op een andere schijf dan de data (anders in /data/backups).
+      # Pas het hostpad aan en zet hieronder BACKUP_DIR=/backups aan.
+      # - /mnt/andere-schijf/filament-wiel-backups:/backups
     environment:
       - TZ=Europe/Amsterdam
       - PUID=1000   # eigenaar van de bestanden in /data
@@ -23,6 +26,11 @@ services:
       - SCANNER_TOKEN=${SCANNER_TOKEN:-}
       - DEFAULT_NOZZLE=${DEFAULT_NOZZLE:-}
       - DRY_DAYS=${DRY_DAYS:-}
+      # Back-ups: elke dag om BACKUP_HOUR (standaard 3) uur, de laatste BACKUP_KEEP (standaard 14)
+      # automatische blijven bewaard; BACKUP_KEEP=0 zet de automatische back-up uit.
+      # - BACKUP_DIR=/backups
+      - BACKUP_KEEP=${BACKUP_KEEP:-}
+      - BACKUP_HOUR=${BACKUP_HOUR:-}
       # - AUTH_MODE=external   # external (standaard) | always | off
       # - SESSION_DAYS=30      # hoe lang "Ingelogd blijven" geldig is
     restart: unless-stopped

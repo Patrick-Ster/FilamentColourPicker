@@ -1942,3 +1942,85 @@ Op 11-12-2026 alleen uitgelezen, niets ingesteld in HA:
 - **Nog nodig van de gebruiker:** app-adres vanuit HA en de printernaam in de app. Daarna, alleen met toestemming:
   - `rest_command` toevoegen (beheerde YAML-wijziging + herstart);
   - automatisering "Filament-wiel – geplande print" maken.
+
+---
+
+## Onderdeel 14 — Automatische back-up en terugzetten (v1.18.0)
+
+### The goal
+De gegevens zijn meer dan een lijst samples: kalibratiegeschiedenis, logboek, spools, verbruik, prijzen,
+prints en foto's. Die moeten automatisch veilig gesteld worden en met één klik terug te zetten zijn,
+zonder handwerk in de datamap.
+
+### Where things stand
+Af en gepusht als v1.18.0:
+- 282 pytest-tests geslaagd, waarvan 11 nieuw in `tests/test_backup.py`;
+- browsertest `backup.e2e.js` (18 controles) geslaagd;
+- `transfer.e2e.js` opnieuw geslaagd na de aanpassing;
+- alle andere e2e-suites geslaagd in de volledige run.
+
+Niet getest:
+- een echte Docker-build: er draait geen Docker-daemon in deze omgeving. Het entrypoint is wel los getest als root met `setpriv`.
+- een back-upmap op een tweede schijf of NAS bij jou.
+- de waarschuwing bij Vandaag in de browser. Alleen de API is getest; de weergave is een paar regels.
+
+### Files involved
+- Nieuw:
+  - `app/backup.py`
+  - `tests/test_backup.py`
+  - `tests/e2e/backup.e2e.js`
+- Gewijzigd:
+  - `app/main.py`: instellingen, achtergrondtaak, routes `/api/backups*`, veiligheidskopie vóór import, `backup` in `/api/today`
+  - `app/static/transfer.js`: sectie Back-up; de importknop heeft nu `name="import-file"`
+  - `app/static/today.js`: waarschuwing
+  - `app/static/tags.js` en `app/static/app.js`: event `restored`, daarna herladen
+  - `app/static/style.css`
+  - `app/sw.js`: `/api/backups` nooit uit de cache
+  - `entrypoint.sh`: `BACKUP_DIR` klaarzetten
+  - `docker-compose.yml` en `docker-compose.portainer.yml`: voorbeeld met een tweede volume
+  - `README.md`: configuratietabel, sectie Back-up
+  - `CHANGELOG.md`, `app/__init__.py`, `scripts/e2e.sh`
+  - `tests/test_today.py`, `tests/e2e/transfer.e2e.js`
+
+### What changed
+- **Back-up-zip:**
+  - `filaments.db`, een consistente kopie via de SQLite-backup-API (ook terwijl de app schrijft);
+  - `photos/`;
+  - `manifest.json` met versie, schema, aantallen en een vingerafdruk.
+  - Hij wordt eerst als tijdelijk bestand geschreven en pas na voltooiing hernoemd. Een half bestand staat dus nooit in de lijst.
+- **Automatisch:**
+  - dagelijks om `BACKUP_HOUR` (standaard 3:00);
+  - overgeslagen als de vingerafdruk gelijk is aan die van de vorige back-up;
+  - inhaalronde een minuut na het opstarten als de laatste ronde meer dan 24 uur geleden was;
+  - de laatste `BACKUP_KEEP` (14) blijven bewaard; `0` zet het uit.
+- **Soorten:**
+  - auto;
+  - handmatig (blijft altijd staan);
+  - vóór terugzetten en vóór import (de laatste 5 van elk blijven).
+- **Terugzetten:**
+  - controles: zip, aanwezigheid van `filaments.db`, `integrity_check`, de juiste tabellen, schema niet nieuwer dan de app, grens op de uitgepakte grootte;
+  - eerst een veiligheidskopie, dan de inhaltsoverdracht via de backup-API in de draaiende database, migraties en foto's vervangen;
+  - alleen foto-namen die aan het patroon `F###-xxxxxxxx.jpg` voldoen; paden met `../` worden genegeerd;
+  - andere open vensters krijgen een SSE-event en laden opnieuw.
+- **Waarschuwingen:**
+  - bij Vandaag als de automatische back-up mislukte of meer dan 50 uur niet liep;
+  - bij Import/export als de back-ups op dezelfde schijf als de data staan (zelfde map of zelfde `st_dev`).
+
+### What failed + why
+- **`transfer.e2e.js` brak:** de selector `#transfer input[type=file]` vond eerst het nieuwe back-upveld. Opgelost met aparte namen (`import-file`, `backup-file`).
+- **Gat bij een onschrijfbare back-upmap (zelf gevonden bij het testen van het entrypoint):**
+  - `status.json` kon dan ook niet geschreven worden;
+  - de fout bleef onzichtbaar en de achtergrondlus kon stoppen.
+  - Opgelost: de status staat ook in het geheugen, de lus vangt elke fout af, en de routes geven een nette 500 met reden. Test toegevoegd.
+- **Entrypoint-test in de scratchpad faalde:** uid 1000 kon die map niet in. Dat ligt aan de testomgeving, niet aan de app; opnieuw getest in `/tmp`.
+- **Verwachting in een test zat fout:** schema 10 verwacht, het is 9.
+- **"0 MB" bij kleine back-ups:** toont nu kB.
+
+### Next step
+1. Jij:
+   - Portainer-update naar v1.18.0;
+   - bij Import/export → Back-up kijken of er een minuut na de start een automatische back-up staat;
+   - liefst een tweede schijf of NAS-map koppelen als `/backups` met `BACKUP_DIR=/backups` (zie README → Back-up);
+   - één keer **Terugzetten** proberen, bijvoorbeeld de net gemaakte back-up.
+2. Daarna: QR-labels per sample (laatste onderdeel om de app af te maken).
+3. Geparkeerd: Home Assistant-koppeling (zie onderdeel 13), Android-app.

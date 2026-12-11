@@ -19,6 +19,16 @@ if [ "$(id -u)" = "0" ]; then
     echo "Los op met: sudo chown -R $PUID:$PGID <map op de host>, of zet PUID/PGID op de eigenaar van die map." >&2
     exit 1
   fi
+  # Losse back-upmap (BACKUP_DIR, bv. een andere schijf): zelfde behandeling, maar niet fataal.
+  # Lukt schrijven niet, dan meldt de app dat bij Vandaag en Import/export → Back-up.
+  if [ -n "$BACKUP_DIR" ]; then
+    mkdir -p "$BACKUP_DIR" 2>/dev/null || true
+    if [ -n "$(find "$BACKUP_DIR" \( ! -user "$PUID" -o ! -group "$PGID" \) -print -quit 2>/dev/null)" ]; then
+      chown -R "$PUID:$PGID" "$BACKUP_DIR" 2>/dev/null || true
+    fi
+    setpriv --reuid="$PUID" --regid="$PGID" --clear-groups test -w "$BACKUP_DIR" \
+      || echo "WAARSCHUWING: back-upmap $BACKUP_DIR is niet schrijfbaar voor $PUID:$PGID; back-ups mislukken." >&2
+  fi
   exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups "$@"
 fi
 

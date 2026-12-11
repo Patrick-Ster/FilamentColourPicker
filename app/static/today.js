@@ -190,7 +190,7 @@ export class Today {
     } catch (err) { this.toast(err.message); }
   }
 
-  render({ printers, low, drying, recent, jobs = [] }) {
+  render({ printers, low, drying, recent, jobs = [], backup = null }) {
     const t = totals(recent);
     const tiles = `<div class="stock-summary today-tiles">
       <div><span>Prints vandaag</span><strong>${nf.format(t.prints)}</strong></div>
@@ -222,7 +222,8 @@ export class Today {
       <h3>${icon("printer")}Prints <span class="today-count">${jobs.length}</span></h3>
       <ul class="job-list">${jobs.map((j) => this.jobCard(j)).join("")}</ul>
     </section>` : "";
-    return tiles + prints +
+    const warn = backup ? `<p class="job-warn today-backup">${icon("info")}<span>${esc(backup)}. Zie <em>Import/export → Back-up</em>.</span></p>` : "";
+    return warn + tiles + prints +
       this.section("In de printer", "printer", inPrinter, "Geen spool in een printer. Zet er een in via de spool: ⋯ → In printer zetten.") +
       this.section("Moet drogen", "droplets", dry, "Geen open spools over hun droogtermijn.") +
       this.section("Bijna op of op", "package", short, "Niets bijna op.") +

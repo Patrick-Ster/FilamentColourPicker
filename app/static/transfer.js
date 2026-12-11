@@ -5,6 +5,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const nf = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 4 });
 const show = (v) => (v === null || v === undefined || v === "" ? "—" : typeof v === "number" ? nf.format(v) : String(v));
 
+const KIND = { auto: "automatisch", handmatig: "handmatig", "voor-terugzetten": "vóór terugzetten", "voor-import": "vóór import" };
+const RESULT = { created: "nieuwe back-up gemaakt", unchanged: "niets veranderd, overgeslagen", error: "mislukt" };
+const stamp = (iso) => (iso ? new Date(iso).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" }) : "onbekend");
+const mb = (n) => (n < 1e6
+  ? `${Math.max(1, Math.round(n / 1e3))} kB`
+  : `${new Intl.NumberFormat("nl-NL", { maximumFractionDigits: n < 10e6 ? 1 : 0 }).format(n / 1e6)} MB`);
+
 const ACTION = {
   new: ["nieuw", "Nieuw"],
   changed: ["gewijzigd", "Gewijzigd"],
@@ -19,6 +26,88 @@ export class Transfer {
     this.onImported = onImported;
     this.dialog = document.getElementById("transfer");
     this.dialog.addEventListener("click", (e) => { if (e.target === this.dialog) this.dialog.close(); });
+  }
+
+  // ---------- back-ups ----------
+  async loadBackups() {
+    const box = this.dialog.querySelector(".backup-box");
+    try {
+      const r = await fetch("/api/backups");
+      if (!r.ok) throw new Error(r.statusText);
+      box.innerHTML = this.renderBackups(await r.json());
+    } catch (e) {
+      box.innerHTML = `<p class="form-error">Back-ups niet te laden: ${esc(e.message)}</p>`;
+    }
+  }
+
+  renderBackups({ dir, same_disk, auto, keep, hour, last, problem, backups }) {
+    const plan = auto
+      ? `Automatisch elke dag om ${hour}:00, alleen als er iets veranderd is. De laatste ${keep} automatische blijven bewaard; handmatige blijven staan tot je ze verwijdert.`
+      : "Automatische back-up staat uit (<code>BACKUP_KEEP=0</code>).";
+    const lastLine = last ? `Laatste automatische ronde: ${stamp(last.at)} · ${RESULT[last.result] || esc(last.result)}` : auto ? "Eerste automatische back-up volgt kort na het opstarten." : "";
+    const items = backups.map((b) => `<li class="backup${b.damaged ? " damaged" : ""}">
+        <div class="backup-main">
+          <strong>${stamp(b.created_at)}</strong> <span class="badge${b.kind === "handmatig" ? "" : " muted"}">${KIND[b.kind] || esc(b.kind)}</span>
+          <span class="backup-meta">${b.damaged ? "beschadigd of onvolledig" : `${b.counts.filaments ?? "?"} filamenten · ${b.counts.spools ?? 0} spools · ${b.counts.photos ?? 0} foto's · ${mb(b.size)}${b.version ? ` · v${esc(b.version)}` : ""}`}</span>
+        </div>
+        <div class="backup-actions">
+          <a class="btn small" href="/api/backups/${encodeURIComponent(b.name)}" download>${icon("download")}Download</a>
+          ${b.damaged ? "" : `<button type="button" class="btn small" data-act="bk-restore" data-name="${esc(b.name)}">${icon("history")}Terugzetten</button>`}
+          <button type="button" class="btn small ghost icon-only" data-act="bk-delete" data-name="${esc(b.name)}" aria-label="Back-up verwijderen" title="Verwijderen">${icon("trash-2")}</button>
+        </div>
+      </li>`).join("");
+    return `
+      ${problem ? `<p class="job-warn">${icon("info")}<span>${esc(problem)}</span></p>` : ""}
+      <p class="hint-text">${plan} ${esc(lastLine)}</p>
+      ${same_disk ? `<p class="job-warn">${icon("info")}<span>De back-ups staan op dezelfde schijf als de gegevens (<code>${esc(dir)}</code>).
+        Gaat die schijf kapot, dan ben je beide kwijt. Koppel <code>BACKUP_DIR</code> aan een andere schijf of download af en toe een back-up.</span></p>` : `<p class="hint-text">Map: <code>${esc(dir)}</code></p>`}
+      ${backups.length ? `<ul class="backup-list">${items}</ul>` : `<p class="hint-text">Nog geen back-ups.</p>`}`;
+  }
+
+  async backupAction(act, name) {
+    try {
+      if (act === "bk-now") {
+        const r = await fetch("/api/backups", { method: "POST" });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.detail || r.statusText);
+        this.toast(`Back-up gemaakt (${mb(body.size)})`);
+      } else if (act === "bk-delete") {
+        if (!confirm("Deze back-up verwijderen?")) return;
+        const r = await fetch(`/api/backups/${encodeURIComponent(name)}`, { method: "DELETE" });
+        if (!r.ok) throw new Error(r.statusText);
+      } else if (act === "bk-restore") {
+        if (!confirm("Alle huidige gegevens (filamenten, spools, verbruik, foto's) vervangen door deze back-up?\n\nEr wordt eerst een veiligheidskopie van de huidige toestand gemaakt.")) return;
+        await this.restoreFrom(fetch(`/api/backups/${encodeURIComponent(name)}/restore`, { method: "POST" }));
+        return;
+      }
+    } catch (e) {
+      this.toast(`Back-up: ${e.message}`);
+    }
+    await this.loadBackups();
+  }
+
+  async restoreFile(file) {
+    if (!confirm(`Alle huidige gegevens vervangen door de back-up "${file.name}"?\n\nEr wordt eerst een veiligheidskopie van de huidige toestand gemaakt.`)) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    await this.restoreFrom(fetch("/api/backups/restore", { method: "POST", body: fd }));
+  }
+
+  async restoreFrom(request) {
+    const box = this.dialog.querySelector(".backup-box");
+    box.setAttribute("aria-busy", "true");
+    try {
+      const r = await request;
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : r.statusText);
+      this.toast(`Teruggezet: ${body.counts.filaments} filamenten. De app wordt opnieuw geladen…`);
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) {
+      this.toast(`Terugzetten mislukt: ${e.message}`);
+      await this.loadBackups();
+    } finally {
+      box.removeAttribute("aria-busy");
+    }
   }
 
   // Downloadlinks en voorbeeldregels met het adres van deze app en de gekozen printer.
@@ -69,11 +158,23 @@ export class Transfer {
         <div class="editor-body">
           <section>
             <h3>Exporteren</h3>
-            <p class="hint-text">Alle filamenten, ook gearchiveerde. Foto's zitten er niet in.</p>
+            <p class="hint-text">Alle filamenten met spools en tags, ook gearchiveerde, om te bewerken of uit te wisselen. Foto's, verbruik en logboek zitten er niet in: gebruik daarvoor de back-up hieronder.</p>
             <div class="photo-actions">
-              <a class="btn" href="/api/export?format=json" download>${icon("download")}JSON (back-up)</a>
+              <a class="btn" href="/api/export?format=json" download>${icon("download")}JSON</a>
               <a class="btn" href="/api/export?format=csv" download>${icon("download")}CSV (Excel)</a>
             </div>
+          </section>
+          <section class="backup-sec">
+            <h3>Back-up</h3>
+            <p class="hint-text">Volledige back-up: database met alle filamenten, spools, verbruik, logboek en prints, plus de foto's.
+              Terugzetten vervangt alles; de huidige toestand wordt eerst apart bewaard.</p>
+            <div class="photo-actions">
+              <button type="button" class="btn" data-act="bk-now">${icon("archive")}Nu back-up maken</button>
+              <label class="btn file-btn">${icon("upload")}Terugzetten uit bestand…
+                <input type="file" name="backup-file" accept=".zip,application/zip" hidden>
+              </label>
+            </div>
+            <div class="backup-box" aria-live="polite"></div>
           </section>
           <section>
             <h3>Logboek</h3>
@@ -141,7 +242,7 @@ export class Transfer {
               Excel-CSV met puntkomma en decimale komma werkt ook.</p>
             <div class="photo-actions">
               <label class="btn primary file-btn">${icon("upload")}Bestand kiezen
-                <input type="file" accept=".csv,.json,text/csv,application/json" hidden>
+                <input type="file" name="import-file" accept=".csv,.json,text/csv,application/json" hidden>
               </label>
               <button type="button" class="btn" data-act="example">${icon("sparkles")}Voorbeelddata (15 filamenten)</button>
             </div>
@@ -168,7 +269,12 @@ export class Transfer {
     this.slicerLink();
     this.preview = this.dialog.querySelector(".preview");
     this.applyBtn = this.dialog.querySelector('[data-act="apply"]');
-    this.dialog.querySelector('input[type="file"]').addEventListener("change", (e) => {
+    this.dialog.querySelector('[name="backup-file"]').addEventListener("change", (e) => {
+      if (e.target.files[0]) this.restoreFile(e.target.files[0]);
+      e.target.value = "";
+    });
+    this.loadBackups();
+    this.dialog.querySelector('[name="import-file"]').addEventListener("change", (e) => {
       if (e.target.files[0]) this.check(e.target.files[0]);
       e.target.value = "";
     });
@@ -178,6 +284,7 @@ export class Transfer {
       if (act === "apply") this.apply();
       if (act === "example") this.loadExample();
       if (act === "log") { this.dialog.close(); this.onLog?.(); }
+      if (act?.startsWith("bk-")) this.backupAction(act, e.target.closest("[data-act]").dataset.name);
     });
     this.dialog.showModal();
   }

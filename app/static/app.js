@@ -58,6 +58,8 @@ const tags = new Tags({
   onUsage: (ev) => usageArrived(ev),
   onNewFromTag: (t) => newFromTag(t),
   onJob: (ev) => jobArrived(ev),
+  // Back-up teruggezet (ook vanuit een ander apparaat): alles is anders, dus opnieuw laden.
+  onRestored: () => { toast("Back-up teruggezet: de app wordt opnieuw geladen…"); setTimeout(() => location.reload(), 1500); },
 });
 
 // Nieuw filament uit een Bambu-tag: formulier voorgevuld; na opslaan een dichte spool met het gewicht

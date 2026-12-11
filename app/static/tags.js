@@ -35,9 +35,10 @@ function fromMessage(message) {
 }
 
 export class Tags {
-  constructor({ api, toast, onFound, current, onUsage, onNewFromTag, onJob }) {
+  constructor({ api, toast, onFound, current, onUsage, onNewFromTag, onJob, onRestored }) {
     this.onUsage = onUsage;
     this.onNewFromTag = onNewFromTag;
+    this.onRestored = onRestored; // back-up teruggezet → herladen
     this.onJob = onJob;         // printopdracht gepland/gestart/klaar (slicer, Home Assistant) // ({prefill, uid, tray_uid, weight}) → nieuw-filamentformulier     // verbruik na een print (Home Assistant) → voorraad verversen
     this.api = api;
     this.toast = toast;
@@ -72,6 +73,9 @@ export class Tags {
     });
     es.addEventListener("usage", (e) => {
       try { this.onUsage?.(JSON.parse(e.data)); } catch {}
+    });
+    es.addEventListener("restored", (e) => {
+      try { this.onRestored?.(JSON.parse(e.data)); } catch {}
     });
     es.addEventListener("job", (e) => {
       try { this.onJob?.(JSON.parse(e.data)); } catch {}

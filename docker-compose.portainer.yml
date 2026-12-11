@@ -15,6 +15,9 @@ services:
     volumes:
       # Database (filaments.db) en foto's komen in deze map op de host.
       - /mnt/internemedia/filament-wiel:/data
+      # Optioneel: back-ups op een andere schijf dan de data (anders in /data/backups).
+      # Pas het hostpad aan en zet hieronder BACKUP_DIR=/backups aan.
+      # - /mnt/andere-schijf/filament-wiel-backups:/backups
     environment:
       - TZ=Europe/Amsterdam
       # Eigenaar van de bestanden in /mnt/internemedia/filament-wiel. Pas aan als die map van een
@@ -30,4 +33,9 @@ services:
       - SCANNER_TOKEN=${SCANNER_TOKEN:-}
       - DEFAULT_NOZZLE=${DEFAULT_NOZZLE:-}
       - DRY_DAYS=${DRY_DAYS:-}
+      # Back-ups: elke dag om BACKUP_HOUR (standaard 3) uur, de laatste BACKUP_KEEP (standaard 14)
+      # automatische blijven bewaard; BACKUP_KEEP=0 zet de automatische back-up uit.
+      # - BACKUP_DIR=/backups
+      - BACKUP_KEEP=${BACKUP_KEEP:-}
+      - BACKUP_HOUR=${BACKUP_HOUR:-}
     restart: unless-stopped

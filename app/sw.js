@@ -11,7 +11,7 @@ const VERSION = "__VERSION__";
 const SHELL = `fw-shell-${VERSION}`;
 const DATA = "fw-data";
 const PRECACHE = __PRECACHE__;
-const NO_CACHE_API = [/^\/api\/events/, /^\/api\/export/, /\.csv$/, /\.zip$/, /^\/api\/import/];
+const NO_CACHE_API = [/^\/api\/events/, /^\/api\/export/, /\.csv$/, /\.zip$/, /^\/api\/import/, /^\/api\/backups/];
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

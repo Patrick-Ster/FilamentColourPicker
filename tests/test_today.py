@@ -13,7 +13,7 @@ def ago(days):
 def test_today_empty(client):
     r = client.get("/api/today")
     assert r.status_code == 200
-    assert r.json() == {"printers": [], "low": [], "drying": [], "recent": [], "jobs": []}
+    assert r.json() == {"printers": [], "low": [], "drying": [], "recent": [], "jobs": [], "backup": None}
 
 
 def test_today_combines_printer_low_drying_recent(client):

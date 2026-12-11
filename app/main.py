@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, bambu, db, drying, history, jobs, photos, spools, stats, tags, today, transfer, variants
+from . import __version__, auth, backup, bambu, db, drying, history, jobs, photos, spools, stats, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -63,6 +63,16 @@ class Settings:
     default_nozzle: str = variants.DEFAULT_NOZZLE
     # Dagen dat een open spool mag liggen voordat hij gedroogd moet worden, per filamenttype.
     dry_days: dict = field(default_factory=lambda: dict(drying.DEFAULT_DAYS))
+    # Back-ups: map (standaard <data>/backups), aantal automatische (0 = automatisch uit),
+    # uur van de dag (lokale tijd) en wachttijd na opstarten voor een inhaalronde.
+    backup_dir: Optional[Path] = None
+    backup_keep: int = 14
+    backup_hour: int = 3
+    backup_delay: float = 60.0
+
+    @property
+    def backups(self) -> Path:
+        return self.backup_dir or self.data_dir / "backups"
 
     @property
     def db_path(self) -> Path:
@@ -84,6 +94,9 @@ class Settings:
             scanner_token=os.environ.get("SCANNER_TOKEN") or None,
             default_nozzle=variants.normalize_nozzle(os.environ.get("DEFAULT_NOZZLE") or variants.DEFAULT_NOZZLE),
             dry_days=drying.parse_days(os.environ.get("DRY_DAYS")),
+            backup_dir=Path(os.environ["BACKUP_DIR"]) if os.environ.get("BACKUP_DIR") else None,
+            backup_keep=max(0, int(os.environ.get("BACKUP_KEEP") or 14)),
+            backup_hour=min(23, max(0, int(os.environ.get("BACKUP_HOUR") or 3))),
         )
 
 
@@ -142,6 +155,14 @@ def render_sw(build: Optional[str]) -> str:
     return src.replace("__VERSION__", v).replace("__PRECACHE__", json.dumps(files))
 
 
+def _same_device(a: Path, b: Path) -> bool:
+    """Staan twee mappen op hetzelfde bestandssysteem (dezelfde schijf)?"""
+    try:
+        return (a if a.exists() else a.parent).stat().st_dev == b.stat().st_dev
+    except OSError:
+        return False
+
+
 def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
@@ -175,7 +196,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         )
         if settings.auth_mode != "off" and not app.state.auth.configured:
             log.warning("AUTH_USERNAME/AUTH_PASSWORD niet gezet: toegang van buitenaf wordt geweigerd.")
-        yield
+        task = asyncio.create_task(backup_loop()) if settings.backup_keep > 0 else None
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
 
     if settings.auth_mode not in ("external", "always", "off"):
         raise ValueError(f"AUTH_MODE moet external, always of off zijn, niet {settings.auth_mode!r}")
@@ -189,6 +215,32 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     hub = tags.Hub()
     app.state.hub = hub
+
+    def auto_backup() -> dict:
+        res = backup.run_auto(settings.db_path, settings.photos_dir, settings.backups, settings.backup_keep)
+        if res["result"] == "error":
+            log.error("Automatische back-up mislukt: %s", res["error"])
+        else:
+            log.info("Automatische back-up: %s %s", res["result"], res.get("name") or "")
+        return res
+
+    async def backup_loop():
+        """Elke dag op BACKUP_HOUR; na opstarten een inhaalronde als de vorige >24 uur geleden is."""
+        try:
+            await asyncio.sleep(settings.backup_delay)
+            if backup.due(settings.backups):
+                await asyncio.to_thread(auto_backup)
+            while True:
+                now = dt.datetime.now().astimezone()
+                await asyncio.sleep((backup.next_run(now, settings.backup_hour) - now).total_seconds())
+                try:
+                    await asyncio.to_thread(auto_backup)
+                except Exception:  # noqa: BLE001 - de lus mag nooit stoppen
+                    log.exception("Automatische back-up: onverwachte fout")
+        except asyncio.CancelledError:
+            pass
+        except Exception:  # noqa: BLE001
+            log.exception("Back-uplus gestopt")
 
     def scanner_ok(request: Request) -> bool:
         token = settings.scanner_token
@@ -623,7 +675,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             recent = today.recent_usage(c)
             open_jobs = [job_out(c, r["id"]) for r in c.execute(
                 "SELECT id FROM jobs WHERE status IN ('planned', 'printing') ORDER BY status = 'printing' DESC, created_at DESC, id DESC LIMIT 20")]
-        return {"printers": printers(), "low": low, "drying": drying_list(), "recent": recent, "jobs": open_jobs}
+        return {"printers": printers(), "low": low, "drying": drying_list(), "recent": recent, "jobs": open_jobs,
+                "backup": backup.problem(settings.backups, settings.backup_keep > 0)}
 
     # ---------- printopdrachten uit de slicer ----------
     def job_out(c, jid: int) -> dict:
@@ -1302,6 +1355,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             rows, columns, fmt = transfer.parse(data, file.filename or "")
         except transfer.ImportError_ as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
+        if not dry_run:
+            # Veiligheidskopie: een import kan veel filamenten tegelijk veranderen.
+            try:
+                await asyncio.to_thread(backup.create, settings.db_path, settings.photos_dir, settings.backups,
+                                        "voor-import", keep_auto=settings.backup_keep)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("Veiligheidskopie voor import mislukt")
+                raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR,
+                                    f"Veiligheidskopie mislukt, import niet uitgevoerd: {exc}") from None
         with conn() as c:
             existing = {r["id"]: dict(r) for r in c.execute("SELECT * FROM filaments")}
             highest = max((int(i[1:]) for i in existing), default=0)
@@ -1418,6 +1480,84 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto niet gevonden")
         # Bestandsnaam verandert bij elke nieuwe foto, dus lang cachen is veilig.
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+    # ---------- back-ups ----------
+    def backup_status() -> dict:
+        folder = settings.backups.resolve()
+        data = settings.data_dir.resolve()
+        return {
+            "dir": str(settings.backups),
+            "same_disk": folder == data or data in folder.parents or _same_device(folder, data),
+            "auto": settings.backup_keep > 0, "keep": settings.backup_keep, "hour": settings.backup_hour,
+            "last": backup.read_status(settings.backups) or None,
+            "problem": backup.problem(settings.backups, settings.backup_keep > 0),
+            "backups": [{k: v for k, v in b.items() if k != "fingerprint"} for b in backup.list_backups(settings.backups)],
+        }
+
+    @app.get("/api/backups")
+    def list_backups():
+        return backup_status()
+
+    @app.post("/api/backups", status_code=status.HTTP_201_CREATED)
+    async def create_backup():
+        try:
+            made = await asyncio.to_thread(backup.create, settings.db_path, settings.photos_dir, settings.backups,
+                                           "handmatig", keep_auto=settings.backup_keep)
+        except OSError as exc:
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Back-up mislukt: {exc}") from None
+        return {k: v for k, v in made.items() if k != "fingerprint"}
+
+    def backup_path(name: str) -> Path:
+        try:
+            return backup.path_for(settings.backups, name)
+        except (backup.BackupError, FileNotFoundError):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Back-up niet gevonden") from None
+
+    @app.get("/api/backups/{name}")
+    def download_backup(name: str):
+        return FileResponse(backup_path(name), media_type="application/zip", filename=name,
+                            headers={"Cache-Control": "no-store"})
+
+    @app.delete("/api/backups/{name}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_backup(name: str):
+        backup_path(name).unlink(missing_ok=True)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    async def do_restore(path: Path) -> dict:
+        try:
+            result = await asyncio.to_thread(backup.restore, path, settings.db_path, settings.photos_dir,
+                                             settings.backups, settings.backup_keep)
+        except backup.BackupError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+        except OSError as exc:
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Terugzetten mislukt: {exc}") from None
+        log.warning("Back-up teruggezet (%s); veiligheidskopie %s", path.name, result["safety"])
+        hub.publish({"type": "restored", **result})
+        return result
+
+    @app.post("/api/backups/restore")
+    async def restore_upload(file: UploadFile = File(...)):
+        """Terugzetten uit een geüpload zipbestand (bv. van een andere schijf of computer)."""
+        try:
+            settings.backups.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Back-upmap niet bruikbaar: {exc}") from None
+        tmp = settings.backups / f".upload-{os.getpid()}-{id(file)}.zip"
+        try:
+            size = 0
+            with open(tmp, "wb") as out:
+                while chunk := await file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > backup.MAX_UPLOAD:
+                        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Bestand is te groot")
+                    out.write(chunk)
+            return await do_restore(tmp)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    @app.post("/api/backups/{name}/restore")
+    async def restore_backup(name: str):
+        return await do_restore(backup_path(name))
 
     # ---------- frontend ----------
     index_html = render_index(build)

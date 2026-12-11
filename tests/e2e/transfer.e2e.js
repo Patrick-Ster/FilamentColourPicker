@@ -41,7 +41,7 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   // aangepaste CSV (Excel NL: puntkomma, decimale komma) met wijziging, fout en nieuw
   const xl = 'id;flow_ratio;notes\nF001;0,99;Nieuwe spoel\nF002;2,5;\n;;zonder id\n';
   fs.writeFileSync(OUT + 'wijziging.csv', xl);
-  await page.setInputFiles('#transfer input[type=file]', OUT + 'wijziging.csv');
+  await page.setInputFiles('#transfer [name="import-file"]', OUT + 'wijziging.csv');
   await page.waitForSelector('.import-rows');
   const txt = await page.textContent('.preview');
   check('wijziging getoond (0,98 → 0,99)', txt.includes('0,98') && txt.includes('0,99'), '');
@@ -55,7 +55,7 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
 
   // export opnieuw importeren → niets te doen (behalve F001 die nu anders is dan de eerdere export)
   await page.click('#transfer-btn'); await page.waitForSelector('#transfer[open]');
-  await page.setInputFiles('#transfer input[type=file]', OUT + 'export.json');
+  await page.setInputFiles('#transfer [name="import-file"]', OUT + 'export.json');
   await page.waitForSelector('.counts');
   const c = await page.textContent('.counts');
   check('oude back-up: 1 gewijzigd, 14 ongewijzigd', c.includes('Gewijzigd: 1') && c.includes('Ongewijzigd: 14'), c);
@@ -69,7 +69,7 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   await m.screenshot({ path: OUT + 'mobile-topbar.png', clip: { x: 0, y: 0, width: 360, height: 140 } });
   // op de telefoon zit import/export in het menu Meer van de onderbalk
   await m.click('[data-nav="more"]'); await m.click('#more [data-act="transfer"]'); await m.waitForSelector('#transfer[open]');
-  await m.setInputFiles('#transfer input[type=file]', OUT + 'wijziging.csv'); await m.waitForSelector('.import-rows');
+  await m.setInputFiles('#transfer [name="import-file"]', OUT + 'wijziging.csv'); await m.waitForSelector('.import-rows');
   const w = await m.evaluate(() => [document.querySelector('.editor-body').scrollWidth, document.querySelector('.editor-body').clientWidth]);
   check('mobiel import past', w[0] <= w[1], JSON.stringify(w));
   await m.screenshot({ path: OUT + 'import-mobile.png' });

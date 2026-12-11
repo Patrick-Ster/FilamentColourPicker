@@ -2,6 +2,19 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.18.0 — 2026-12-11
+- **Automatische back-up:** elke dag om 03:00 (`BACKUP_HOUR`) een zip met de complete database en alle
+  foto's, alleen als er iets veranderd is; de laatste 14 (`BACKUP_KEEP`) blijven bewaard. Na een periode
+  uit volgt bij het opstarten een inhaalronde.
+- **Import/export → Back-up:** nu een back-up maken, downloaden, verwijderen en **terugzetten** (uit de
+  lijst of uit een bestand). Vóór terugzetten en vóór een import wordt eerst een veiligheidskopie gemaakt.
+  Andere open vensters laden na terugzetten vanzelf opnieuw.
+- Waarschuwing bij **Vandaag** als de automatische back-up mislukt of meer dan twee dagen niet liep, en
+  bij Import/export als de back-ups op dezelfde schijf als de data staan.
+- `BACKUP_DIR` voor een back-upmap op een andere schijf (extra volume); de container zet de eigenaar
+  van die map goed, net als bij `/data`.
+- JSON-export heet niet meer "back-up": die bevat geen foto's, verbruik of logboek.
+
 ## 1.17.0 — 2026-12-11
 - **Slicer-koppeling:** nabewerkingsscript voor OrcaSlicer / Anycubic Slicer Next (Python of
   PowerShell, te downloaden via Import/export) meldt na het slicen een **geplande print** met

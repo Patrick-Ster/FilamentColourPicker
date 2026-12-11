@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.17.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.18.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -100,7 +100,10 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 | `LOW_STOCK_GRAMS` | `150` | onder dit restant (in gram, alle spools samen) telt een filament als "bijna op" |
 | `SESSION_DAYS` | `30` | hoe lang "Ingelogd blijven" geldig is |
 | `SESSION_SECRET` | willekeurig | sleutel voor sessiecookies (anders bewaard in `/data/session_secret`) |
-| `TZ` | — | tijdzone, bv. `Europe/Amsterdam` |
+| `TZ` | — | tijdzone, bv. `Europe/Amsterdam` (ook voor het tijdstip van de automatische back-up) |
+| `BACKUP_DIR` | `/data/backups` | map voor back-ups; bij voorkeur een **andere schijf** (extra volume, zie [Back-up](#back-up)) |
+| `BACKUP_KEEP` | `14` | aantal automatische back-ups dat bewaard blijft; `0` = automatische back-up uit |
+| `BACKUP_HOUR` | `3` | uur (0–23) waarop de dagelijkse back-up draait |
 
 ### Toegang van buitenaf (cloudflared)
 Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server>:8090` wijzen.
@@ -502,8 +505,45 @@ Kolommen (zoals [`seed/example.csv`](seed/example.csv)):
 | `archived` | `0`/`1` (ook ja/nee) |
 
 ## Back-up
-Kopieer de datamap (bv. `/mnt/internemedia/filament-wiel`): `filaments.db` + `photos/`. Of gebruik de
-JSON-export (zonder foto's).
+
+De app maakt zelf back-ups: een zip met de complete database (filamenten, kalibratie per nozzle, spools,
+tags, verbruik, prijzen, logboek, prints) en alle foto's, plus een `manifest.json` met versie en aantallen.
+
+- **Automatisch** elke dag om `BACKUP_HOUR` (standaard 03:00, tijdzone uit `TZ`), alleen als er sinds de
+  vorige back-up iets veranderd is. Stond de server uit, dan volgt een minuut na het opstarten een
+  inhaalronde. De laatste `BACKUP_KEEP` (14) automatische back-ups blijven bewaard.
+- **Handmatig:** **Import/export → Back-up → Nu back-up maken**. Blijft staan tot je hem verwijdert.
+- **Veiligheidskopie** vóór elke import en vóór elk terugzetten (de laatste 5 van elk blijven).
+- **Downloaden** kan per back-up in dezelfde lijst, bv. om er af en toe een op je pc of in de cloud te zetten.
+- **Mislukt** de automatische back-up (schijf vol, map niet schrijfbaar) of liep hij meer dan twee dagen
+  niet, dan staat er een waarschuwing bovenaan **Vandaag** en bij Import/export.
+
+**Op een andere schijf.** Standaard staan de back-ups in `/data/backups`, op dezelfde schijf als de data;
+de app waarschuwt daarvoor. Gaat die schijf kapot, dan ben je beide kwijt. Koppel daarom een map op een
+andere schijf of NAS en zet `BACKUP_DIR`:
+
+```yaml
+    volumes:
+      - /mnt/internemedia/filament-wiel:/data
+      - /mnt/andere-schijf/filament-wiel-backups:/backups
+    environment:
+      - BACKUP_DIR=/backups
+```
+
+**Terugzetten:** **Import/export → Back-up**, bij een back-up **Terugzetten**, of **Terugzetten uit bestand…**
+voor een gedownloade zip. Alles wordt vervangen door de inhoud van de back-up; de huidige toestand wordt
+eerst als veiligheidskopie bewaard, dus terugzetten is zelf ook terug te draaien. Open vensters op
+andere apparaten laden vanzelf opnieuw. Een back-up uit een oudere versie wordt na het terugzetten
+bijgewerkt naar het huidige schema; een back-up uit een nieuwere versie wordt geweigerd (werk de app eerst bij).
+
+Een zip is ook zonder de app bruikbaar: `filaments.db` is een gewone SQLite-database en `photos/` de foto's.
+Met de hand terugzetten: container stoppen, beide in de datamap zetten, container starten.
+
+De **JSON/CSV-export** is bedoeld om te bewerken of uit te wisselen en bevat geen foto's, verbruik of
+logboek; gebruik voor een back-up de zip.
+
+API: `GET /api/backups`, `POST /api/backups`, `GET /api/backups/{naam}`, `DELETE /api/backups/{naam}`,
+`POST /api/backups/{naam}/restore`, `POST /api/backups/restore` (multipart `file`).
 
 ## Problemen
 
