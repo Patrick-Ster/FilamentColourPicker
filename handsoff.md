@@ -1711,3 +1711,65 @@ Nog niet getest:
 Onderdeel 12c: de filamentkaart op de telefoon als onderblad (half open / helemaal open, slepen), met
 tabbladen Instellingen · Voorraad · Geschiedenis, zodat je niet meer onder het wiel hoeft te scrollen.
 Daarna 12d: spoolkaart met één hoofdactie plus een "⋯"-menu, en een voorraadrand en droogmarkering op het wiel.
+
+---
+
+## Onderdeel 12c — Filamentkaart als onderblad met tabbladen (v1.15.0)
+
+### The goal
+Op de telefoon hoef je niet meer onder het wiel te scrollen om de kaart te zien. De kaart wordt een
+onderblad dat je opentrekt, en de inhoud is in tabbladen verdeeld in plaats van één lange kolom.
+
+### Where things stand
+Klaar, getest, gepusht als v1.15.0.
+- pytest: 251 geslaagd.
+- Browsertests: 16 suites geslaagd. `mobile.e2e.js` heeft nu ook 22 controles voor het onderblad.
+- Op een Pixel 7-formaat past de pagina nu op één scherm (minder dan 120 px scrollen). Eerst moest je
+  ongeveer een schermhoogte omlaag naar de kaart.
+- Nog niet getest op een echte telefoon. Het gedrag van slepen (snelheid, drempel) moet nog op een
+  echt toestel gevoeld worden.
+
+### Files involved
+- `app/static/sheet.js` (nieuw): klasse `CardSheet`.
+  - Standen peek/full.
+  - Slepen via pointer-events op de kop. De richting volgt uit de snelheid (> 0,35 px/ms) of uit de positie (boven/onder het midden).
+  - Tik op kop of tab.
+  - Tabbladen met pijltjestoetsen (WAI-ARIA).
+  - Geschiedenisstap voor de Android-terugknop, Escape, tik op de achtergrond.
+  - Meet de kophoogte in `--peek`.
+- `app/static/app.js`:
+  - `renderCard()` maakt `.sheet-head` (greep, hero, tabbladen) en `.card-panel`-secties (settings, stock, notes);
+  - `sheet.rendered()` na elke render; een gescande spool opent op Voorraad;
+  - `reveal()` na bewuste keuzes (zoeken met Enter of een resultaat, voorraadoverzicht, kleur zoeken, statistieken, logboek, opslaan, scan);
+  - `showFilament()` behoudt `history.state` bij `replaceState`;
+  - de knoppen Wiel en Zoeken klappen het blad in.
+- `app/static/index.html`: `#sheet-backdrop`.
+- `app/static/style.css`:
+  - `.card > :not(.sheet-head)`;
+  - onderbladstijl onder 700 px: vast boven de onderbalk, hoogte `--peek` of `--sheet-max`, kleinere kop, tabbladen met onderstreping in de filamentkleur, tellers en stip;
+  - inhoud in peek op `visibility: hidden`, zodat schermlezers en Tab er niet bij komen;
+  - toast boven het blad; offline-balk terug in de pagina.
+- Tests:
+  - `tests/e2e/mobile.e2e.js` (onderblad, slepen via CDP-touch-events, terugknop, tabbladen, Escape, desktopcontrole);
+  - `form.e2e.js`, `stock.e2e.js`, `tags.e2e.js`: openen eerst het blad.
+- `README.md`, `CHANGELOG.md`, `app/__init__.py` (1.15.0).
+
+### What changed
+- Telefoon:
+  - het wiel staat volledig in beeld, met de kop van het filament eronder (143 px);
+  - tik of sleep opent het blad tot vlak onder het zoekveld, met een gedimde achtergrond;
+  - de kop en tabbladen blijven bovenaan staan tijdens scrollen in het blad.
+- Desktop/tablet (> 700 px): geen zichtbare wijziging. Greep en tabbladen zijn verborgen en alle secties staan onder elkaar.
+- Na Enter in het zoekveld wordt het ID genormaliseerd getoond ("f6" wordt "F006").
+
+### What failed + why
+- **Slepen-test faalde eerst:** Playwright's muisemulatie stuurt in een touch-context (`hasTouch`) geen pointermove tijdens het slepen. De test gebruikt nu echte touch-events via CDP (`Input.dispatchTouchEvent`). Daarmee werkt omhoog en omlaag slepen; de code zelf hoefde niet te veranderen.
+- **"Inhoud verborgen in peek" faalde:** Playwright ziet elementen die door `overflow: hidden` zijn afgesneden nog als zichtbaar. Opgelost met `visibility: hidden` op de inhoud in peek. Dat is ook beter voor toegankelijkheid.
+- **Test "kopbalk wegschuiven" faalde:** de pagina scrolt nu bijna niet meer (het doel van dit onderdeel). De test maakt de pagina tijdelijk langer en controleert apart dat het wiel past.
+- **Drie oudere telefoontests faalden:** ze klikten op knoppen in de kaart (Bewerken, Gewogen, tags), en die zitten nu in het dichte blad. De tests openen nu eerst het blad of het tabblad Voorraad.
+
+### Next step
+Onderdeel 12d:
+- spoolkaart met één hoofdactie (Gewogen of Verbruik) plus een "⋯"-menu voor de rest;
+- voorraadrand en droogmarkering per segment op het wiel;
+- eventueel een overzicht "Vandaag" (bijna op, drogen nodig, laatste prints).

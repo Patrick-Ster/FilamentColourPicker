@@ -127,6 +127,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   const m = await (await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true })).newPage();
   m.on('pageerror', e => errors.push(String(e)));
   await m.goto(B + '/f/F002'); await m.waitForSelector('.seg');
+  await m.tap('#card [data-tab="stock"]'); await m.waitForSelector('#card.full'); // onderblad op Voorraad
+  check('mobiel: tab Voorraad toont aantal spools', /\d/.test(await m.textContent('#card [data-tab="stock"] .tab-count').catch(() => '')));
   await m.waitForFunction(() => document.querySelector('#stock-section')?.textContent.includes('700 g'));
   await m.locator('#stock-section').scrollIntoViewIfNeeded();
   const over = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

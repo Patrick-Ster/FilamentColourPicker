@@ -135,7 +135,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   check('telefoon: link op tag geschreven', written === B + '/t/99887766', String(written));
   const over = await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   check('telefoon: geen horizontale scroll', !over);
-  await phone.locator('#tag-section').scrollIntoViewIfNeeded();
+  await phone.tap('#card [data-tab="stock"]'); await phone.waitForSelector('#card.full');
+  await phone.waitForTimeout(350);
   await phone.screenshot({ path: OUT + 'tag-mobile.png' });
 
   check('geen JS-fouten', errors.length === 0, errors.join(' | '));

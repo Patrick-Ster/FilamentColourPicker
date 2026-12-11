@@ -112,6 +112,7 @@ const SAMPLE = process.env.SAMPLE_JPG;
   // ---- mobiel ----
   const m = await (await browser.newContext({ viewport: { width: 360, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })).newPage();
   await m.goto(B + '/f/F016'); await m.waitForSelector('.seg');
+  await m.tap('#card .card-hero'); await m.waitForSelector('#card.full'); // onderblad openen
   await m.click('#edit'); await m.waitForSelector('#editor[open]');
   const w = await m.evaluate(() => [document.querySelector('#editor').getBoundingClientRect().width, document.querySelector('.editor-body').scrollWidth, document.querySelector('.editor-body').clientWidth]);
   check('mobiel: formulier schermvullend, geen horizontale scroll', w[0] === 360 && w[1] <= w[2], JSON.stringify(w));

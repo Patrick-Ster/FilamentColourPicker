@@ -2,6 +2,15 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.15.0 — 2026-12-11
+- **Telefoon: filamentkaart als onderblad** boven de onderbalk. Dicht toont het blad alleen de kop
+  (kleurbol, naam, tabbladen); open (tikken, omhoog slepen) de inhoud. Sluiten met omlaag slepen,
+  tikken naast het blad, Escape of de terugknop van Android.
+- **Tabbladen op de kaart** (telefoon): Instellingen · Voorraad (met aantal spools en waarschuwingsstip)
+  · Notities. Op grotere schermen blijft alles onder elkaar staan.
+- Zoeken met Enter, een zoekresultaat, scannen, voorraadoverzicht, kleur zoeken en statistieken openen
+  de kaart direct; een gescande spool opent op Voorraad.
+
 ## 1.14.0 — 2026-12-11
 - **Telefoonbediening:** onderbalk (Wiel · Zoeken · Scan/Kleur · Voorraad · Meer), menu **Meer** als
   bladmenu (met thema, installeren, uitloggen, versie), kopbalk van één rij die bij scrollen wegschuift.

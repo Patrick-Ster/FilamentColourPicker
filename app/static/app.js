@@ -9,6 +9,7 @@ import { ColorMatch } from "./colormatch.js";
 import { History } from "./history.js";
 import { Pwa } from "./pwa.js";
 import { Mobile } from "./mobile.js";
+import { CardSheet } from "./sheet.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -26,19 +27,22 @@ const state = {
   user: null,       // ingelogde gebruiker (alleen bij login via cloudflared)
 };
 
+const sheet = new CardSheet(document.getElementById("card"));
+// Kaart naar voren halen na een bewuste keuze (zoeken, scannen, uit een lijst); draaien aan het wiel niet.
+const reveal = (tab) => sheet.open(tab);
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport, onLog: () => historyView.open() });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange, onStats: () => statsView.open() });
 const statsView = new Stats({
-  api, onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
+  api, onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
 });
 const colorMatch = new ColorMatch({
-  api, onPick: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
+  api, onPick: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
 });
 const historyView = new History({
   api, toast: (m) => toast(m), onRestored: (f) => variantSaved(f),
-  onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
+  onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
 });
 const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => variantSaved(f) });
 const tags = new Tags({
@@ -244,7 +248,7 @@ function showFilament(f) {
   state.selected = f;
   document.documentElement.style.setProperty("--sel", f.color_hex);
   const url = `/f/${f.id}`;
-  if (location.pathname !== url) history.replaceState(null, "", url);
+  if (location.pathname !== url) history.replaceState(history.state, "", url); // state: open onderblad
   document.title = `${f.id} ${f.brand} ${f.material} ${f.color_name} · Filament-wiel`;
   // Zoekbalk gelijk houden met de selectie, behalve terwijl je erin typt.
   const input = document.getElementById("search");
@@ -338,7 +342,14 @@ function renderCard(f, { animate = true } = {}) {
     void card.offsetWidth; // animatie opnieuw starten
     card.classList.add("enter");
   }
+  // Telefoon: de kaart is een onderblad. Kop (greep, kleurbol, tabbladen) is altijd zichtbaar;
+  // de inhoud is verdeeld over tabbladen. Op grotere schermen staat alles gewoon onder elkaar.
+  const st = card0.stock || {};
+  const stockMark = st.state === "low" || st.state === "empty" || st.dry > 0 ? `<span class="tab-dot" aria-hidden="true"></span>` : "";
+  const hasNotes = Boolean(f.notes || f.photo);
   card.innerHTML = `
+    <div class="sheet-head">
+    <button type="button" class="sheet-grip" aria-label="Kaart groter of kleiner" aria-expanded="false"><span></span></button>
     <div class="card-hero">
       <div class="ball${finishClass(f)}" style="${esc(ballStyle(f))}" title="${esc(f.color_hex)}"></div>
       <div class="card-title">
@@ -346,6 +357,13 @@ function renderCard(f, { animate = true } = {}) {
         <div class="meta"><span class="id-chip">${esc(f.id)}</span>${badges}</div>
       </div>
     </div>
+    <div class="card-tabs" role="tablist" aria-label="Kaartonderdelen">
+      <button type="button" role="tab" data-tab="settings" aria-controls="panel-settings">${icon("sliders-horizontal")}Instellingen</button>
+      <button type="button" role="tab" data-tab="stock" aria-controls="panel-stock">${icon("package")}Voorraad${st.spools ? `<span class="tab-count">${st.spools}</span>` : ""}${stockMark}</button>
+      ${hasNotes ? `<button type="button" role="tab" data-tab="notes" aria-controls="panel-notes">${icon("pencil")}Notities</button>` : ""}
+    </div>
+    </div>
+    <div class="card-panel" id="panel-settings" data-panel="settings" role="tabpanel">
     <div class="profile">
       <div><span class="label">Slicerprofiel</span><code id="profile-name">${esc(f.slicer_profile || "—")}</code></div>
       <a class="btn icon-only" id="download-profile" href="${profileUrl(f)}" download
@@ -355,10 +373,15 @@ function renderCard(f, { animate = true } = {}) {
     ${nozzles.row(card0)}
     ${statsBlock(stats)}
     ${nozzles.note(card0)}
+    </div>
+    <div class="card-panel" id="panel-stock" data-panel="stock" role="tabpanel">
     <section class="stock" id="stock-section" aria-label="Voorraad"></section>
     <section class="tags" id="tag-section" aria-label="NFC-tags"></section>
+    </div>
+    ${hasNotes ? `<div class="card-panel" id="panel-notes" data-panel="notes" role="tabpanel">
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
     ${f.photo ? `<figure class="photo"><img src="/photos/${encodeURIComponent(f.photo)}" alt="Foto van sample ${esc(f.id)}" loading="lazy"></figure>` : ""}
+    </div>` : ""}
     <div class="actions">
       <button type="button" class="btn" id="edit">${icon("pencil")}Bewerken</button>
       <button type="button" class="btn" id="duplicate" title="Nieuw filament met dezelfde merk/type-instellingen">${icon("copy-plus")}Dupliceren</button>
@@ -377,6 +400,8 @@ function renderCard(f, { animate = true } = {}) {
   $("#archive").addEventListener("click", () => toggleArchive(card0));
   $("#history-btn").addEventListener("click", () => historyView.open(card0));
   nozzles.bind(card, card0, () => renderCard(card0, { animate: false }));
+  sheet.rendered();
+  if (pendingSpool != null) sheet.open("stock"); // gescande spool: meteen de voorraad tonen
   stock.renderInto($("#stock-section"), card0).then(() => flashSpool());
   tags.renderInto($("#tag-section"), card0);
 }
@@ -484,6 +509,7 @@ async function afterSave(saved, mode) {
   render();
   const f = state.all.find((x) => x.id === saved.id) || saved;
   selectFilament(f);
+  if (mode !== "archive") reveal();
   searchInput.value = f.id;
   const msg = {
     new: `${f.id} toegevoegd`, duplicate: `${f.id} toegevoegd`, edit: `${f.id} opgeslagen`,
@@ -561,6 +587,7 @@ function pick(f) {
   msgEl.textContent = "";
   searchInput.value = f.id;
   selectFilament(f);
+  reveal();
 }
 
 // Exacte ID-match selecteert direct; anders een resultatenlijst.
@@ -572,7 +599,10 @@ function runSearch({ commit = false } = {}) {
   if (id) {
     const f = state.all.find((x) => x.id === id);
     closeResults();
-    if (f) { if (state.selected?.id !== f.id) selectFilament(f); }
+    if (f) {
+      if (state.selected?.id !== f.id) selectFilament(f);
+      if (commit) { searchInput.value = f.id; searchInput.blur(); reveal(); } // Enter: kaart openen (telefoon)
+    }
     else msgEl.textContent = "Geen filament met dit ID";
     return;
   }
@@ -620,6 +650,7 @@ $("#stock-btn").addEventListener("click", () => stock.openOverview(state.all, {
     if (!f.archived && !visible().includes(f)) setStockFilter("all");
     searchInput.value = f.id;
     selectFilament(f);
+    reveal();
   },
 }));
 $("#stock-filter").addEventListener("change", (e) => setStockFilter(e.target.value));
@@ -707,8 +738,8 @@ const mobile = new Mobile({
   pwa,
   info: () => ({ user: state.user, version: $("#version").textContent, scanning: Boolean(tags.scanning) }),
   actions: {
-    wheel: () => { mobile.showChrome(); scrollTo({ top: 0, behavior: "smooth" }); },
-    search: () => { mobile.showChrome(); scrollTo({ top: 0 }); searchInput.focus(); },
+    wheel: () => { sheet.collapse(); mobile.showChrome(); scrollTo({ top: 0, behavior: "smooth" }); },
+    search: () => { sheet.collapse(); mobile.showChrome(); scrollTo({ top: 0 }); searchInput.focus(); },
     scan: () => $("#nfc-btn").click(),
     match: () => colorMatch.open(),
     stock: () => $("#stock-btn").click(),
@@ -756,6 +787,7 @@ async function start() {
   stock.init();
   tags.init();
   mobile.init({ nfc: tags.nfc });
+  sheet.init();
   // Scanstatus van de NFC-knop ook in de onderbalk tonen.
   new MutationObserver(() => mobile.sync()).observe($("#nfc-btn"), { attributes: true, attributeFilter: ["class"] });
   pwa.init().then(updateChrome);

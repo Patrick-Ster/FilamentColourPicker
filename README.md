@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.14.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.15.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -132,6 +132,16 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
 - **Onderbalk** (scherm tot 700 px breed): **Wiel** (terug naar boven) · **Zoeken** · **Scan** (als de
   telefoon Web NFC heeft, anders **Kleur**) · **Voorraad** · **Meer**. Bovenin staan alleen logo en
   zoekveld; die balk schuift weg bij omlaag scrollen en komt terug bij omhoog scrollen.
+- **Filamentkaart als onderblad:** onderin staat altijd de kop van het gekozen filament (kleurbol,
+  naam, ID) met de tabbladen **Instellingen** · **Voorraad** · **Notities** (Notities alleen als er
+  notities of een foto zijn). Het wiel blijft zo volledig in beeld.
+  - **Openen:** tik op de kop of een tabblad, of sleep omhoog. Kiezen via zoeken (Enter of een resultaat),
+    scannen, het voorraadoverzicht, kleur zoeken of statistieken opent het blad vanzelf (een gescande
+    spool op het tabblad Voorraad).
+  - **Sluiten:** sleep omlaag, tik op de kop of naast het blad, druk op Escape of de terugknop van Android.
+  - Draaien aan het wiel laat het blad dicht; de kop volgt het wiel.
+  - Het laatst gekozen tabblad blijft onthouden zolang de app open is. Een oranje stip bij Voorraad
+    betekent: bijna op, op of drogen nodig.
 - **Meer:** Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
   Import/export, thema (Auto/Licht/Donker), App installeren of Bijwerken, Uitloggen en de versie.
 - **Installeren als app:**

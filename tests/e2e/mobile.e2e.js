@@ -52,14 +52,19 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   await page.evaluate(() => window.setTheme('auto'));
 
   // Kopbalk schuift weg bij omlaag scrollen, komt terug bij omhoog
-  await page.mouse.wheel(0, 600); await page.waitForTimeout(400);
-  await page.mouse.wheel(0, 300); await page.waitForTimeout(400);
+  // Met het onderblad past alles meestal op één scherm; voor deze test de pagina langer maken.
+  const scrollH = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  check('telefoon: wiel past (bijna) zonder scrollen', scrollH < 120, `${scrollH}px te scrollen`);
+  await page.evaluate(() => { document.querySelector('.layout').style.minHeight = '2000px'; });
+  await page.evaluate(() => scrollTo(0, 60)); await page.waitForTimeout(150);
+  await page.evaluate(() => scrollTo(0, 200)); await page.waitForTimeout(400);
   check('kopbalk weg bij omlaag scrollen', await page.evaluate(() => document.body.classList.contains('chrome-hidden')));
-  await page.mouse.wheel(0, -200); await page.waitForTimeout(400);
+  await page.evaluate(() => scrollTo(0, 120)); await page.waitForTimeout(400);
   check('kopbalk terug bij omhoog scrollen', await page.evaluate(() => !document.body.classList.contains('chrome-hidden')));
   // Wiel-knop: terug naar boven
   await page.click('[data-nav="wheel"]'); await page.waitForTimeout(700);
   check('Wiel → bovenaan', await page.evaluate(() => scrollY < 5));
+  await page.evaluate(() => { document.querySelector('.layout').style.minHeight = ''; });
 
   // Service worker
   const sw = await page.evaluate(async () => {
@@ -96,10 +101,80 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   check('?open=stock opent voorraad', await visible('#stock[open]'));
   check('?open= uit adres gehaald', !page.url().includes('open='), page.url());
 
+  // ---- Kaart als onderblad ----
+  await page.goto(B + '/f/F003'); await page.waitForSelector('.seg'); await page.waitForTimeout(500);
+  const peek = await page.evaluate(() => {
+    const c = document.querySelector('#card').getBoundingClientRect();
+    const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+    return { h: c.height, gap: Math.abs(c.bottom - nav.top), full: document.querySelector('#card').classList.contains('full') };
+  });
+  check('blad dicht: alleen de kop (< 200px) boven de onderbalk', peek.h < 200 && peek.gap < 2 && !peek.full, JSON.stringify(peek));
+  check('kop toont filament', (await page.textContent('#card .card-hero')).includes('F003'));
+  check('inhoud verborgen in peek', !(await page.isVisible('#copy-profile')) && !(await page.isVisible('#edit')));
+  // Wiel draaien laat het blad dicht en volgt het wiel
+  await page.click('[data-nav="wheel"]'); await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(700);
+  check('wiel draaien: kaart volgt, blad blijft dicht', (await page.textContent('#card .id-chip')) !== 'F003' && !(await page.evaluate(() => document.querySelector('#card').classList.contains('full'))));
+  // Tik op kop → open
+  await page.tap('#card .card-hero'); await page.waitForTimeout(450);
+  check('tik op kop → blad open', await page.evaluate(() => document.querySelector('#card').classList.contains('full')));
+  check('achtergrond gedimd', await visible('#sheet-backdrop'));
+  check('instellingen zichtbaar', await visible('#copy-profile'));
+  check('voorraad verborgen op tab Instellingen', !(await visible('#stock-section')));
+  await page.screenshot({ path: OUT + 'mobile-sheet.png' });
+  // Tab Voorraad
+  await page.tap('#card [data-tab="stock"]'); await page.waitForTimeout(250);
+  check('tab Voorraad', await visible('#stock-section') && !(await visible('#copy-profile')));
+  check('aria-selected', (await page.getAttribute('#card [data-tab="stock"]', 'aria-selected')) === 'true');
+  // Terugknop sluit het blad, pagina blijft
+  const before = page.url();
+  await page.goBack(); await page.waitForTimeout(450);
+  check('terugknop → blad dicht', !(await page.evaluate(() => document.querySelector('#card').classList.contains('full'))) && page.url() === before, page.url());
+  // Tab blijft onthouden; tik op tab in peek opent het blad op die tab
+  await page.tap('#card [data-tab="settings"]'); await page.waitForTimeout(450);
+  check('tab in peek → blad open op die tab', await page.evaluate(() => document.querySelector('#card').classList.contains('full')) && await visible('#copy-profile'));
+  // Slepen (echte touch-events via CDP; muisemulatie stuurt in touchmodus geen bewegingen)
+  const cdp = await ctx.newCDPSession(page);
+  const swipe = async (y0, y1) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: y0 }] });
+    for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: y0 + (y1 - y0) * i / 10 }] }); await page.waitForTimeout(16); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(500);
+  };
+  const isFull = () => page.evaluate(() => document.querySelector('#card').classList.contains('full'));
+  let g = await page.locator('#card .sheet-grip').boundingBox();
+  await swipe(g.y + 8, g.y + 500);
+  check('omlaag slepen → blad dicht', !(await isFull()));
+  g = await page.locator('#card .sheet-grip').boundingBox();
+  await swipe(g.y + 8, g.y - 450);
+  check('omhoog slepen → blad open', await isFull());
+  // Klein stukje slepen en terug: blijft open
+  g = await page.locator('#card .sheet-grip').boundingBox();
+  await swipe(g.y + 8, g.y + 40);
+  check('kort slepen → blijft open', await isFull());
+  // Tik op achtergrond → dicht
+  await page.mouse.click(200, 30); await page.waitForTimeout(450);
+  check('tik buiten blad → dicht', !(await page.evaluate(() => document.querySelector('#card').classList.contains('full'))));
+  // Zoeken + Enter opent de kaart
+  await page.click('[data-nav="search"]');
+  await page.fill('#search', 'f6'); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+  check('zoeken op ID + Enter → blad open met F006', await page.evaluate(() => document.querySelector('#card').classList.contains('full')) && (await page.textContent('#card .id-chip')) === 'F006');
+  // Notities-tab alleen als er notities of een foto zijn
+  const notes = await page.$$eval('#card [data-tab]', (b) => b.map((x) => x.dataset.tab));
+  check('tabbladen aanwezig', notes.includes('settings') && notes.includes('stock'), notes.join(','));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  check('Escape → blad dicht', !(await page.evaluate(() => document.querySelector('#card').classList.contains('full'))));
+  // Donker thema
+  await page.evaluate(() => window.setTheme('dark'));
+  await page.tap('#card .card-hero'); await page.waitForTimeout(450);
+  await page.screenshot({ path: OUT + 'mobile-sheet-dark.png' });
+  await page.evaluate(() => window.setTheme('auto'));
+
   // Desktop: geen onderbalk, knoppen bovenin
   const desk = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   await desk.goto(B + '/'); await desk.waitForSelector('.seg');
   check('desktop: geen onderbalk', !(await desk.isVisible('.bottom-nav')) && await desk.isVisible('.top-actions'));
+  check('desktop: kaart naast wiel, geen tabbladen, alles zichtbaar', !(await desk.isVisible('.card-tabs')) && await desk.isVisible('#copy-profile') && await desk.isVisible('#stock-section'));
 
   check('geen JS-fouten', errors.length === 0, errors.join(' | '));
   await browser.close();
