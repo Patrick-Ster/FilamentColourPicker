@@ -75,7 +75,8 @@ export class Transfer {
     const zip = this.dialog.querySelector('[data-act="profiles"]');
     const setSlicer = () => {
       localStorage.setItem("slicer", sel.value);
-      zip.href = `/api/profiles.zip?slicer=${sel.value}`;
+      const nz = localStorage.getItem("nozzle");
+      zip.href = `/api/profiles.zip?slicer=${sel.value}${nz ? `&nozzle=${encodeURIComponent(nz)}` : ""}`;
       const dl = document.getElementById("download-profile");
       if (dl) dl.href = dl.href.replace(/slicer=\w+/, `slicer=${sel.value}`);
     };

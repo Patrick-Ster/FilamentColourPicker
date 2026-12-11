@@ -2,6 +2,12 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.7.0 — 2026-12-11
+- Kalibratie per nozzle: varianten (0.6, 0.2, 0.4 HF, …) met alleen de afwijkende waarden; rij
+  **Nozzle** op de kaart, keuze per browser onthouden. Slicerprofielen per nozzle (`?nozzle=0.6`,
+  naam met nozzle erachter). In de JSON-back-up als `variants`. Instelling `DEFAULT_NOZZLE`.
+- Database: migratie 005.
+
 ## 1.6.0 — 2026-12-11
 - Spool **in de printer** zetten (met slot voor AMS/ACE); badge op de spool, **Uit printer**.
 - `POST /api/usage`: verbruik na een print aftrekken van de spool in printer/slot of via een tag;

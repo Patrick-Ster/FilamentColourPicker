@@ -3,6 +3,7 @@ import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
 import { Stock, STOCK_LABEL } from "./stock.js";
 import { Tags } from "./tags.js";
+import { Nozzles } from "./nozzles.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -23,6 +24,7 @@ const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange });
+const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => variantSaved(f) });
 const tags = new Tags({
   api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected,
   onUsage: (ev) => usageArrived(ev),
@@ -250,7 +252,10 @@ function statsBlock(list) {
     (missing.length ? `<p class="stats-missing">Nog niet ingevuld: ${missing.map(esc).join(", ")}</p>` : "");
 }
 
-function renderCard(f) {
+function renderCard(f, { animate = true } = {}) {
+  const card0 = f;
+  const nz = nozzles.values(f);
+  f = nz.values; // waarden voor de gekozen nozzle
   const n = (v, digits = 0) => (v === null || v === undefined ? null : nf(digits).format(v));
   // getal met kleine eenheid; null blijft null
   const u = (v, unit, digits = 0) => (n(v, digits) === null ? null : `${n(v, digits)}${unit ? `<small>${unit}</small>` : ""}`);
@@ -280,8 +285,10 @@ function renderCard(f) {
 
   const card = $("#card");
   card.classList.remove("enter");
-  void card.offsetWidth; // animatie opnieuw starten
-  card.classList.add("enter");
+  if (animate) {
+    void card.offsetWidth; // animatie opnieuw starten
+    card.classList.add("enter");
+  }
   card.innerHTML = `
     <div class="card-hero">
       <div class="ball${finishClass(f)}" style="${esc(ballStyle(f))}" title="${esc(f.color_hex)}"></div>
@@ -296,7 +303,9 @@ function renderCard(f) {
          title="Profiel downloaden voor ${SLICERS[slicerPref()]} (kies de slicer bij Import/export)" aria-label="Slicerprofiel downloaden">${icon("download")}</a>
       <button type="button" class="btn primary" id="copy-profile" ${f.slicer_profile ? "" : "disabled"}>${icon("copy")}Kopieer</button>
     </div>
+    ${nozzles.row(card0)}
     ${statsBlock(stats)}
+    ${nozzles.note(card0)}
     <section class="stock" id="stock-section" aria-label="Voorraad"></section>
     <section class="tags" id="tag-section" aria-label="NFC-tags"></section>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
@@ -311,13 +320,14 @@ function renderCard(f) {
   $("#copy-profile").addEventListener("click", async () => {
     toast((await copyText(f.slicer_profile)) ? "Profielnaam gekopieerd" : "Kopiëren lukte niet — selecteer de tekst handmatig");
   });
-  $("#delete").addEventListener("click", () => deleteFilament(f));
-  $("#edit").addEventListener("click", () => editor.open("edit", f, state.all));
-  card.querySelector('[data-act="fill"]')?.addEventListener("click", () => editor.open("edit", f, state.all));
-  $("#duplicate").addEventListener("click", () => editor.open("duplicate", f, state.all));
-  $("#archive").addEventListener("click", () => toggleArchive(f));
-  stock.renderInto($("#stock-section"), f).then(() => flashSpool());
-  tags.renderInto($("#tag-section"), f);
+  $("#delete").addEventListener("click", () => deleteFilament(card0));
+  $("#edit").addEventListener("click", () => editor.open("edit", card0, state.all));
+  card.querySelector('[data-act="fill"]')?.addEventListener("click", () => editor.open("edit", card0, state.all));
+  $("#duplicate").addEventListener("click", () => editor.open("duplicate", card0, state.all));
+  $("#archive").addEventListener("click", () => toggleArchive(card0));
+  nozzles.bind(card, card0, () => renderCard(card0, { animate: false }));
+  stock.renderInto($("#stock-section"), card0).then(() => flashSpool());
+  tags.renderInto($("#tag-section"), card0);
 }
 
 // ---------- slicerprofielen ----------
@@ -326,7 +336,15 @@ export function slicerPref() {
   const v = localStorage.getItem("slicer");
   return v in SLICERS ? v : "orca";
 }
-const profileUrl = (f) => `/api/filaments/${encodeURIComponent(f.id)}/profile.json?slicer=${slicerPref()}`;
+const profileUrl = (f) =>
+  `/api/filaments/${encodeURIComponent(f.id)}/profile.json?slicer=${slicerPref()}` +
+  (nozzles.isBase() ? "" : `&nozzle=${encodeURIComponent(nozzles.active())}`);
+
+function variantSaved(saved) {
+  const i = state.all.findIndex((x) => x.id === saved.id);
+  if (i >= 0) state.all[i] = saved;
+  if (state.selected?.id === saved.id) showFilament(saved);
+}
 
 // Verbruik na een print (Home Assistant → /api/usage): melding en voorraad bijwerken.
 async function usageArrived(ev) {
@@ -581,7 +599,11 @@ document.addEventListener("keydown", (e) => {
 // ---------- sessie ----------
 async function showSession() {
   try {
-    const { user } = await api("/api/session");
+    const { user, default_nozzle } = await api("/api/session");
+    if (default_nozzle && default_nozzle !== nozzles.base) {
+      nozzles.setBase(default_nozzle);
+      if (state.selected) renderCard(state.selected);
+    }
     $("#logout").hidden = !user;
     if (user) $("#logout button").title = `Ingelogd als ${user}`;
   } catch {}

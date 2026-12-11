@@ -1,0 +1,56 @@
+// Browsertest kalibratie per nozzle: nozzle toevoegen, wisselen, waarden en profiel-download volgen.
+const { chromium } = require('playwright');
+const OUT = process.env.SHOTS_DIR || 'shots/';
+const B = process.env.BASE_URL || 'http://localhost:8090';
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('dialog', d => d.accept());
+  const check = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
+  const statText = () => page.textContent('#card .stats');
+  await page.goto(B + '/f/F001'); await page.waitForSelector('.nozzle-row');
+  check('standaard 0.4 actief', (await page.textContent('.nz-chip.active')) === '0.4');
+  const base = await statText();
+  check('flow standaard 0,98', base.includes('0,98'), base);
+  await page.click('[data-nz-act="add"]'); await page.waitForSelector('#variant[open]');
+  await page.fill('#variant [name=nozzle]', '0,4');
+  await page.click('#variant button[type=submit]');
+  check('0.4 als variant geweigerd', (await page.textContent('#variant .err[data-for=nozzle]')).includes('standaard'));
+  await page.fill('#variant [name=nozzle]', '0,6');
+  check('voorbeeldwaarde = standaard', (await page.getAttribute('#variant [name=flow_ratio]', 'placeholder')) === '0.98');
+  await page.fill('#variant [name=flow_ratio]', '0,965');
+  await page.fill('#variant [name=max_volumetric_speed]', '24');
+  await page.click('#variant button[type=submit]');
+  await page.waitForSelector('#variant[open]', { state: 'detached' });
+  await page.waitForFunction(() => document.querySelector('.nz-chip.active')?.textContent === '0.6');
+  check('0.6 actief na opslaan', true);
+  const v = await statText();
+  check('flow 0,965 en max vol 24', v.includes('0,965') && v.includes('24'), v);
+  check('overige van 0.4', v.includes('0,035'));
+  check('uitleg eigen waarden', (await page.textContent('.nz-note')).includes('flow ratio'));
+  check('download voor 0.6', (await page.getAttribute('#download-profile', 'href')).includes('nozzle=0.6'));
+  await page.screenshot({ path: OUT + 'nozzle-card.png' });
+  // ander filament zonder 0.6: standaardwaarden + melding
+  await page.fill('#search', 'F002'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.hub-id')?.textContent === 'F002');
+  await page.waitForSelector('.nz-chip.missing.active');
+  check('F002: 0.6 zonder eigen waarden', (await page.textContent('.nz-note')).includes('Geen eigen waarden'));
+  await page.reload(); await page.waitForSelector('.nozzle-row');
+  check('keuze onthouden', (await page.textContent('.nz-chip.active')) === '0.6');
+  await page.click('[data-nz="0.4"]');
+  check('terug naar 0.4', (await page.textContent('.nz-chip.active')) === '0.4' && await page.locator('.nz-note').count() === 0);
+  // verwijderen
+  await page.goto(B + '/f/F001'); await page.waitForSelector('.nozzle-row');
+  await page.click('[data-nz="0.6"]');
+  await page.click('[data-nz-act="edit"]'); await page.waitForSelector('#variant[open]');
+  check('bewerken: waarde ingevuld', (await page.inputValue('#variant [name=flow_ratio]')) === '0.965');
+  await page.click('#variant [data-act="delete"]');
+  await page.waitForSelector('#variant[open]', { state: 'detached' });
+  await page.waitForSelector('.nz-chip.missing.active');
+  check('variant verwijderd', (await statText()).includes('0,98'));
+  check('geen JS-fouten', errors.length === 0, errors.join(' | '));
+  await browser.close();
+})();

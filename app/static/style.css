@@ -590,3 +590,23 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 /* spool in printer */
 .printer-badge { margin-left: auto; color: var(--focus); background: color-mix(in oklab, var(--focus) 10%, transparent); }
 .printer-badge .i { width: .85rem; height: .85rem; }
+
+/* nozzle-varianten */
+.nozzle-row { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; margin-top: 1rem; }
+.nz-label { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; font-weight: 600; color: var(--muted); margin-right: .15rem; }
+.nz-label .i { width: .9rem; height: .9rem; }
+.nz-chip {
+  font: 600 .8rem var(--font-mono); padding: .28rem .6rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-2); background: var(--surface); color: var(--fg-2);
+  display: inline-flex; align-items: center; gap: .2rem;
+}
+.nz-chip:hover { border-color: color-mix(in oklab, var(--fg) 30%, var(--line-2)); }
+.nz-chip.active { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
+.nz-chip.missing:not(.active) { border-style: dashed; color: var(--muted); }
+.nz-chip.missing.active { opacity: .8; }
+.nz-chip.add { padding: .28rem .4rem; }
+.nz-chip.add .i { width: .85rem; height: .85rem; }
+.nz-edit { margin-left: auto; }
+.nz-note { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; font-size: .78rem; color: var(--muted); }
+.nz-note .i { width: .9rem; height: .9rem; flex: none; }
+.editor-foot .push { flex: 1; }

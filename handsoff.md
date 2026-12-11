@@ -1350,3 +1350,47 @@ staat alleen in de documentatie en is niet in een echte HA-installatie getest.
 
 ### Next step
 Onderdeel 11d: instellingen per nozzle/printer.
+
+
+## Onderdeel 11d — kalibratie per nozzle (v1.7.0)
+
+### The goal
+Verschillende flow, PA en temperaturen per nozzle bijhouden en direct de juiste waarden zien.
+
+### Where things stand
+Klaar. 202 pytest-tests en 178 browserchecks (9 suites) zijn groen.
+
+### Files involved
+- `migrations/005_nozzle_variants.sql`: tabel `variants` (filament_id + nozzle als sleutel,
+  kalibratievelden, CASCADE).
+- `app/variants.py` (nieuw): `normalize_nozzle`, `VariantIn`, `VariantImport`, `variant_map`, `merged`.
+- `app/models.py`: `Filament.variants`.
+- `app/main.py`:
+  - `Settings.default_nozzle` (`DEFAULT_NOZZLE`);
+  - `/api/session` geeft `default_nozzle`;
+  - `PUT/DELETE /api/filaments/{id}/variants/{nozzle}`;
+  - profielroutes met `nozzle`;
+  - export/import van varianten.
+- `app/slicer.py`: `for_nozzle()`.
+- `app/transfer.py`: `VARIANTS_KEY`, `_plan_variants()`, vergelijking in `plan()`.
+- `app/static/nozzles.js` (nieuw): klasse `Nozzles` (chips, uitleg, bewerkdialoog).
+- `app/static/app.js`: `renderCard` toont samengevoegde waarden (`card0` blijft het origineel voor
+  bewerken); `variantSaved()`; `profileUrl` met nozzle; `renderCard(f, {animate})`.
+- `app/static/transfer.js`: zip met nozzle.
+- `app/static/index.html` (`#variant`), `style.css`, `icons.svg` (crosshair, info).
+- `tests/test_variants.py` (15 tests), `tests/e2e/nozzle.e2e.js`.
+- Bestaande tests: `variants` toegevoegd aan de lijst met alleen-lezen velden bij PUT.
+
+### What changed
+- **Varianten** bevatten alleen ingevulde waarden. De standaardnozzle kan geen variant zijn.
+- **Profielnaam** voor een andere nozzle: `<profiel> <nozzle>`. Heeft het filament nog geen eigen
+  waarden voor die nozzle, dan zegt de notitie in het profiel dat.
+
+### What failed + why
+- **Bestaande tests faalden:** het nieuwe uitvoerveld `variants` werd door tests teruggestuurd naar
+  PUT. `extra=forbid` weigerde dat.
+- **Kaart flitste bij wisselen van nozzle:** de inloop-animatie startte elke keer opnieuw. Bij
+  nozzlewissels staat die nu uit.
+
+### Next step
+Onderdeel 11e: kleur zoeken (dichtstbijzijnde filamenten op kleurverschil, ΔE).

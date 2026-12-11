@@ -158,13 +158,16 @@ class Filament(BaseModel):
     archived: bool
     calibrated: bool
     stock: Stock = Field(default_factory=Stock)
+    # Afwijkende kalibratie per nozzle: {"0.6": {"flow_ratio": 0.97, ...}}
+    variants: dict[str, dict[str, Any]] = Field(default_factory=dict)
     created_at: str
     updated_at: str
 
     @classmethod
-    def from_row(cls, row: Any, stock: Optional[Stock] = None) -> "Filament":
+    def from_row(cls, row: Any, stock: Optional[Stock] = None, variants: Optional[dict] = None) -> "Filament":
         d = dict(row)
         d["stock"] = stock or Stock()
+        d["variants"] = variants or {}
         d["extra_colors"] = json.loads(d["extra_colors"]) if d.get("extra_colors") else None
         d["archived"] = bool(d["archived"])
         d["calibrated"] = any(d.get(f) is not None for f in CALIBRATION_FIELDS)

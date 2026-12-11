@@ -88,7 +88,7 @@ def test_tag_follows_renamed_filament(client):
     make(client)
     client.post("/api/tags", json={"uid": "AABBCCDD", "filament_id": "F001"})
     body = client.get("/api/filaments/F001").json()
-    for k in ("photo", "calibrated", "stock", "created_at", "updated_at"):
+    for k in ("photo", "calibrated", "stock", "variants", "created_at", "updated_at"):
         body.pop(k)
     body["id"] = "F050"
     r = client.put("/api/filaments/F001", json=body)

@@ -72,7 +72,7 @@ def test_profiles_zip(client):
     make(client, **FULL)
     make(client, material="PLA", color_name="Wit", color_hex="#ffffff")
     f3 = make(client, material="PLA", color_name="Rood", color_hex="#ff0000", slicer_profile="Mijn/raar:profiel")
-    body = {k: v for k, v in f3.items() if k not in ("photo", "calibrated", "stock", "created_at", "updated_at")}
+    body = {k: v for k, v in f3.items() if k not in ("photo", "calibrated", "stock", "variants", "created_at", "updated_at")}
     body["archived"] = True
     client.put("/api/filaments/F003", json=body)
     r = client.get("/api/profiles.zip?slicer=orca")

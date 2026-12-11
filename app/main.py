@@ -20,7 +20,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, db, photos, spools, tags, transfer
+from . import __version__, auth, db, photos, spools, tags, transfer, variants
 from . import slicer as slicer_mod
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -58,6 +58,8 @@ class Settings:
     # Geheim voor een losse RFID-lezer (ESP32) die van buiten het thuisnetwerk scans stuurt.
     # In het thuisnetwerk is het niet nodig (daar is ook geen login nodig).
     scanner_token: Optional[str] = None
+    # Nozzle waarvoor de waarden op het filament zelf gelden; andere nozzles zijn varianten.
+    default_nozzle: str = variants.DEFAULT_NOZZLE
 
     @property
     def db_path(self) -> Path:
@@ -77,6 +79,7 @@ class Settings:
             session_days=int(os.environ.get("SESSION_DAYS") or 30),
             low_stock=int(os.environ.get("LOW_STOCK_GRAMS") or spools.DEFAULT_LOW_STOCK),
             scanner_token=os.environ.get("SCANNER_TOKEN") or None,
+            default_nozzle=variants.normalize_nozzle(os.environ.get("DEFAULT_NOZZLE") or variants.DEFAULT_NOZZLE),
         )
 
 
@@ -263,14 +266,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/session")
     def session(request: Request):
-        return {"user": request.state.user, "version": __version__, "build": build}
+        return {"user": request.state.user, "version": __version__, "build": build,
+                "default_nozzle": settings.default_nozzle}
 
     # ---------- helpers ----------
     def fetch(c, fid: str) -> Optional[Filament]:
         row = c.execute("SELECT * FROM filaments WHERE id = ?", (fid,)).fetchone()
         if not row:
             return None
-        return Filament.from_row(row, spools.stock_map(c, settings.low_stock, fid).get(fid))
+        return Filament.from_row(
+            row, spools.stock_map(c, settings.low_stock, fid).get(fid), variants.variant_map(c, fid).get(fid)
+        )
 
     def resolve_id(raw: str) -> str:
         fid = normalize_id(raw)
@@ -322,7 +328,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         sql += " ORDER BY id"
         with conn() as c:
             stock = spools.stock_map(c, settings.low_stock)
-            rows = [Filament.from_row(r, stock.get(r["id"])) for r in c.execute(sql, params).fetchall()]
+            vmap = variants.variant_map(c)
+            rows = [Filament.from_row(r, stock.get(r["id"]), vmap.get(r["id"])) for r in c.execute(sql, params).fetchall()]
         if sort == "hue":
             rows.sort(key=lambda f: (wheel_sort_key(f.color_hex), f.id))
         return rows
@@ -729,13 +736,56 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             target += f"?spool={tag.spool_id}"
         return RedirectResponse(target, status_code=303)
 
-    # ---------- slicerprofielen ----------
-    @app.get("/api/filaments/{fid}/profile.json")
-    def slicer_profile(fid: str, slicer: SlicerName = "orca"):
-        """Filamentprofiel om te importeren in OrcaSlicer / Bambu Studio / Anycubic Slicer Next."""
+    # ---------- kalibratie per nozzle ----------
+    def clean_nozzle(raw: Optional[str]) -> Optional[str]:
+        if raw is None or not raw.strip():
+            return None
+        try:
+            return variants.normalize_nozzle(raw)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+
+    @app.put("/api/filaments/{fid}/variants/{nozzle}", response_model=Filament)
+    def put_variant(fid: str, nozzle: str, data: variants.VariantIn):
+        """Afwijkende waarden voor een andere nozzle opslaan (leeg = zelfde als standaard)."""
+        nozzle = clean_nozzle(nozzle)
+        if nozzle is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nozzle ontbreekt")
+        if nozzle == settings.default_nozzle:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                f"{nozzle} is de standaardnozzle: pas de waarden van het filament zelf aan")
         with conn() as c:
             fid = require_filament(c, fid)
-            f = Filament.from_row(c.execute("SELECT * FROM filaments WHERE id = ?", (fid,)).fetchone()).model_dump(mode="json")
+            count = c.execute("SELECT COUNT(*) FROM variants WHERE filament_id = ? AND nozzle <> ?", (fid, nozzle)).fetchone()[0]
+            if count >= variants.MAX_VARIANTS:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Maximaal {variants.MAX_VARIANTS} nozzles per filament")
+            row = {**variants.to_row(data), "filament_id": fid, "nozzle": nozzle, "updated_at": _now()}
+            cols = ", ".join(row)
+            sets = ", ".join(f"{k} = excluded.{k}" for k in row if k not in ("filament_id", "nozzle"))
+            c.execute(
+                f"INSERT INTO variants ({cols}) VALUES ({', '.join(':' + k for k in row)})"
+                f" ON CONFLICT (filament_id, nozzle) DO UPDATE SET {sets}", row,
+            )
+            return fetch(c, fid)
+
+    @app.delete("/api/filaments/{fid}/variants/{nozzle}", response_model=Filament)
+    def delete_variant(fid: str, nozzle: str):
+        nozzle = clean_nozzle(nozzle)
+        with conn() as c:
+            fid = require_filament(c, fid)
+            if not c.execute("DELETE FROM variants WHERE filament_id = ? AND nozzle = ?", (fid, nozzle)).rowcount:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, f"Geen waarden voor nozzle {nozzle}")
+            return fetch(c, fid)
+
+    # ---------- slicerprofielen ----------
+    @app.get("/api/filaments/{fid}/profile.json")
+    def slicer_profile(fid: str, slicer: SlicerName = "orca", nozzle: Optional[str] = None):
+        """Filamentprofiel om te importeren in OrcaSlicer / Bambu Studio / Anycubic Slicer Next."""
+        nozzle = clean_nozzle(nozzle)
+        with conn() as c:
+            fid = require_filament(c, fid)
+            f = fetch(c, fid).model_dump(mode="json")
+        f = slicer_mod.for_nozzle(f, nozzle, settings.default_nozzle)
         name = slicer_mod.file_name(f)
         return Response(
             slicer_mod.dumps(slicer_mod.profile(f, slicer)), media_type="application/json; charset=utf-8",
@@ -743,11 +793,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         )
 
     @app.get("/api/profiles.zip")
-    def slicer_profiles(slicer: SlicerName = "orca", archived: bool = False):
+    def slicer_profiles(slicer: SlicerName = "orca", archived: bool = False, nozzle: Optional[str] = None):
         """Alle filamentprofielen in één zip (standaard zonder gearchiveerde)."""
+        nozzle = clean_nozzle(nozzle)
         with conn() as c:
-            rows = [Filament.from_row(r).model_dump(mode="json") for r in c.execute("SELECT * FROM filaments ORDER BY id")]
-        rows = [f for f in rows if archived or not f["archived"]]
+            vmap = variants.variant_map(c)
+            rows = [Filament.from_row(r, variants=vmap.get(r["id"])).model_dump(mode="json")
+                    for r in c.execute("SELECT * FROM filaments ORDER BY id")]
+        rows = [slicer_mod.for_nozzle(f, nozzle, settings.default_nozzle) for f in rows if archived or not f["archived"]]
         stamp = dt.date.today().isoformat()
         return Response(
             slicer_mod.bundle(rows, slicer), media_type="application/zip",
@@ -757,7 +810,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/api/export")
     def export(format: Literal["json", "csv"] = "json"):
         with conn() as c:
-            rows = [Filament.from_row(r).model_dump() for r in c.execute("SELECT * FROM filaments ORDER BY id")]
+            vmap = variants.variant_map(c)
+            rows = [Filament.from_row(r, variants=vmap.get(r["id"])).model_dump(mode="json")
+                    for r in c.execute("SELECT * FROM filaments ORDER BY id")]
             spool_map = all_spools(c)
             tag_map = all_filament_tags(c)
         for r in rows:
@@ -792,6 +847,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             result = transfer.plan(
                 rows, columns, existing, highest + 1, first_line=2 if fmt == "csv" else 1,
                 existing_spools=all_spools(c), existing_tags=all_filament_tags(c),
+                existing_variants=variants.variant_map(c),
             )
             if not dry_run:
                 now = _now()
@@ -834,6 +890,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                             )
                             for uid in uids:
                                 put_tag(c, uid, None, cur.lastrowid, now)
+                    if r.get("variants") is not None:
+                        c.execute("DELETE FROM variants WHERE filament_id = ?", (r["id"],))
+                        for nozzle, vals in r["variants"].items():
+                            vrow = {**{k: vals.get(k) for k in variants.VARIANT_FIELDS},
+                                    "filament_id": r["id"], "nozzle": nozzle, "updated_at": now}
+                            c.execute(f"INSERT INTO variants ({', '.join(vrow)}) VALUES ({', '.join(':' + k for k in vrow)})", vrow)
                     if r.get("tags") is not None:
                         c.execute("DELETE FROM tags WHERE filament_id = ?", (r["id"],))
                         for uid in r["tags"]:
@@ -842,6 +904,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             r.pop("values", None)
             r.pop("spools", None)
             r.pop("tags", None)
+            r.pop("variants", None)
         result["format"] = fmt
         result["dry_run"] = dry_run
         return result

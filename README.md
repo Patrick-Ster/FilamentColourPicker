@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.6.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.7.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -95,6 +95,7 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 | `AUTH_PASSWORD` | — | wachtwoord; **leeg = toegang van buitenaf geweigerd** |
 | `AUTH_MODE` | `external` | `external`: login alleen van buitenaf · `always`: altijd · `off`: nooit |
 | `SCANNER_TOKEN` | — | geheim voor apparaten die **van buitenaf** `/api/scan` (RFID-lezer) of `/api/usage` (Home Assistant) aanroepen (header `X-Scanner-Token`); in het thuisnetwerk niet nodig |
+| `DEFAULT_NOZZLE` | `0.4` | nozzle waarvoor de waarden op het filament zelf gelden; andere nozzles zijn varianten |
 | `LOW_STOCK_GRAMS` | `150` | onder dit restant (in gram, alle spools samen) telt een filament als "bijna op" |
 | `SESSION_DAYS` | `30` | hoe lang "Ingelogd blijven" geldig is |
 | `SESSION_SECRET` | willekeurig | sleutel voor sessiecookies (anders bewaard in `/data/session_secret`) |
@@ -151,6 +152,18 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+## Kalibratie per nozzle
+
+Flow en pressure advance verschillen per nozzle. De waarden op het filament gelden voor de
+standaardnozzle (`DEFAULT_NOZZLE`, standaard 0.4). Op de kaart staat de rij **Nozzle**: **+** voegt
+een andere nozzle toe (0.6, 0.2, "0.4 HF", …) met alleen de waarden die daarvoor anders zijn; lege
+velden nemen de standaard over (je ziet die als grijs voorbeeld).
+
+De gekozen nozzle geldt voor alle filamenten en wordt per browser onthouden. Tegels tonen de waarden
+voor die nozzle, met eronder welke eigen waarden het zijn. Heeft een filament nog geen waarden voor de
+gekozen nozzle, dan zie je de standaardwaarden met een melding. Slicerprofielen volgen de keuze: het
+profiel heet dan `F012 … 0.6`. Varianten gaan mee in de JSON-back-up (`variants`).
 
 ## Printer en automatisch verbruik
 

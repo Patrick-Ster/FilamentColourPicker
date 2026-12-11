@@ -33,6 +33,7 @@ from pydantic import ValidationError
 
 from .models import FilamentIn, default_profile, normalize_id
 from .tags import normalize_uid
+from .variants import MAX_VARIANTS, VARIANT_FIELDS, VariantImport, to_row as variant_row
 from .spools import SPOOL_FIELDS, SpoolImport, normalize as normalize_spool, summary as spool_summary
 
 FIELDS = [
@@ -49,6 +50,7 @@ NUMBER_FIELDS = {
 KNOWN_READONLY = {"photo", "calibrated", "stock", "created_at", "updated_at"}
 SPOOLS_KEY = "spools"
 TAGS_KEY = "tags"   # NFC-tag-ID's: op het filament (sample) en per spool
+VARIANTS_KEY = "variants"  # kalibratie per nozzle
 MAX_TAGS = 20
 MAX_SPOOLS = 50
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -62,7 +64,7 @@ FIELD_LABELS = {
     "retraction_length": "retractielengte", "retraction_speed": "retractiesnelheid",
     "max_volumetric_speed": "max volumetric speed", "dry_temp": "droogtemperatuur",
     "dry_hours": "droogduur", "calibrated_at": "kalibratiedatum", "notes": "notities",
-    "archived": "gearchiveerd", "spools": "voorraad", "tags": "NFC-tags",
+    "archived": "gearchiveerd", "spools": "voorraad", "tags": "NFC-tags", "variants": "nozzles",
 }
 
 
@@ -92,6 +94,9 @@ def export_json(filaments: list[dict]) -> str:
             row[SPOOLS_KEY] = f[SPOOLS_KEY]
         if TAGS_KEY in f:
             row[TAGS_KEY] = f[TAGS_KEY]
+        if f.get(VARIANTS_KEY):
+            # lijst i.p.v. dict: leesbaarder en makkelijker met de hand te bewerken
+            row[VARIANTS_KEY] = [{"nozzle": n, **v} for n, v in f[VARIANTS_KEY].items()]
         rows.append(row)
     doc = {
         "version": 1,
@@ -233,6 +238,32 @@ def _plan_tags(value: Any, where: str) -> tuple[Optional[list[str]], list[str]]:
     return sorted(out), []
 
 
+def _plan_variants(value: Any) -> tuple[Optional[dict[str, dict]], list[str]]:
+    """[{nozzle, flow_ratio, …}] → {nozzle → ingevulde waarden}."""
+    if value is None:
+        return {}, []
+    if isinstance(value, dict):  # ook {"0.6": {...}} accepteren
+        value = [{"nozzle": k, **(v or {})} for k, v in value.items()]
+    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value) or len(value) > MAX_VARIANTS:
+        return None, [f"nozzles: lijst met maximaal {MAX_VARIANTS} nozzles"]
+    out, errors = {}, []
+    for n, item in enumerate(value, start=1):
+        try:
+            model = VariantImport(**item)
+        except ValidationError as exc:
+            errors.extend(f"nozzle {item.get('nozzle', n)}: {_error_text(e)}" for e in exc.errors())
+            continue
+        if model.nozzle in out:
+            errors.append(f"nozzle {model.nozzle} staat dubbel")
+            continue
+        out[model.nozzle] = {k: v for k, v in variant_row(model).items() if v is not None}
+    return (None, errors) if errors else (out, [])
+
+
+def _variants_text(v: dict[str, dict]) -> str:
+    return ", ".join(f"{n} ({len(vals)} waarden)" for n, vals in v.items()) or "—"
+
+
 def _plan_spools(value: Any) -> tuple[Optional[list[dict]], list[str]]:
     """Valideer de spools-lijst van één filament. Geeft (genormaliseerde lijst, fouten)."""
     if value is None:
@@ -275,12 +306,14 @@ def plan(
     rows: list[dict], columns: list[str], existing: dict[str, dict], first_free: int, first_line: int = 2,
     existing_spools: Optional[dict[str, list[dict]]] = None,
     existing_tags: Optional[dict[str, list[str]]] = None,
+    existing_variants: Optional[dict[str, dict[str, dict]]] = None,
 ) -> dict:
     """Bepaal per regel wat er zou gebeuren. `existing`: id → databaserij (dict)."""
     existing_spools = existing_spools or {}
     existing_tags = existing_tags or {}
+    existing_variants = existing_variants or {}
     known = [c for c in columns if c in FIELDS]
-    ignored = [c for c in columns if c not in FIELDS and c not in KNOWN_READONLY and c not in (SPOOLS_KEY, TAGS_KEY)]
+    ignored = [c for c in columns if c not in FIELDS and c not in KNOWN_READONLY and c not in (SPOOLS_KEY, TAGS_KEY, VARIANTS_KEY)]
     warnings = []
     if ignored:
         warnings.append("Onbekende kolommen genegeerd: " + ", ".join(ignored))
@@ -345,6 +378,10 @@ def plan(
         if TAGS_KEY in raw:
             new_tags, tag_errors = _plan_tags(raw[TAGS_KEY], "filament")
             spool_errors = spool_errors + tag_errors
+        new_variants = None
+        if VARIANTS_KEY in raw:
+            new_variants, variant_errors = _plan_variants(raw[VARIANTS_KEY])
+            spool_errors = spool_errors + variant_errors
         try:
             model = FilamentIn(**merged)
             if spool_errors:
@@ -402,6 +439,16 @@ def plan(
                     result["changes"].append({
                         "field": TAGS_KEY, "label": FIELD_LABELS[TAGS_KEY],
                         "old": ", ".join(old_tags) or "—", "new": ", ".join(new_tags) or "—",
+                    })
+        if new_variants is not None:
+            old_variants = existing_variants.get(fid, {})
+            if new_variants != old_variants or not current:
+                result["variants"] = new_variants
+                if current and new_variants != old_variants:
+                    result["action"] = "changed"
+                    result["changes"].append({
+                        "field": VARIANTS_KEY, "label": FIELD_LABELS[VARIANTS_KEY],
+                        "old": _variants_text(old_variants), "new": _variants_text(new_variants),
                     })
         result["name"] = f"{values['brand']} {values['material']} {values['color_name']}"
         results.append(result)

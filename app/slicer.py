@@ -106,12 +106,24 @@ def profile(f: dict, slicer: str = "orca") -> dict:
     if f.get("max_volumetric_speed") is not None:
         p["filament_max_volumetric_speed"] = _s(float(f["max_volumetric_speed"]))
     notes = [f"Filament-wiel {f['id']}"]
+    if f.get("_nozzle"):
+        notes.append(f"nozzle {f['_nozzle']}" + ("" if f.get("_nozzle_own") else " (waarden van de standaardnozzle)"))
     if f.get("calibrated_at"):
         notes.append(f"gekalibreerd {f['calibrated_at']}")
     if f.get("notes"):
         notes.append(str(f["notes"]))
     p["filament_notes"] = [" · ".join(notes)]
     return p
+
+
+def for_nozzle(f: dict, nozzle: Optional[str], default_nozzle: str) -> dict:
+    """Waarden voor een andere nozzle: variant over de standaardwaarden, naam met de nozzle erachter."""
+    if not nozzle or nozzle == default_nozzle:
+        return f
+    variant = (f.get("variants") or {}).get(nozzle) or {}
+    base = f.get("slicer_profile") or f"{f['id']} {f['brand']} {f['material']} {f['color_name']}"
+    return {**f, **variant, "slicer_profile": f"{base} {nozzle}", "_nozzle": nozzle,
+            "_nozzle_own": bool(variant)}
 
 
 def file_name(f: dict) -> str:
