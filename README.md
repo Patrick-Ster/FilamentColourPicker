@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.4.1 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.5.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -151,6 +151,23 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+## Slicerprofielen
+
+De app maakt filamentprofielen voor **OrcaSlicer**, **Bambu Studio** en **Anycubic Slicer Next** met je
+gekalibreerde waarden: nozzle (eerste laag / overige), bed (alle plaattypen), flow ratio, pressure
+advance, retractielengte en -snelheid, max volumetric speed, merk, type en kleur. Velden die je niet
+hebt ingevuld komen uit het algemene profiel van de slicer (`Generic PETG @System` in Orca,
+`Generic PETG` in Bambu/Anycubic); het type wordt afgeleid uit het materiaal (PLA silk, PETG-CF, …).
+De profielnaam is de naam uit het veld "Slicerprofiel", zodat hij overeenkomt met wat je kopieert.
+
+- **Eén filament:** downloadknop naast **Kopieer** op de kaart.
+- **Alles:** **Import/export → Slicerprofielen**, kies de slicer, **Alle profielen (zip)**
+  (gearchiveerde filamenten tellen niet mee). Pak de zip uit.
+- **In de slicer:** *Bestand → Importeren → Configuraties importeren* en kies de JSON-bestanden.
+  De profielen zijn voor alle printers zichtbaar.
+
+API: `GET /api/filaments/F012/profile.json?slicer=orca|bambu|anycubic`, `GET /api/profiles.zip?slicer=…`.
 
 ## RFID/NFC-tags
 

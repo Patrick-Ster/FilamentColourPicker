@@ -1,0 +1,30 @@
+// Browsertest slicerprofielen: downloadknop op de kaart, slicerkeuze en zip in Import/export.
+const { chromium } = require('playwright');
+const OUT = process.env.SHOTS_DIR || 'shots/';
+const B = process.env.BASE_URL || 'http://localhost:8090';
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 860 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const check = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
+  await page.evaluate(() => 0);
+  await page.goto(B + '/f/F001'); await page.waitForSelector('#download-profile');
+  check('downloadknop: standaard OrcaSlicer', (await page.getAttribute('#download-profile', 'href')).endsWith('slicer=orca'));
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#download-profile')]);
+  const body = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
+  check('download: profiel met naam', dl.suggestedFilename().endsWith('.json') && body.type === 'filament' && body.name.startsWith('F001'), dl.suggestedFilename());
+  await page.click('#transfer-btn'); await page.waitForSelector('#transfer[open]');
+  await page.selectOption('#transfer select[name=slicer]', 'bambu');
+  check('zip-link volgt keuze', (await page.getAttribute('[data-act=profiles]', 'href')) === '/api/profiles.zip?slicer=bambu');
+  check('kaartknop volgt keuze', (await page.getAttribute('#download-profile', 'href')).endsWith('slicer=bambu'));
+  await page.screenshot({ path: OUT + 'slicer-transfer.png' });
+  const [zip] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=profiles]')]);
+  check('zip gedownload', zip.suggestedFilename().startsWith('filamentprofielen-bambu') && zip.suggestedFilename().endsWith('.zip'), zip.suggestedFilename());
+  await page.keyboard.press('Escape');
+  await page.reload(); await page.waitForSelector('#download-profile');
+  check('keuze onthouden', (await page.getAttribute('#download-profile', 'href')).endsWith('slicer=bambu'));
+  check('geen JS-fouten', errors.length === 0, errors.join(' | '));
+  await browser.close();
+})();

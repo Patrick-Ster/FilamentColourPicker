@@ -289,6 +289,8 @@ function renderCard(f) {
     </div>
     <div class="profile">
       <div><span class="label">Slicerprofiel</span><code id="profile-name">${esc(f.slicer_profile || "—")}</code></div>
+      <a class="btn icon-only" id="download-profile" href="${profileUrl(f)}" download
+         title="Profiel downloaden voor ${SLICERS[slicerPref()]} (kies de slicer bij Import/export)" aria-label="Slicerprofiel downloaden">${icon("download")}</a>
       <button type="button" class="btn primary" id="copy-profile" ${f.slicer_profile ? "" : "disabled"}>${icon("copy")}Kopieer</button>
     </div>
     ${statsBlock(stats)}
@@ -314,6 +316,14 @@ function renderCard(f) {
   stock.renderInto($("#stock-section"), f).then(() => flashSpool());
   tags.renderInto($("#tag-section"), f);
 }
+
+// ---------- slicerprofielen ----------
+export const SLICERS = { orca: "OrcaSlicer", bambu: "Bambu Studio", anycubic: "Anycubic Slicer Next" };
+export function slicerPref() {
+  const v = localStorage.getItem("slicer");
+  return v in SLICERS ? v : "orca";
+}
+const profileUrl = (f) => `/api/filaments/${encodeURIComponent(f.id)}/profile.json?slicer=${slicerPref()}`;
 
 // ---------- RFID/NFC ----------
 // Gescande tag: draai het wiel naar het filament en laat bij een spooltag die spool oplichten.

@@ -38,6 +38,21 @@ export class Transfer {
             </div>
           </section>
           <section>
+            <h3>Slicerprofielen</h3>
+            <p class="hint-text">Filamentprofielen met je gekalibreerde waarden (temperaturen, flow, pressure advance,
+              retractie, max volumetric speed). Lege velden komen uit het algemene profiel van de slicer.
+              Importeren: <em>Bestand → Importeren → Configuraties importeren</em> (pak de zip eerst uit), of per filament met
+              de downloadknop op de kaart.</p>
+            <div class="photo-actions slicer-actions">
+              <select name="slicer" aria-label="Slicer">
+                <option value="orca">OrcaSlicer</option>
+                <option value="bambu">Bambu Studio</option>
+                <option value="anycubic">Anycubic Slicer Next</option>
+              </select>
+              <a class="btn" data-act="profiles" download>${icon("download")}Alle profielen (zip)</a>
+            </div>
+          </section>
+          <section>
             <h3>Importeren</h3>
             <p class="hint-text">CSV of JSON. Je ziet eerst wat er verandert; pas na <em>Importeren</em> wordt er iets opgeslagen.
               Bestaande ID's worden bijgewerkt, kolommen die ontbreken blijven ongemoeid, regels zonder ID krijgen een nieuw nummer.
@@ -56,6 +71,17 @@ export class Transfer {
           <button type="button" class="btn primary" data-act="apply" hidden>Importeren</button>
         </footer>
       </div>`;
+    const sel = this.dialog.querySelector('select[name="slicer"]');
+    const zip = this.dialog.querySelector('[data-act="profiles"]');
+    const setSlicer = () => {
+      localStorage.setItem("slicer", sel.value);
+      zip.href = `/api/profiles.zip?slicer=${sel.value}`;
+      const dl = document.getElementById("download-profile");
+      if (dl) dl.href = dl.href.replace(/slicer=\w+/, `slicer=${sel.value}`);
+    };
+    sel.value = ["orca", "bambu", "anycubic"].includes(localStorage.getItem("slicer")) ? localStorage.getItem("slicer") : "orca";
+    sel.addEventListener("change", setSlicer);
+    setSlicer();
     this.preview = this.dialog.querySelector(".preview");
     this.applyBtn = this.dialog.querySelector('[data-act="apply"]');
     this.dialog.querySelector('input[type="file"]').addEventListener("change", (e) => {

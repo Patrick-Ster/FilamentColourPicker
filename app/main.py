@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, auth, db, photos, spools, tags, transfer
+from . import slicer as slicer_mod
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
 from .spools import Spool, SpoolIn, UseIn, WeighIn
@@ -33,6 +34,7 @@ BUILD_FILE = Path(__file__).resolve().parent / "BUILD"
 PUBLIC_PATHS = {"/healthz", "/login", "/static/manifest.webmanifest", "/favicon.ico"}
 PUBLIC_PREFIXES = ("/static/icons/", "/static/fonts/")
 log = logging.getLogger("filament-wiel")
+SlicerName = Literal["orca", "bambu", "anycubic"]
 
 COLUMNS = (
     "id", "brand", "material", "color_name", "color_hex", "extra_colors", "finish",
@@ -619,6 +621,31 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if tag.spool_id is not None:
             target += f"?spool={tag.spool_id}"
         return RedirectResponse(target, status_code=303)
+
+    # ---------- slicerprofielen ----------
+    @app.get("/api/filaments/{fid}/profile.json")
+    def slicer_profile(fid: str, slicer: SlicerName = "orca"):
+        """Filamentprofiel om te importeren in OrcaSlicer / Bambu Studio / Anycubic Slicer Next."""
+        with conn() as c:
+            fid = require_filament(c, fid)
+            f = Filament.from_row(c.execute("SELECT * FROM filaments WHERE id = ?", (fid,)).fetchone()).model_dump(mode="json")
+        name = slicer_mod.file_name(f)
+        return Response(
+            slicer_mod.dumps(slicer_mod.profile(f, slicer)), media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/profiles.zip")
+    def slicer_profiles(slicer: SlicerName = "orca", archived: bool = False):
+        """Alle filamentprofielen in één zip (standaard zonder gearchiveerde)."""
+        with conn() as c:
+            rows = [Filament.from_row(r).model_dump(mode="json") for r in c.execute("SELECT * FROM filaments ORDER BY id")]
+        rows = [f for f in rows if archived or not f["archived"]]
+        stamp = dt.date.today().isoformat()
+        return Response(
+            slicer_mod.bundle(rows, slicer), media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="filamentprofielen-{slicer}-{stamp}.zip"', "Cache-Control": "no-store"},
+        )
 
     @app.get("/api/export")
     def export(format: Literal["json", "csv"] = "json"):

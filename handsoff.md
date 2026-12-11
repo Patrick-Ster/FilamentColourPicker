@@ -1266,3 +1266,41 @@ Niets.
 
 ### Next step
 Onderdeel 11b: slicerprofielen exporteren (OrcaSlicer / Bambu Studio / Anycubic Slicer Next).
+
+
+## Onderdeel 11b — slicerprofielen exporteren (v1.5.0)
+
+### The goal
+Gekalibreerde waarden niet meer overtypen: profielen downloaden en importeren in de slicer.
+
+### Where things stand
+Klaar. 175 pytest-tests en 152 browserchecks (7 suites) zijn groen. Niet getest: importeren in een
+echte OrcaSlicer, Bambu Studio of Anycubic Slicer Next (die draaien niet in deze omgeving).
+
+### Files involved
+- `app/slicer.py` (nieuw): `material_type()`, `base_profile()`, `profile()`, `file_name()`,
+  `bundle()`.
+- `app/main.py`: `GET /api/filaments/{id}/profile.json`, `GET /api/profiles.zip`; `SlicerName`.
+- `app/static/app.js`: downloadknop `#download-profile`, `SLICERS`, `slicerPref()`.
+- `app/static/transfer.js`: sectie Slicerprofielen (keuze slicer in localStorage, zip-link).
+- `app/static/style.css`.
+- `tests/test_slicer.py` (20 tests), `tests/e2e/slicer.e2e.js`, `scripts/e2e.sh`.
+
+### What changed
+- **Formaat:** het gebruikersprofiel heeft `"from": "User"` en `"inherits"` verwijst naar het
+  algemene profiel van het materiaal. Waarden staan als lijsten met strings. Alleen ingevulde
+  velden worden overschreven.
+- **Bed:** de bedtemperatuur gaat naar de plaattypen hot, textured en engineering, en voor
+  PLA-achtigen ook naar de koele plaat.
+- **Notitie:** `filament_notes` bevat het ID, de kalibratiedatum en de notities.
+
+### What failed + why
+- **500-fout bij Literal-parameter:** het type stond lokaal in `create_app`. Door
+  `from __future__ import annotations` kon FastAPI de stringannotatie dan niet oplossen. Het type
+  staat nu op moduleniveau.
+- **Risico:** de namen van de basisprofielen (`Generic X @System` / `Generic X`) zijn gebaseerd op de
+  OrcaSlicer-documentatie en de naamgeving van Bambu. Bestaat een basis niet in de geïnstalleerde
+  slicer, dan kan de import een waarschuwing geven.
+
+### Next step
+Onderdeel 11c: verbruik automatisch aftrekken via Home Assistant (spool "in de printer").

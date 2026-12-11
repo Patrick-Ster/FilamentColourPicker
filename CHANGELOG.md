@@ -2,6 +2,11 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.5.0 — 2026-12-11
+- Slicerprofielen exporteren voor OrcaSlicer, Bambu Studio en Anycubic Slicer Next: per filament
+  (downloadknop op de kaart) of alles als zip (Import/export). Bevat temperaturen, flow, pressure
+  advance, retractie, max volumetric speed; erft de rest van het algemene profiel van het materiaal.
+
 ## 1.4.1 — 2026-12-11
 - NFC-tags in de JSON-back-up: `tags` per filament en per spool. Import zet ze terug (ook in een lege
   database) en toont wijzigingen als "NFC-tags" in de voorvertoning. Oudere back-ups zonder tags laten
