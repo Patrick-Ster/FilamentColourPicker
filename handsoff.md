@@ -1999,7 +1999,7 @@ Niet getest:
   - vóór terugzetten en vóór import (de laatste 5 van elk blijven).
 - **Terugzetten:**
   - controles: zip, aanwezigheid van `filaments.db`, `integrity_check`, de juiste tabellen, schema niet nieuwer dan de app, grens op de uitgepakte grootte;
-  - eerst een veiligheidskopie, dan de inhaltsoverdracht via de backup-API in de draaiende database, migraties en foto's vervangen;
+  - eerst een veiligheidskopie, dan de inhoud overzetten via de backup-API in de draaiende database, migraties en foto's vervangen;
   - alleen foto-namen die aan het patroon `F###-xxxxxxxx.jpg` voldoen; paden met `../` worden genegeerd;
   - andere open vensters krijgen een SSE-event en laden opnieuw.
 - **Waarschuwingen:**
