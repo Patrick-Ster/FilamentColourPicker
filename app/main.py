@@ -497,12 +497,31 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     # ---------- export / import ----------
     def all_spools(c) -> dict[str, list[dict]]:
+        spool_tags: dict[int, list[str]] = {}
+        for t in c.execute("SELECT uid, spool_id FROM tags WHERE spool_id IS NOT NULL ORDER BY uid"):
+            spool_tags.setdefault(t["spool_id"], []).append(t["uid"])
         out: dict[str, list[dict]] = {}
         for r in c.execute(f"SELECT * FROM spools ORDER BY filament_id, {SPOOL_ORDER}"):
-            out.setdefault(r["filament_id"], []).append({k: r[k] for k in spools.SPOOL_FIELDS})
+            row = {k: r[k] for k in spools.SPOOL_FIELDS}
+            row[transfer.TAGS_KEY] = spool_tags.get(r["id"], [])
+            out.setdefault(r["filament_id"], []).append(row)
+        return out
+
+    def all_filament_tags(c) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for t in c.execute("SELECT uid, filament_id FROM tags WHERE filament_id IS NOT NULL ORDER BY uid"):
+            out.setdefault(t["filament_id"], []).append(t["uid"])
         return out
 
     # ---------- RFID/NFC-tags ----------
+    def put_tag(c, uid: str, fid: Optional[str], sid: Optional[int], now: str) -> None:
+        """Tag (opnieuw) koppelen; een tag die elders zat verhuist."""
+        c.execute(
+            "INSERT INTO tags (uid, filament_id, spool_id, created_at) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT (uid) DO UPDATE SET filament_id = excluded.filament_id, spool_id = excluded.spool_id",
+            (uid, fid, sid, now),
+        )
+
     def tag_or_404(c, uid: str) -> tags.Tag:
         tag = tags.resolve(c, uid)
         if not tag:
@@ -533,11 +552,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             fid = require_filament(c, data.filament_id) if data.filament_id is not None else None
             if data.spool_id is not None:
                 fetch_spool(c, data.spool_id)
-            c.execute(
-                "INSERT INTO tags (uid, filament_id, spool_id, created_at) VALUES (?, ?, ?, ?)"
-                " ON CONFLICT (uid) DO UPDATE SET filament_id = excluded.filament_id, spool_id = excluded.spool_id",
-                (data.uid, fid, data.spool_id, _now()),
-            )
+            put_tag(c, data.uid, fid, data.spool_id, _now())
             return tag_or_404(c, data.uid)
 
     @app.delete("/api/tags/{uid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -610,8 +625,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         with conn() as c:
             rows = [Filament.from_row(r).model_dump() for r in c.execute("SELECT * FROM filaments ORDER BY id")]
             spool_map = all_spools(c)
+            tag_map = all_filament_tags(c)
         for r in rows:
             r["spools"] = spool_map.get(r["id"], [])
+            r["tags"] = tag_map.get(r["id"], [])
         stamp = dt.date.today().isoformat()
         if format == "csv":
             body, media = transfer.export_csv(rows), "text/csv; charset=utf-8"
@@ -640,7 +657,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             highest = max((int(i[1:]) for i in existing), default=0)
             result = transfer.plan(
                 rows, columns, existing, highest + 1, first_line=2 if fmt == "csv" else 1,
-                existing_spools=all_spools(c),
+                existing_spools=all_spools(c), existing_tags=all_filament_tags(c),
             )
             if not dry_run:
                 now = _now()
@@ -672,18 +689,25 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                         ]
                         c.execute("DELETE FROM spools WHERE filament_id = ?", (r["id"],))
                         for i, sp in enumerate(r["spools"]):
+                            sp = dict(sp)
+                            # Tags uit het bestand; oudere back-ups zonder tags: de vorige op deze plek.
+                            uids = sp.pop(transfer.TAGS_KEY, None)
+                            if uids is None:
+                                uids = old_tags[i] if i < len(old_tags) else []
                             sv = {**sp, "filament_id": r["id"], "created_at": now, "updated_at": now}
                             cur = c.execute(
                                 f"INSERT INTO spools ({', '.join(sv)}) VALUES ({', '.join(':' + k for k in sv)})", sv
                             )
-                            for uid in old_tags[i] if i < len(old_tags) else []:
-                                c.execute(
-                                    "INSERT INTO tags (uid, spool_id, created_at) VALUES (?, ?, ?)",
-                                    (uid, cur.lastrowid, now),
-                                )
+                            for uid in uids:
+                                put_tag(c, uid, None, cur.lastrowid, now)
+                    if r.get("tags") is not None:
+                        c.execute("DELETE FROM tags WHERE filament_id = ?", (r["id"],))
+                        for uid in r["tags"]:
+                            put_tag(c, uid, r["id"], None, now)
         for r in result["rows"]:
             r.pop("values", None)
             r.pop("spools", None)
+            r.pop("tags", None)
         result["format"] = fmt
         result["dry_run"] = dry_run
         return result

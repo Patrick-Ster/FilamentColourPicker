@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.4.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.4.1 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -185,8 +185,9 @@ Zelf testen zonder lezer (vanuit het thuisnetwerk):
 curl -X POST http://<server>:8090/api/scan -H 'Content-Type: application/json' -d '{"uid":"04:A2:1B:7C"}'
 ```
 
-**Back-up:** tags zitten in de database (`filaments.db`), niet in de JSON/CSV-export. Een import
-van een eigen JSON-back-up houdt spooltags vast aan de spool op dezelfde plek in de lijst.
+**Back-up:** tags gaan mee in de JSON-export (`tags` per filament en per spool) en worden bij een
+import teruggezet; een tag die in het bestand ergens anders hoort, verhuist. Een oudere back-up zonder
+tags laat de bestaande tags staan. De CSV-export bevat geen tags.
 
 ## Import en export
 

@@ -2,6 +2,11 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.4.1 — 2026-12-11
+- NFC-tags in de JSON-back-up: `tags` per filament en per spool. Import zet ze terug (ook in een lege
+  database) en toont wijzigingen als "NFC-tags" in de voorvertoning. Oudere back-ups zonder tags laten
+  bestaande tags ongemoeid.
+
 ## 1.4.0 — 2026-12-11
 - RFID/NFC-tags. Een tag hoort bij een filament (sample) of bij een spool. Scannen toont direct het
   filament en draait het wiel ernaartoe; bij een spooltag licht de spool op.

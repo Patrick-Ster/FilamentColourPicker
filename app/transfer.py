@@ -32,6 +32,7 @@ from typing import Any, Optional
 from pydantic import ValidationError
 
 from .models import FilamentIn, default_profile, normalize_id
+from .tags import normalize_uid
 from .spools import SPOOL_FIELDS, SpoolImport, normalize as normalize_spool, summary as spool_summary
 
 FIELDS = [
@@ -47,6 +48,8 @@ NUMBER_FIELDS = {
 # Alleen-lezen velden uit een eigen export: stil negeren.
 KNOWN_READONLY = {"photo", "calibrated", "stock", "created_at", "updated_at"}
 SPOOLS_KEY = "spools"
+TAGS_KEY = "tags"   # NFC-tag-ID's: op het filament (sample) en per spool
+MAX_TAGS = 20
 MAX_SPOOLS = 50
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 2000
@@ -59,7 +62,7 @@ FIELD_LABELS = {
     "retraction_length": "retractielengte", "retraction_speed": "retractiesnelheid",
     "max_volumetric_speed": "max volumetric speed", "dry_temp": "droogtemperatuur",
     "dry_hours": "droogduur", "calibrated_at": "kalibratiedatum", "notes": "notities",
-    "archived": "gearchiveerd", "spools": "voorraad",
+    "archived": "gearchiveerd", "spools": "voorraad", "tags": "NFC-tags",
 }
 
 
@@ -87,6 +90,8 @@ def export_json(filaments: list[dict]) -> str:
         row = {k: f.get(k) for k in keys}
         if SPOOLS_KEY in f:
             row[SPOOLS_KEY] = f[SPOOLS_KEY]
+        if TAGS_KEY in f:
+            row[TAGS_KEY] = f[TAGS_KEY]
         rows.append(row)
     doc = {
         "version": 1,
@@ -213,6 +218,21 @@ def _display(key: str, value: Any) -> Any:
     return value
 
 
+def _plan_tags(value: Any, where: str) -> tuple[Optional[list[str]], list[str]]:
+    """Lijst met tag-ID's controleren en normaliseren (gesorteerd, zonder dubbele)."""
+    if value is None:
+        return [], []
+    if not isinstance(value, list) or len(value) > MAX_TAGS:
+        return None, [f"{where}: tags moet een lijst met maximaal {MAX_TAGS} ID's zijn"]
+    out = set()
+    for v in value:
+        try:
+            out.add(normalize_uid(v))
+        except ValueError:
+            return None, [f"{where}: ongeldig tag-ID {v!r}"]
+    return sorted(out), []
+
+
 def _plan_spools(value: Any) -> tuple[Optional[list[dict]], list[str]]:
     """Valideer de spools-lijst van één filament. Geeft (genormaliseerde lijst, fouten)."""
     if value is None:
@@ -223,6 +243,13 @@ def _plan_spools(value: Any) -> tuple[Optional[list[dict]], list[str]]:
         return None, [f"voorraad: maximaal {MAX_SPOOLS} spools"]
     out, errors = [], []
     for n, item in enumerate(value, start=1):
+        item = dict(item)
+        tag_list = None
+        if TAGS_KEY in item:
+            tag_list, tag_errors = _plan_tags(item.pop(TAGS_KEY), f"spool {n}")
+            if tag_errors:
+                errors.extend(tag_errors)
+                continue
         try:
             model = SpoolImport(**item)
         except ValidationError as exc:
@@ -230,7 +257,10 @@ def _plan_spools(value: Any) -> tuple[Optional[list[dict]], list[str]]:
             continue
         values = normalize_spool(model)
         values["weighed_at"] = model.weighed_at
-        out.append({k: values.get(k) for k in SPOOL_FIELDS})
+        row = {k: values.get(k) for k in SPOOL_FIELDS}
+        if tag_list is not None:
+            row[TAGS_KEY] = tag_list
+        out.append(row)
     return (None, errors) if errors else (out, [])
 
 
@@ -244,11 +274,13 @@ SPOOL_LABELS = {
 def plan(
     rows: list[dict], columns: list[str], existing: dict[str, dict], first_free: int, first_line: int = 2,
     existing_spools: Optional[dict[str, list[dict]]] = None,
+    existing_tags: Optional[dict[str, list[str]]] = None,
 ) -> dict:
     """Bepaal per regel wat er zou gebeuren. `existing`: id → databaserij (dict)."""
     existing_spools = existing_spools or {}
+    existing_tags = existing_tags or {}
     known = [c for c in columns if c in FIELDS]
-    ignored = [c for c in columns if c not in FIELDS and c not in KNOWN_READONLY and c != SPOOLS_KEY]
+    ignored = [c for c in columns if c not in FIELDS and c not in KNOWN_READONLY and c not in (SPOOLS_KEY, TAGS_KEY)]
     warnings = []
     if ignored:
         warnings.append("Onbekende kolommen genegeerd: " + ", ".join(ignored))
@@ -309,6 +341,10 @@ def plan(
         new_spools, spool_errors = (None, [])
         if SPOOLS_KEY in raw:
             new_spools, spool_errors = _plan_spools(raw[SPOOLS_KEY])
+        new_tags = None
+        if TAGS_KEY in raw:
+            new_tags, tag_errors = _plan_tags(raw[TAGS_KEY], "filament")
+            spool_errors = spool_errors + tag_errors
         try:
             model = FilamentIn(**merged)
             if spool_errors:
@@ -344,6 +380,9 @@ def plan(
             result["changes"] = changes
         if new_spools is not None:
             old_spools = existing_spools.get(fid, [])
+            # Een oudere back-up zonder tags per spool laat de tags ongemoeid: dan niet vergelijken.
+            if not any(TAGS_KEY in sp for sp in new_spools):
+                old_spools = [{k: v for k, v in sp.items() if k != TAGS_KEY} for sp in old_spools]
             if new_spools != old_spools:
                 result["spools"] = new_spools
                 if current:
@@ -354,6 +393,16 @@ def plan(
                     })
             elif not current:
                 result["spools"] = new_spools
+        if new_tags is not None:
+            old_tags = existing_tags.get(fid, [])
+            if new_tags != old_tags or not current:
+                result["tags"] = new_tags
+                if current:
+                    result["action"] = "changed"
+                    result["changes"].append({
+                        "field": TAGS_KEY, "label": FIELD_LABELS[TAGS_KEY],
+                        "old": ", ".join(old_tags) or "—", "new": ", ".join(new_tags) or "—",
+                    })
         result["name"] = f"{values['brand']} {values['material']} {values['color_name']}"
         results.append(result)
 

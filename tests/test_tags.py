@@ -178,3 +178,80 @@ def test_scan_from_outside_needs_token(tmp_path):
 def test_scan_without_token_configured_stays_locked(tmp_path):
     with TestClient(scanner_app(tmp_path, None), client=EXTERNAL) as c:
         assert c.post("/api/scan", json={"uid": "AABBCCDD"}, headers={"X-Scanner-Token": ""}).status_code == 401
+
+
+def _backup(client):
+    return client.get("/api/export?format=json").json()
+
+
+def _restore(client, doc, dry_run=False):
+    body = json.dumps(doc).encode()
+    r = client.post(f"/api/import?dry_run={'true' if dry_run else 'false'}", files={"file": ("b.json", body, "application/json")})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_backup_contains_tags(client):
+    make(client)
+    sp = spool(client)
+    client.post("/api/tags", json={"uid": "AABBCCDD", "filament_id": "F001"})
+    client.post("/api/tags", json={"uid": "11223344", "spool_id": sp["id"]})
+    row = _backup(client)["filaments"][0]
+    assert row["tags"] == ["AABBCCDD"]
+    assert row["spools"][0]["tags"] == ["11223344"]
+    # zelfde back-up terugzetten: niets gewijzigd
+    assert _restore(client, _backup(client), dry_run=True)["counts"]["changed"] == 0
+
+
+def test_restore_tags_after_loss(client):
+    make(client)
+    sp = spool(client)
+    client.post("/api/tags", json={"uid": "AABBCCDD", "filament_id": "F001"})
+    client.post("/api/tags", json={"uid": "11223344", "spool_id": sp["id"]})
+    doc = _backup(client)
+    client.delete("/api/tags/AABBCCDD")
+    client.delete("/api/tags/11223344")
+    plan = _restore(client, doc, dry_run=True)
+    row = plan["rows"][0]
+    assert row["action"] == "changed"
+    assert {c["label"] for c in row["changes"]} == {"NFC-tags", "voorraad"}
+    _restore(client, doc)
+    assert client.get("/api/tags/AABBCCDD").json()["filament_id"] == "F001"
+    t = client.get("/api/tags/11223344").json()
+    assert t["kind"] == "spool" and t["filament_id"] == "F001"
+
+
+def test_restore_into_empty_database(client, tmp_path):
+    make(client)
+    sp = spool(client)
+    client.post("/api/tags", json={"uid": "AABBCCDD", "filament_id": "F001"})
+    client.post("/api/tags", json={"uid": "11223344", "spool_id": sp["id"]})
+    doc = _backup(client)
+    with TestClient(create_app(Settings(data_dir=tmp_path / "leeg")), client=("192.168.1.5", 1)) as fresh:
+        _restore(fresh, doc)
+        assert fresh.get("/api/tags/AABBCCDD").json()["filament_id"] == "F001"
+        assert fresh.get("/api/tags/11223344").json()["kind"] == "spool"
+
+
+def test_old_backup_without_tags_keeps_them(client):
+    make(client)
+    sp = spool(client)
+    client.post("/api/tags", json={"uid": "AABBCCDD", "filament_id": "F001"})
+    client.post("/api/tags", json={"uid": "11223344", "spool_id": sp["id"]})
+    doc = _backup(client)
+    row = doc["filaments"][0]
+    del row["tags"]
+    for s in row["spools"]:
+        del s["tags"]
+    assert _restore(client, doc, dry_run=True)["counts"]["changed"] == 0
+    _restore(client, doc)
+    assert client.get("/api/tags/AABBCCDD").status_code == 200
+    assert client.get("/api/tags/11223344").json()["kind"] == "spool"
+
+
+def test_invalid_tags_in_backup(client):
+    make(client)
+    doc = _backup(client)
+    doc["filaments"][0]["tags"] = ["a/b"]
+    row = _restore(client, doc, dry_run=True)["rows"][0]
+    assert row["action"] == "error" and "ongeldig tag-ID" in " ".join(row["errors"])

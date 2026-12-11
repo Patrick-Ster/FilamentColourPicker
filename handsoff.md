@@ -1233,3 +1233,36 @@ getest. De ESP32-sketch is niet gecompileerd en niet op hardware getest.
   - op Android met NTAG-stickers;
   - of met de ESP32-sketch (eerst `curl -X POST …/api/scan` uit de README).
 - Daarna eventueel tags opnemen in de JSON-back-up.
+
+
+## Onderdeel 11a — tags in de back-up (v1.4.1)
+
+### The goal
+Na het terugzetten van een JSON-back-up zijn alle tagkoppelingen er weer.
+
+### Where things stand
+Klaar. 155 pytest-tests zijn groen.
+
+### Files involved
+- `app/transfer.py`: `TAGS_KEY`, `_plan_tags()`; `_plan_spools` accepteert `tags` per spool; `plan()`
+  vergelijkt filamenttags (`existing_tags`).
+- `app/main.py`:
+  - `all_spools()` geeft `tags` per spool;
+  - `all_filament_tags()`;
+  - export voegt `tags` toe;
+  - import zet tags terug via `put_tag()`;
+  - `link_tag` gebruikt ook `put_tag()`.
+- `tests/test_tags.py`: 5 nieuwe tests (export, herstel, lege database, oude back-up, ongeldig ID).
+- `README.md`, `CHANGELOG.md`.
+
+### What changed
+- **JSON-export:** `"tags": [...]` op filament- en spoolniveau.
+- **Import:** vervangt de filamenttags door die uit het bestand. Tags per spool gaan naar de nieuw
+  aangemaakte spool. Zonder `tags`-sleutel blijft het oude gedrag: de tags van de spool op dezelfde
+  plek blijven staan.
+
+### What failed + why
+Niets.
+
+### Next step
+Onderdeel 11b: slicerprofielen exporteren (OrcaSlicer / Bambu Studio / Anycubic Slicer Next).
