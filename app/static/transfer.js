@@ -41,7 +41,7 @@ export class Transfer {
         `"C:\\Program Files\\Python312\\python.exe" "C:\\Users\\jij\\Documents\\Filament-wiel\\filament_wiel_job.py"`;
       this.dialog.querySelector('[data-pp="ps1"]').textContent =
         `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\Users\\jij\\Documents\\Filament-wiel\\filament_wiel_job.ps1"`;
-      const p = printer || "Kobra 3";
+      const p = printer || "Printer 1";
       this.dialog.querySelector('[data-pp="ha"]').textContent = `rest_command:
   filament_print_start:
     url: "${origin}/api/jobs/start"
@@ -104,7 +104,7 @@ export class Transfer {
               Anders kies je het filament later bij Vandaag.</p>
             <div class="grid">
               <label class="field"><span>Printer <span class="unit">(zoals in de app)</span></span>
-                <input name="pp-printer" list="pp-printers" autocomplete="off" placeholder="bv. Kobra 3">
+                <input name="pp-printer" list="pp-printers" autocomplete="off" placeholder="bv. Printer 1">
                 <datalist id="pp-printers"></datalist></label>
             </div>
             <div class="photo-actions">

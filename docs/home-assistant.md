@@ -106,12 +106,12 @@ rest_command:
     url: "http://192.168.1.10:8090/api/jobs/start"
     method: post
     content_type: "application/json"
-    payload: '{"printer": "Kobra 3"}'
+    payload: '{"printer": "Printer 1"}'
   filament_print_finish:
     url: "http://192.168.1.10:8090/api/jobs/finish"
     method: post
     content_type: "application/json"
-    payload: '{"printer": "Kobra 3", "fraction": {{ fraction | default(1) }}}'
+    payload: '{"printer": "Printer 1", "fraction": {{ fraction | default(1) }}}'
 ```
 
 Van buitenaf (via cloudflared) ook `headers: {X-Scanner-Token: "…"}` toevoegen, net als hierboven.
@@ -124,15 +124,15 @@ alias: Filament-wiel – geplande print
 mode: queued
 triggers:
   - trigger: state
-    entity_id: sensor.kobra_3_print_state
+    entity_id: sensor.mijn_printer_print_state
     to: printing
     id: start
   - trigger: state
-    entity_id: sensor.kobra_3_print_state
+    entity_id: sensor.mijn_printer_print_state
     to: finished
     id: klaar
   - trigger: state
-    entity_id: sensor.kobra_3_print_state
+    entity_id: sensor.mijn_printer_print_state
     to: cancelled
     id: afgebroken
 actions:
@@ -153,7 +153,7 @@ actions:
         sequence:
           - action: rest_command.filament_print_finish
             data:
-              fraction: "{{ (states('sensor.kobra_3_print_progress') | float(0) / 100) | round(2) }}"
+              fraction: "{{ (states('sensor.mijn_printer_print_progress') | float(0) / 100) | round(2) }}"
 ```
 
 Afgebroken op 40 % boekt 40 % van het geplande gewicht af. `fraction: 0` annuleert de print zonder

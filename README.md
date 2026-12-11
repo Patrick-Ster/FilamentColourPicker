@@ -334,7 +334,7 @@ PETG Zwart`, zoals de [profielen uit de app](#slicerprofielen)) of heet precies 
 Lukt de koppeling niet, dan vraagt de printkaart je het filament te kiezen.
 
 ### Script installeren
-1. **Import/export → Slicer-koppeling**: vul de printernaam in zoals in de app (bv. `Kobra 3`), download
+1. **Import/export → Slicer-koppeling**: vul de printernaam in zoals in de app (bv. `Printer 1`), download
    het script en zet het in een vaste map, bv. `Documenten\Filament-wiel`.
    - `filament_wiel_job.py` heeft Python 3 nodig (alleen standaardbibliotheek).
    - `filament_wiel_job.ps1` werkt met de PowerShell van Windows zelf.
@@ -361,7 +361,7 @@ via het netwerk draaien ze wel (standaard Orca-gedrag).
 - **Vandaag → Prints**: **Gestart**, **Klaar** (volledig gewicht), **Afgebroken…** (percentage: 40 %
   boekt 40 % van het geplande gewicht af; 0 % = geannuleerd zonder afboeken) of verwijderen.
 - **Home Assistant**: `POST /api/jobs/start` bij het begin en `POST /api/jobs/finish` bij het einde,
-  met `{"printer": "Kobra 3"}` en eventueel `"fraction"` (0–1). De app kiest eerst de lopende print van die
+  met `{"printer": "Printer 1"}` en eventueel `"fraction"` (0–1). De app kiest eerst de lopende print van die
   printer, anders de nieuwste geplande. Voorbeeld-YAML staat in de app (Import/export → Slicer-koppeling →
   Home Assistant) en in [`docs/home-assistant.md`](docs/home-assistant.md#geplande-prints-uit-de-slicer).
 
@@ -380,7 +380,7 @@ API: `POST /api/jobs` (`lines` uit de G-code of handmatig `filaments: [{filament
 
 ```bash
 curl -X POST http://<server>:8090/api/jobs/finish -H 'Content-Type: application/json' \
-  -d '{"printer": "Kobra 3", "fraction": 1}'
+  -d '{"printer": "Printer 1", "fraction": 1}'
 ```
 
 ## Slicerprofielen

@@ -156,7 +156,7 @@ export class Stock {
         gaat dan van deze spool af. Een spool die al op die plek zat, gaat eruit.</p>
       <div class="grid">
         <label class="field"><span>Printer</span>
-          <input name="printer" list="printer-names" autocomplete="off" value="${esc(names[0] || "")}" placeholder="bv. Kobra 3">
+          <input name="printer" list="printer-names" autocomplete="off" value="${esc(names[0] || "")}" placeholder="bv. Printer 1">
           <datalist id="printer-names">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
           <span class="err" data-for="printer"></span></label>
         <label class="field"><span>Slot <span class="unit">(AMS/ACE, anders leeg)</span></span>

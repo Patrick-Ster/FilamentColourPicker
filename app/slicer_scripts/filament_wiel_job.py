@@ -26,7 +26,7 @@ import urllib.request
 
 URL = "__URL__"          # adres van Filament-wiel, bv. http://192.168.1.10:8090
 TOKEN = "__TOKEN__"      # alleen nodig als URL van buitenaf (cloudflared) is: SCANNER_TOKEN
-PRINTER = "__PRINTER__"  # printernaam zoals in de app (bv. "Kobra 3"); leeg = onbekend
+PRINTER = "__PRINTER__"  # printernaam zoals in de app (bv. "Printer 1"); leeg = onbekend
 
 CHUNK = 512 * 1024       # zoveel bytes aan begin en eind lezen
 MAX_LINES = 6000
