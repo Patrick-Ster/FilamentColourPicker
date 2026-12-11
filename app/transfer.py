@@ -34,7 +34,7 @@ from pydantic import ValidationError
 from .models import FilamentIn, default_profile, normalize_id
 from .tags import normalize_uid
 from .variants import MAX_VARIANTS, VARIANT_FIELDS, VariantImport, to_row as variant_row
-from .spools import SPOOL_FIELDS, SpoolImport, normalize as normalize_spool, summary as spool_summary
+from .spools import PRICE_FIELDS, SPOOL_FIELDS, SpoolImport, normalize as normalize_spool, summary as spool_summary
 
 FIELDS = [
     "id", "brand", "material", "color_name", "color_hex", "extra_colors", "finish", "slicer_profile",
@@ -120,14 +120,22 @@ def export_csv(filaments: list[dict]) -> str:
 STOCK_STATE_NL = {"empty": "op", "low": "bijna op", "ok": "op voorraad", "unknown": ""}
 
 
-def stock_csv(filaments: list) -> str:
-    """Voorraadlijst (boodschappenlijst) voor Excel."""
+def _euro(v) -> str:
+    return "" if v is None else f"{v:.2f}"
+
+
+def stock_csv(filaments: list, prices: Optional[dict] = None) -> str:
+    """Voorraadlijst (boodschappenlijst) voor Excel, met de laatste prijs en winkel per filament."""
+    prices = prices or {}
     buf = io.StringIO()
     buf.write("\ufeff")
     w = csv.writer(buf, lineterminator="\r\n")
-    w.writerow(["id", "merk", "materiaal", "kleur", "status", "spools", "restant_g"])
+    w.writerow(["id", "merk", "materiaal", "kleur", "status", "spools", "restant_g",
+                "waarde_eur", "laatste_prijs_eur", "prijs_per_kg_eur", "winkel"])
     for f in filaments:
-        w.writerow([f.id, f.brand, f.material, f.color_name, STOCK_STATE_NL[f.stock.state], f.stock.spools, f.stock.remaining])
+        p = prices.get(f.id, {})
+        w.writerow([f.id, f.brand, f.material, f.color_name, STOCK_STATE_NL[f.stock.state], f.stock.spools, f.stock.remaining,
+                    _euro(f.stock.value), _euro(p.get("price")), _euro(p.get("price_per_kg")), p.get("shop") or ""])
     return buf.getvalue()
 
 
@@ -374,6 +382,7 @@ def plan(
         new_spools, spool_errors = (None, [])
         if SPOOLS_KEY in raw:
             new_spools, spool_errors = _plan_spools(raw[SPOOLS_KEY])
+            raw_spools = [sp for sp in raw[SPOOLS_KEY] or [] if isinstance(sp, dict)] if isinstance(raw[SPOOLS_KEY], list) else []
         new_tags = None
         if TAGS_KEY in raw:
             new_tags, tag_errors = _plan_tags(raw[TAGS_KEY], "filament")
@@ -420,7 +429,13 @@ def plan(
             # Een oudere back-up zonder tags per spool laat de tags ongemoeid: dan niet vergelijken.
             if not any(TAGS_KEY in sp for sp in new_spools):
                 old_spools = [{k: v for k, v in sp.items() if k != TAGS_KEY} for sp in old_spools]
-            if new_spools != old_spools:
+            # Idem voor prijs en winkel (back-up van vóór v1.11): niet vergelijken; bij ongewijzigde
+            # spools blijven de huidige prijzen dus staan.
+            new_cmp_sp, old_cmp_sp = new_spools, old_spools
+            if not any(k in sp for sp in raw_spools for k in PRICE_FIELDS):
+                strip = lambda lst: [{k: v for k, v in sp.items() if k not in PRICE_FIELDS} for sp in lst]
+                new_cmp_sp, old_cmp_sp = strip(new_spools), strip(old_spools)
+            if new_cmp_sp != old_cmp_sp:
                 result["spools"] = new_spools
                 if current:
                     result["action"] = "changed"

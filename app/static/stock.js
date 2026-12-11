@@ -4,6 +4,16 @@
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 import { icon } from "./icons.js";
 const grams = (n) => `${new Intl.NumberFormat("nl-NL").format(n)} g`;
+export const euro = (n) => `€ ${new Intl.NumberFormat("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
+const costOf = (s, g) => (s.price != null && s.net_weight ? s.price * g / s.net_weight : null);
+
+// "€ 22,99", "22.99", "1.234,50" → getal; leeg → null; anders NaN.
+export function parseEuro(v) {
+  let t = String(v ?? "").replace(/€|eur|\s/gi, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
+}
 const STATUS = { sealed: "dicht", open: "open", empty: "op" };
 export const STOCK_LABEL = { ok: "op voorraad", low: "bijna op", empty: "op", unknown: "" };
 
@@ -65,9 +75,10 @@ export class Stock {
     const active = list.filter((s) => s.status !== "empty");
     const empty = list.filter((s) => s.status === "empty");
     const total = active.reduce((a, s) => a + s.remaining, 0);
+    const value = active.some((s) => s.value != null) ? active.reduce((a, s) => a + (s.value || 0), 0) : null;
     el.innerHTML = `
       <div class="stock-head">
-        <h3>Voorraad${active.length ? ` <span class="stock-total">${grams(total)}</span>` : ""}</h3>
+        <h3>Voorraad${active.length ? ` <span class="stock-total">${grams(total)}${value != null ? ` · ${euro(value)}` : ""}</span>` : ""}</h3>
         ${f.stock.state === "low" || f.stock.state === "empty" ? `<span class="badge warn">${STOCK_LABEL[f.stock.state]}</span>` : ""}
         ${f.stock.dry ? `<span class="badge dry-badge" title="Open spool ligt langer dan de droogtermijn voor dit materiaal">${icon("droplets")}moet drogen</span>` : ""}
         <button type="button" class="btn small" data-sp="add">${icon("plus")}Spool</button>
@@ -94,6 +105,7 @@ export class Stock {
       s.weighed_at ? `gewogen ${shortDate(s.weighed_at)}` : s.status === "sealed" ? "nog dicht" : "nog niet gewogen",
       s.opened_at && `geopend ${shortDate(s.opened_at)}`,
       s.dried_at && `gedroogd ${shortDate(s.dried_at)}`,
+      s.price != null && `${euro(s.price)}${s.net_weight !== 1000 ? ` (${euro(s.price_per_kg)}/kg)` : ""}${s.shop ? ` bij ${s.shop}` : ""}`,
     ].filter(Boolean).join(" · ");
     const live = s.status !== "empty";
     const d = s.dry || {};
@@ -211,6 +223,7 @@ export class Stock {
     try {
       const r = await this.api(`/api/tare?brand=${encodeURIComponent(this.filament.brand)}`);
       this.low = r.low_stock ?? this.low;
+      this.shops = r.shops || [];
       return r.tare_weight;
     } catch { return null; }
   }
@@ -288,21 +301,29 @@ export class Stock {
     const out = form.querySelector(".result");
     form.addEventListener("input", () => {
       const g = parseGrams(form.elements.grams.value);
-      out.textContent = Number.isFinite(g) && g ? `Restant: ${grams(Math.max(0, s.remaining - g))}` : "";
+      const c = Number.isFinite(g) && g ? costOf(s, Math.min(g, s.remaining)) : null;
+      out.textContent = Number.isFinite(g) && g ? `Restant: ${grams(Math.max(0, s.remaining - g))}${c != null ? ` · kosten ${euro(c)}` : ""}` : "";
     });
     form.elements.grams.focus();
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const g = this.read(form, "grams", { required: true, min: 1 });
       if (g === undefined) return;
-      this.submit(form, `/api/spools/${s.id}/use`, { grams: g }).then((r) => r && this.toast(`Restant ${grams(r.remaining)}`));
+      const c = costOf(s, Math.min(g, s.remaining));
+      this.submit(form, `/api/spools/${s.id}/use`, { grams: g })
+        .then((r) => r && this.toast(`Restant ${grams(r.remaining)}${c != null ? ` · ${euro(c)} verbruikt` : ""}`));
     });
   }
 
   async openSpool(s) {
     const isNew = !s;
-    const tare = isNew ? await this.defaultTare() : s.tare_weight;
-    const d = s || { net_weight: 1000, status: "sealed", remaining: null, opened_at: null, dried_at: null, notes: "" };
+    const lastTare = await this.defaultTare();  // ook voor de winkellijst
+    const tare = isNew ? lastTare : s.tare_weight;
+    // Nieuwe spool: prijs en winkel van de laatst toegevoegde spool van dit filament voorinvullen.
+    const prev = isNew ? [...(this.spools || [])].filter((x) => x.price != null).sort((a, b) => b.id - a.id)[0] : null;
+    const d = s || { net_weight: prev?.net_weight ?? 1000, status: "sealed", remaining: null, opened_at: null, dried_at: null, notes: "",
+      price: prev?.price ?? null, shop: prev?.shop ?? "" };
+    const priceText = d.price != null ? String(d.price.toFixed(2)).replace(".", ",") : "";
     const today = new Date().toISOString().slice(0, 10);
     const form = this.shell(isNew ? "Spool toevoegen" : "Spool wijzigen", `
       <p class="hint-text">${this.name()}</p>
@@ -316,10 +337,29 @@ export class Stock {
         ${this.gramField("remaining", "Restant", isNew ? "" : d.remaining, isNew ? "leeg = volle spool" : "of gebruik <em>Gewogen</em>")}
         <label class="field"><span>Geopend op</span><input name="opened_at" type="date" max="${today}" value="${d.opened_at ?? ""}"></label>
         <label class="field"><span>Gedroogd op</span><input name="dried_at" type="date" max="${today}" value="${d.dried_at ?? ""}"></label>
+        <label class="field"><span>Prijs <span class="unit">(€, hele spool)</span></span>
+          <input name="price" type="text" inputmode="decimal" autocomplete="off" placeholder="bv. 19,99" value="${esc(priceText)}">
+          ${prev ? `<span class="hint-text">zoals de vorige spool</span>` : ""}<span class="err" data-for="price"></span></label>
+        <label class="field"><span>Winkel</span><input name="shop" type="text" maxlength="100" list="shop-list" value="${esc(d.shop ?? "")}">
+          <datalist id="shop-list">${[...new Set((this.shops || []))].map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
       </div>
+      <p class="result price-result" aria-live="polite"></p>
       <label class="field"><span>Notities</span><input name="notes" type="text" maxlength="1000" value="${esc(d.notes ?? "")}"></label>`,
       `${isNew ? "" : `<button type="button" class="btn danger" data-act="delete">Verwijderen</button><span class="spacer"></span>`}
        <button type="button" class="btn" data-act="close">Annuleren</button><button type="submit" class="btn primary">Opslaan</button>`);
+    const priceOut = form.querySelector(".price-result");
+    const syncPrice = () => {
+      const p = parseEuro(form.elements.price.value);
+      const net = parseGrams(form.elements.net_weight.value);
+      priceOut.textContent = Number.isFinite(p) && p != null && net > 0 ? `${euro(p * 1000 / net)} per kg` : "";
+    };
+    form.elements.price.addEventListener("input", () => {
+      syncPrice();
+      form.querySelector('.err[data-for="price"]').textContent = "";
+      form.elements.price.removeAttribute("aria-invalid");
+    });
+    form.elements.net_weight.addEventListener("input", syncPrice);
+    syncPrice();
     const statusEl = form.elements.status;
     const syncStatus = () => { form.elements.remaining.disabled = statusEl.value === "empty"; };
     statusEl.addEventListener("change", syncStatus);
@@ -339,7 +379,16 @@ export class Stock {
       const t = this.read(form, "tare_weight");
       const rem = statusEl.value === "empty" ? null : this.read(form, "remaining");
       if ([net, t, rem].includes(undefined)) return;
+      const price = parseEuro(form.elements.price.value);
+      if (Number.isNaN(price)) {
+        form.querySelector('.err[data-for="price"]').textContent = "Bedrag, bv. 19,99";
+        form.elements.price.setAttribute("aria-invalid", "true");
+        return;
+      }
+      form.querySelector('.err[data-for="price"]').textContent = "";
+      form.elements.price.setAttribute("aria-invalid", "false");
       const body = {
+        price, shop: form.elements.shop.value.trim() || null,
         net_weight: net, tare_weight: t, status: statusEl.value, remaining: rem,
         opened_at: form.elements.opened_at.value || null, dried_at: form.elements.dried_at.value || null,
         notes: form.elements.notes.value.trim() || null,
@@ -357,6 +406,8 @@ export class Stock {
     const short = tracked.filter((f) => f.stock.state !== "ok").length;
     const totalG = tracked.reduce((a, f) => a + f.stock.remaining, 0);
     const untracked = all.filter((f) => !f.archived && f.stock.state === "unknown").length;
+    const priced = tracked.filter((f) => f.stock.value != null);
+    const totalValue = priced.reduce((a, f) => a + f.stock.value, 0);
     const dryCount = all.filter((f) => !f.archived).reduce((a, f) => a + (f.stock.dry || 0), 0);
     this.overviewDialog.innerHTML = `
       <div class="editor">
@@ -369,6 +420,7 @@ export class Stock {
             <div><strong>${tracked.length}</strong><span>bijgehouden</span></div>
             <div class="${short ? "warn" : ""}"><strong>${short}</strong><span>bijna op of op</span></div>
             <div><strong>${(totalG / 1000).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} kg</strong><span>totaal op voorraad</span></div>
+            ${priced.length ? `<div title="Restant × prijs per gram, alleen spools met een prijs"><strong>${euro(totalValue)}</strong><span>voorraadwaarde${priced.length < tracked.length ? ` (${priced.length} van ${tracked.length})` : ""}</span></div>` : ""}
             <div class="${dryCount ? "warn" : ""}"><strong>${dryCount}</strong><span>moet drogen</span></div>
           </div>
           <div class="dry-list" hidden></div>

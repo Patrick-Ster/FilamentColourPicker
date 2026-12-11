@@ -2,6 +2,13 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.11.0 — 2026-12-11
+- **Prijs en winkel per spool**, €/kg, waarde van het restant; voorgevuld vanaf de vorige spool.
+- **Kosten bij verbruik** (handmatig, weging, print via Home Assistant), opgeslagen per verbruiksregel.
+- Voorraad-overzicht: **voorraadwaarde**. CSV-boodschappenlijst: waarde, laatste prijs, €/kg, winkel.
+- JSON-back-up: `price`, `shop` per spool.
+- Database: migratie 007.
+
 ## 1.10.0 — 2026-12-11
 - **Drogen**: waarschuwing als een open spool langer dan de termijn voor het materiaal ligt (PA 7 dagen
   … PLA 90 dagen, aan te passen met `DRY_DAYS`); knop **Gedroogd**; badge op de kaart; wielfilter

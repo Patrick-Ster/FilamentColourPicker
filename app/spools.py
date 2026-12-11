@@ -11,6 +11,7 @@ de voorraad, maar blijft bewaard als historie.
 from __future__ import annotations
 
 import datetime as dt
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -23,8 +24,35 @@ StockState = Literal["unknown", "empty", "low", "ok"]
 DEFAULT_LOW_STOCK = 150
 
 # Velden die bij export/import horen (zonder id en tijdstempels van de rij zelf).
-SPOOL_FIELDS = ("net_weight", "tare_weight", "remaining", "status", "weighed_at", "opened_at", "dried_at", "notes")
+SPOOL_FIELDS = ("net_weight", "tare_weight", "remaining", "status", "weighed_at", "opened_at", "dried_at", "price", "shop", "notes")
+PRICE_FIELDS = ("price", "shop")
 STATUS_ORDER = {"open": 0, "sealed": 1, "empty": 2}
+
+
+def parse_price(v: str) -> Any:
+    """"€ 22,99", "1.234,50", "22.99" → getal; anders de tekst terug (dan faalt de validatie)."""
+    t = v.replace("€", "").replace("EUR", "").replace(" ", "").strip()
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return float(t)
+    except ValueError:
+        return v
+
+
+def cost_of(spool: dict, grams: float) -> Optional[float]:
+    """Kosten van `grams` filament van deze spool, of None zonder prijs."""
+    price, net = spool.get("price"), spool.get("net_weight")
+    if price is None or not net or grams <= 0:
+        return None
+    return money(price * grams / net)
+
+
+def money(v: float) -> float:
+    """Op centen, halverwege naar boven (zoals de browser het toont): 0,495 → 0,50."""
+    return float(Decimal(repr(v)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _empty_to_none(data: Any) -> Any:
@@ -42,12 +70,17 @@ class SpoolIn(BaseModel):
     status: SpoolStatus = "sealed"
     opened_at: Optional[dt.date] = None
     dried_at: Optional[dt.date] = None
+    price: Optional[float] = Field(default=None, ge=0, le=10000)   # betaald voor deze spool (€)
+    shop: Optional[str] = Field(default=None, max_length=100)
     notes: Optional[str] = Field(default=None, max_length=1000)
 
     @model_validator(mode="before")
     @classmethod
     def _blank(cls, data: Any) -> Any:
-        return _empty_to_none(data)
+        data = _empty_to_none(data)
+        if isinstance(data, dict) and isinstance(data.get("price"), str):
+            data["price"] = parse_price(data["price"])
+        return data
 
 
 class SpoolImport(SpoolIn):
@@ -131,6 +164,10 @@ class Spool(BaseModel):
     notes: Optional[str] = None
     printer: Optional[str] = None
     slot: Optional[int] = None
+    price: Optional[float] = None
+    shop: Optional[str] = None
+    price_per_kg: Optional[float] = None
+    value: Optional[float] = None   # waarde van het restant
     percent: int
     dry: DryState = Field(default_factory=DryState)
     created_at: str
@@ -142,6 +179,9 @@ class Spool(BaseModel):
         if material is not None:
             d["dry"] = drying.state(d, material, dry_days or drying.DEFAULT_DAYS)
         d["percent"] = max(0, min(100, round(100 * d["remaining"] / d["net_weight"]))) if d["net_weight"] else 0
+        if d.get("price") is not None and d["net_weight"]:
+            d["price_per_kg"] = money(d["price"] * 1000 / d["net_weight"])
+            d["value"] = cost_of(d, d["remaining"]) or 0.0
         return cls(**d)
 
 
@@ -152,6 +192,7 @@ class Stock(BaseModel):
     spools: int = 0      # spools die niet op zijn
     remaining: int = 0   # gram, opgeteld over die spools
     dry: int = 0         # open spools die gedroogd moeten worden
+    value: Optional[float] = None  # € waarde van het restant (alleen spools met prijs); None = geen prijzen
 
 
 def today() -> str:
@@ -197,14 +238,21 @@ def stock_from(total: int, active: int, remaining: int, low: int) -> Stock:
 def stock_map(conn, low: int, fid: Optional[str] = None, dry_days: Optional[dict] = None) -> dict[str, Stock]:
     sql = (
         "SELECT filament_id, COUNT(*) AS total, SUM(status != 'empty') AS active,"
-        " SUM(CASE WHEN status != 'empty' THEN remaining ELSE 0 END) AS rem FROM spools"
+        " SUM(CASE WHEN status != 'empty' THEN remaining ELSE 0 END) AS rem,"
+        " SUM(CASE WHEN status != 'empty' AND price IS NOT NULL AND net_weight > 0 THEN price * remaining / net_weight END) AS val"
+        " FROM spools"
     )
     params: tuple = ()
     if fid:
         sql += " WHERE filament_id = ?"
         params = (fid,)
     sql += " GROUP BY filament_id"
-    out = {r["filament_id"]: stock_from(r["total"], r["active"] or 0, r["rem"] or 0, low) for r in conn.execute(sql, params)}
+    out = {}
+    for r in conn.execute(sql, params):
+        st = stock_from(r["total"], r["active"] or 0, r["rem"] or 0, low)
+        if r["val"] is not None:
+            st.value = money(r["val"])
+        out[r["filament_id"]] = st
     for fid_, n in due_counts(conn, dry_days, fid).items():
         if fid_ in out:
             out[fid_].dry = n
@@ -247,3 +295,17 @@ def summary(spools: list[dict]) -> str:
     if len(active) != len(spools):
         parts.append(f"{len(spools) - len(active)} op")
     return " · ".join(parts)
+
+
+def last_prices(conn) -> dict[str, dict]:
+    """Laatst gekochte spool met prijs per filament: {fid: {price, price_per_kg, shop, net_weight}}."""
+    out: dict[str, dict] = {}
+    for r in conn.execute(
+        "SELECT filament_id, price, shop, net_weight FROM spools WHERE price IS NOT NULL AND net_weight > 0"
+        " ORDER BY created_at, id"
+    ):
+        out[r["filament_id"]] = {
+            "price": r["price"], "shop": r["shop"], "net_weight": r["net_weight"],
+            "price_per_kg": money(r["price"] * 1000 / r["net_weight"]),
+        }
+    return out

@@ -484,12 +484,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             c.execute("DELETE FROM spools WHERE id = ?", (sid,))
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    def log_usage(c, spool: dict, grams: int, source: str, job: Optional[str] = None) -> None:
-        if grams > 0:
-            c.execute(
-                "INSERT INTO usage (spool_id, filament_id, grams, source, job, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (spool["id"], spool["filament_id"], grams, source, job, _now()),
-            )
+    def log_usage(c, spool: dict, grams: int, source: str, job: Optional[str] = None) -> Optional[float]:
+        """Verbruik vastleggen (met kosten als de spool een prijs heeft); geeft de kosten terug."""
+        if grams <= 0:
+            return None
+        cost = spools.cost_of(spool, grams)
+        c.execute(
+            "INSERT INTO usage (spool_id, filament_id, grams, source, job, cost, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (spool["id"], spool["filament_id"], grams, source, job, cost, _now()),
+        )
+        return cost
 
     def consume(c, current: dict, remaining: int) -> dict:
         """Nieuw restant opslaan; een lege spool gaat uit de printer."""
@@ -636,12 +640,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             if current["status"] == "empty":
                 raise HTTPException(status.HTTP_409_CONFLICT, f"Spool #{current['id']} staat al op leeg")
             changes = consume(c, current, current["remaining"] - grams)
-            log_usage(c, current, current["remaining"] - changes["remaining"], "print", data.job)
+            cost = log_usage(c, current, current["remaining"] - changes["remaining"], "print", data.job)
             spool = spool_out(c, current["id"])
         hub.publish({"type": "usage", "filament_id": spool.filament_id, "spool_id": spool.id,
-                     "grams": grams, "remaining": spool.remaining, "job": data.job})
+                     "grams": grams, "remaining": spool.remaining, "job": data.job, "cost": cost})
         return {"spool": spool.model_dump(), "filament_id": spool.filament_id, "grams": grams,
-                "remaining": spool.remaining, "empty": spool.status == "empty"}
+                "remaining": spool.remaining, "empty": spool.status == "empty", "cost": cost}
 
     @app.get("/api/tare")
     def default_tare(brand: str = ""):
@@ -653,7 +657,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 " ORDER BY s.updated_at DESC, s.id DESC LIMIT 1",
                 (brand.strip(),),
             ).fetchone()
-        return {"brand": brand.strip(), "tare_weight": row[0] if row else None, "low_stock": settings.low_stock}
+            shops = [r[0] for r in c.execute(
+                "SELECT shop FROM spools WHERE shop IS NOT NULL AND shop <> '' GROUP BY shop COLLATE NOCASE"
+                " ORDER BY MAX(updated_at) DESC LIMIT 30")]
+        return {"brand": brand.strip(), "tare_weight": row[0] if row else None, "low_stock": settings.low_stock,
+                "shops": shops}
 
     @app.get("/api/stock.csv")
     def stock_csv():
@@ -661,10 +669,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         with conn() as c:
             stock = spools.stock_map(c, settings.low_stock, dry_days=settings.dry_days)
             rows = c.execute("SELECT * FROM filaments WHERE archived = 0").fetchall()
+            prices = spools.last_prices(c)
         items = [(Filament.from_row(r, stock.get(r["id"]))) for r in rows if r["id"] in stock]
         order = {"empty": 0, "low": 1, "ok": 2}
         items.sort(key=lambda f: (order[f.stock.state], f.stock.remaining, f.id))
-        body = transfer.stock_csv(items)
+        body = transfer.stock_csv(items, prices)
         stamp = dt.date.today().isoformat()
         return Response(
             body, media_type="text/csv; charset=utf-8",

@@ -1,7 +1,7 @@
 import { Wheel } from "./wheel.js";
 import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
-import { Stock, STOCK_LABEL } from "./stock.js";
+import { Stock, STOCK_LABEL, euro } from "./stock.js";
 import { Tags } from "./tags.js";
 import { Nozzles } from "./nozzles.js";
 import { ColorMatch } from "./colormatch.js";
@@ -360,7 +360,8 @@ function variantSaved(saved) {
 // Verbruik na een print (Home Assistant → /api/usage): melding en voorraad bijwerken.
 async function usageArrived(ev) {
   const f = state.all.find((x) => x.id === ev.filament_id);
-  toast(`Print${ev.job ? ` ${ev.job}` : ""}: −${ev.grams} g van ${ev.filament_id}${f ? ` ${f.color_name}` : ""} · nog ${ev.remaining} g`);
+  const cost = ev.cost != null ? ` (${euro(ev.cost)})` : "";
+  toast(`Print${ev.job ? ` ${ev.job}` : ""}: −${ev.grams} g${cost} van ${ev.filament_id}${f ? ` ${f.color_name}` : ""} · nog ${ev.remaining} g`);
   if (document.querySelector("dialog[open]")) return;
   await load();
   render();

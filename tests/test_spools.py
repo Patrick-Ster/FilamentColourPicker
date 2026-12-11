@@ -20,7 +20,7 @@ def stock(client, fid="F001"):
 
 def test_no_spools_is_unknown(client):
     make(client)
-    assert stock(client) == {"state": "unknown", "spools": 0, "remaining": 0, "dry": 0}
+    assert stock(client) == {"state": "unknown", "spools": 0, "remaining": 0, "dry": 0, "value": None}
     assert client.get("/api/filaments").json()[0]["stock"]["state"] == "unknown"
 
 
@@ -29,7 +29,7 @@ def test_new_sealed_spool_has_full_weight(client):
     s = add_spool(client)
     assert s["status"] == "sealed" and s["net_weight"] == 1000 and s["remaining"] == 1000 and s["percent"] == 100
     assert s["opened_at"] is None and s["weighed_at"] is None
-    assert stock(client) == {"state": "ok", "spools": 1, "remaining": 1000, "dry": 0}
+    assert stock(client) == {"state": "ok", "spools": 1, "remaining": 1000, "dry": 0, "value": None}
 
 
 def test_open_spool_gets_opened_date(client):
@@ -62,7 +62,7 @@ def test_weigh_below_tare_means_empty(client):
     s = add_spool(client, tare_weight=180)
     w = client.post(f"/api/spools/{s['id']}/weigh", json={"gross": 170}).json()
     assert w["remaining"] == 0 and w["status"] == "empty"
-    assert stock(client) == {"state": "empty", "spools": 0, "remaining": 0, "dry": 0}
+    assert stock(client) == {"state": "empty", "spools": 0, "remaining": 0, "dry": 0, "value": None}
 
 
 def test_use_deducts_and_clamps(client):
@@ -80,7 +80,7 @@ def test_low_stock_threshold(client):
     add_spool(client, status="open", remaining=150)
     assert stock(client)["state"] == "low"
     add_spool(client)  # tweede, nieuwe spool → genoeg
-    assert stock(client) == {"state": "ok", "spools": 2, "remaining": 1150, "dry": 0}
+    assert stock(client) == {"state": "ok", "spools": 2, "remaining": 1150, "dry": 0, "value": None}
 
 
 def test_low_stock_from_env_setting(tmp_path):
@@ -152,7 +152,7 @@ def test_stock_csv(client):
     r = client.get("/api/stock.csv")
     assert r.status_code == 200 and "voorraad-" in r.headers["content-disposition"]
     lines = r.content.decode("utf-8-sig").splitlines()
-    assert lines[0] == "id,merk,materiaal,kleur,status,spools,restant_g"
+    assert lines[0] == "id,merk,materiaal,kleur,status,spools,restant_g,waarde_eur,laatste_prijs_eur,prijs_per_kg_eur,winkel"
     assert lines[1].startswith("F002,") and "bijna op" in lines[1]
     assert lines[2].startswith("F001,") and len(lines) == 3
 
@@ -180,7 +180,7 @@ def test_export_json_includes_spools_and_roundtrip(client):
     # Op een lege database: filament én voorraad terug
     client.delete("/api/filaments/F001")
     res = imp(client, json.dumps(doc), "backup.json", dry_run=False)
-    assert res["counts"]["new"] == 1 and stock(client) == {"state": "ok", "spools": 1, "remaining": 300, "dry": 0}
+    assert res["counts"]["new"] == 1 and stock(client) == {"state": "ok", "spools": 1, "remaining": 300, "dry": 0, "value": None}
 
 
 def test_import_without_spools_key_keeps_stock(client):

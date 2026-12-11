@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.10.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.11.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -153,6 +153,22 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+### Prijs en kosten
+
+Bij een spool kun je de **prijs** (wat je voor de hele spool betaalde, bv. `19,99` of `€ 1.234,50`) en de
+**winkel** invullen. Een nieuwe spool van hetzelfde filament krijgt prijs, winkel en netto gewicht van
+de vorige voorgevuld; winkels worden als keuzelijst aangeboden.
+
+- Per spool: prijs, €/kg (als de spool geen 1000 g is) en winkel; in de kop de waarde van het restant.
+- **Verbruik**: het dialoogvenster en de melding tonen de kosten (prijs × gram / netto gewicht). Ook een
+  print die Home Assistant doorgeeft meldt de kosten. Elke verbruiksregel bewaart zijn kosten
+  (`usage.cost`), voor de statistieken.
+- **Voorraad**-overzicht: tegel *voorraadwaarde* (restant × prijs per gram, alleen spools met prijs).
+- **Lijst als CSV**: extra kolommen `waarde_eur`, `laatste_prijs_eur`, `prijs_per_kg_eur`, `winkel`
+  (laatst toegevoegde spool met prijs). Bedragen met een punt als decimaalteken.
+- JSON-back-up: `price` en `shop` per spool. Een oudere back-up zonder die velden laat bestaande prijzen
+  staan.
 
 ## Drogen
 

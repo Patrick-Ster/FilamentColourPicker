@@ -1497,3 +1497,40 @@ Klaar. 226 pytest-tests en alle browsertests (12 suites) zijn groen. Geen databa
 
 ### Next step
 Onderdeel 11i: prijs en kosten (prijs per spool, €/kg, kosten bij verbruik, voorraadwaarde).
+
+
+## Onderdeel 11i — prijs en kosten (v1.11.0)
+
+### The goal
+Weten wat het filament kost: per spool, per kilo, per print/verbruik, en hoeveel geld er op de plank
+ligt. Plus de laatste prijs en winkel in de boodschappenlijst.
+
+### Where things stand
+Klaar. 233 pytest-tests en alle browsertests (13 suites) zijn groen.
+
+### Files involved
+- `migrations/007_prices.sql`: `spools.price`, `spools.shop`, `usage.cost`.
+- `app/spools.py`: `parse_price()`, `cost_of()`, `money()` (halverwege naar boven), `last_prices()`;
+  velden `price`, `shop`, `price_per_kg`, `value` op `Spool`; `Stock.value`.
+- `app/main.py`: `log_usage()` slaat kosten op en geeft ze terug; `/api/usage` en het SSE-event
+  `usage` bevatten `cost`; `/api/tare` geeft `shops`; CSV met prijzen.
+- `app/transfer.py`: `stock_csv(items, prices)`; importvergelijking negeert prijsvelden als het
+  bestand ze niet heeft.
+- `app/static/stock.js` (`euro()`, `parseEuro()`, formulier, weergave, overzicht), `app.js`
+  (printmelding), `style.css`.
+- `tests/test_prices.py` (7 tests), `tests/e2e/prices.e2e.js`, `tests/test_spools.py`,
+  `tests/test_api.py` (migratie 7), `scripts/e2e.sh`.
+
+### What changed
+- Prijs is per spool (prijzen veranderen; elke spool houdt zijn eigen inkoopprijs).
+- De CSV-boodschappenlijst heeft 4 extra kolommen; scheidingsteken blijft `,`.
+
+### What failed + why
+- **Kosten 0,49 i.p.v. 0,50:** Python `round()` rondt 0,495 (binair net onder) naar beneden, de browser
+  naar boven. Nu `Decimal` met ROUND_HALF_UP via `money()`, zodat server en scherm gelijk zijn.
+- **Testverwachting voorraadwaarde fout:** een dichte spool telt volledig mee (€ 22,50 + € 10 =
+  € 32,50). De test is aangepast, niet de code.
+- **Prijsfout bleef staan na corrigeren:** wordt nu bij invoer gewist.
+
+### Next step
+Onderdeel 11j: statistieken (verbruik per maand en per materiaal, kosten, verbruikstempo per spool).
