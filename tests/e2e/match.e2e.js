@@ -42,7 +42,7 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   check('laatste kleur onthouden', (await page.inputValue('#match [name=hex]')) === '#2E7D32');
   const m = await (await browser.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true })).newPage();
   await m.goto(B + '/'); await m.waitForSelector('.seg');
-  await m.tap('#match-btn'); await m.waitForSelector('#match[open] .match-list li');
+  await m.tap('[data-nav="match"]'); await m.waitForSelector('#match[open] .match-list li');
   check('mobiel: geen horizontale scroll', !(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
   check('geen JS-fouten', errors.length === 0, errors.join(' | '));
   await browser.close();

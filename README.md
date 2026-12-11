@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.13.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.14.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -109,7 +109,7 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
   buitenaf komt en toont dan de loginpagina.
 - **Thuisnetwerk:** direct via het IP-adres geen login.
 - **Bescherming:** 10 mislukte pogingen per IP → 15 minuten geblokkeerd.
-- **Uitloggen** kan rechtsboven, wanneer je ingelogd bent.
+- **Uitloggen** kan rechtsboven (telefoon: **Meer → Uitloggen**), wanneer je ingelogd bent.
 
 ## Gebruik
 
@@ -127,8 +127,27 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
 - **"Niet gekalibreerd"** staat op de kaart zolang flow ratio en pressure advance allebei leeg zijn.
 - **Profielnaam**: standaard `{ID} {merk} {type} {kleurnaam}`, bv. `F012 eSun PETG Zwart`. Gebruik
   dezelfde naam in Anycubic Slicer Next.
-- **Op het beginscherm** (telefoon): Chrome → menu → *Toevoegen aan startscherm*; Safari → Delen →
-  *Zet op beginscherm*.
+
+### Op de telefoon en als app
+- **Onderbalk** (scherm tot 700 px breed): **Wiel** (terug naar boven) · **Zoeken** · **Scan** (als de
+  telefoon Web NFC heeft, anders **Kleur**) · **Voorraad** · **Meer**. Bovenin staan alleen logo en
+  zoekveld; die balk schuift weg bij omlaag scrollen en komt terug bij omhoog scrollen.
+- **Meer:** Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
+  Import/export, thema (Auto/Licht/Donker), App installeren of Bijwerken, Uitloggen en de versie.
+- **Installeren als app:**
+  - Android/Chrome/Edge: **Meer → App installeren** (op de computer: knop **Installeren** bovenin).
+  - iPhone/iPad: Safari → **Deel** → **Zet op beginscherm**.
+  - De app opent dan zonder adresbalk, met een eigen icoon.
+  - Lang drukken op het icoon geeft snelkoppelingen: Voorraad, Kleur zoeken, Tag scannen, Nieuw filament.
+- **Offline:** de app bewaart de laatst geladen pagina en gegevens. Zonder verbinding zie je die, met
+  een gele balk "Offline". Wijzigen kan dan niet; je krijgt de melding "Geen verbinding: wijziging
+  niet opgeslagen".
+- **Updates:** na een nieuwe image laadt de app de nieuwe versie zelf. Staat de app al open, dan krijg
+  je een melding en kun je via **Meer → Bijwerken** (of de knop bovenin) direct verversen.
+- **Voorwaarde: https.** Installeren en offline werken (service worker) kan alleen via een veilige
+  verbinding: je cloudflared-adres, of `localhost`. Via `http://192.168.x.x` werkt alles behalve
+  installeren en offline. Hetzelfde geldt voor scannen met de telefoon (Web NFC).
+- **Uitloggen** wist de offline-kopie op dat toestel.
 
 ## Voorraad
 

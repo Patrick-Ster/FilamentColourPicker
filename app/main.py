@@ -130,6 +130,17 @@ def render_index(build: Optional[str]) -> str:
     return page
 
 
+def render_sw(build: Optional[str]) -> str:
+    """Service worker met versie en de lijst bestanden die vooraf in de cache gaan."""
+    v = asset_token(build)
+    files = ["/", "/static/manifest.webmanifest", f"/static/style.css?v={v}", f"/static/icons.svg?v={v}"]
+    files += [f"/static/{p.name}?v={v}" for p in sorted(STATIC_DIR.glob("*.js"))]
+    files += [f"/static/fonts/{p.name}" for p in sorted((STATIC_DIR / "fonts").glob("*.woff2"))]
+    files += ["/static/icons/icon-192.png", "/static/icons/favicon.png"]
+    src = (Path(__file__).resolve().parent / "sw.js").read_text(encoding="utf-8")
+    return src.replace("__VERSION__", v).replace("__PRECACHE__", json.dumps(files))
+
+
 def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
@@ -1178,6 +1189,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def deep_link(fid: str):
         # De frontend leest het ID uit de URL en selecteert het filament.
         return HTMLResponse(index_html)
+
+    sw_js = render_sw(build)
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker():
+        # Altijd opnieuw controleren: zo pikt de app een nieuwe versie bij de volgende start op.
+        return Response(sw_js, media_type="text/javascript; charset=utf-8",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():

@@ -7,6 +7,8 @@ import { Tags } from "./tags.js";
 import { Nozzles } from "./nozzles.js";
 import { ColorMatch } from "./colormatch.js";
 import { History } from "./history.js";
+import { Pwa } from "./pwa.js";
+import { Mobile } from "./mobile.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -21,6 +23,7 @@ const state = {
   material: null,   // gekozen materiaal in filterweergave (sleutel, lowercase) of ALL
   selected: null,   // geselecteerd filament-object
   stock: localStorage.getItem(STOCK_KEY) || "all", // voorraadfilter: all | in | short
+  user: null,       // ingelogde gebruiker (alleen bij login via cloudflared)
 };
 
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
@@ -89,7 +92,16 @@ function toast(msg) {
 }
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, opts);
+  let r;
+  try {
+    r = await fetch(path, opts);
+  } catch {
+    // Netwerkfout (geen verbinding, server weg). Bij lezen geeft de service worker de cache terug;
+    // komt het toch hier, dan is er echt niets. Een wijziging is dan niet opgeslagen.
+    const write = (opts.method || "GET").toUpperCase() !== "GET";
+    throw new Error(write ? "Geen verbinding: wijziging niet opgeslagen" : "Geen verbinding met de server");
+  }
+  pwa.noteResponse(r);
   if (!r.ok) {
     let detail = r.statusText;
     try { detail = (await r.json()).detail || detail; } catch {}
@@ -646,6 +658,7 @@ async function showSession() {
       nozzles.setBase(default_nozzle);
       if (state.selected) renderCard(state.selected);
     }
+    state.user = user || null;
     $("#logout").hidden = !user;
     if (user) $("#logout button").title = `Ingelogd als ${user}`;
   } catch {}
@@ -657,10 +670,11 @@ const THEMES = {
   light: { icon: "sun", label: "Thema: licht", next: "dark" },
   dark: { icon: "moon", label: "Thema: donker", next: "auto" },
 };
+let showTheme = () => {};
 function initTheme() {
   const btn = $("#theme-btn");
   if (!btn || !window.setTheme) return;
-  const show = () => {
+  const show = showTheme = () => {
     const t = THEMES[window.getTheme()] || THEMES.auto;
     btn.innerHTML = icon(t.icon);
     btn.title = `${t.label} — klik om te wisselen`;
@@ -687,6 +701,53 @@ function showVersion() {
   el.title = build ? `Gebouwd ${build}` : "Niet uit een Docker-image (ontwikkelversie)";
 }
 
+// ---------- installeerbare app & telefoonbediening ----------
+const pwa = new Pwa({ toast: (m) => toast(m), onChange: () => updateChrome() });
+const mobile = new Mobile({
+  pwa,
+  info: () => ({ user: state.user, version: $("#version").textContent, scanning: Boolean(tags.scanning) }),
+  actions: {
+    wheel: () => { mobile.showChrome(); scrollTo({ top: 0, behavior: "smooth" }); },
+    search: () => { mobile.showChrome(); scrollTo({ top: 0 }); searchInput.focus(); },
+    scan: () => $("#nfc-btn").click(),
+    match: () => colorMatch.open(),
+    stock: () => $("#stock-btn").click(),
+    newFilament: () => $("#new").click(),
+    stats: () => statsView.open(),
+    log: () => historyView.open(),
+    transfer: () => transfer.open(),
+    logout: () => logout(),
+    themeChanged: () => showTheme(),
+  },
+});
+
+function updateChrome() {
+  $("#offline-bar").hidden = !pwa.offline;
+  $("#install-btn").hidden = !pwa.canInstall;
+  $("#update-btn").hidden = !pwa.waiting;
+  mobile.sync();
+}
+$("#install-btn").addEventListener("click", () => pwa.install());
+$("#update-btn").addEventListener("click", () => pwa.update());
+
+// Uitloggen wist eerst de offline-kopie van de gegevens op dit toestel.
+async function logout() {
+  await Pwa.clear();
+  $("#logout").submit();
+}
+$("#logout").addEventListener("submit", (e) => { e.preventDefault(); logout(); });
+
+// Snelkoppelingen (lang drukken op het app-icoon) openen /?open=stock|match|scan|new.
+function openFromShortcut(what) {
+  if (what === "stock") $("#stock-btn").click();
+  else if (what === "match") colorMatch.open();
+  else if (what === "new") $("#new").click();
+  else if (what === "scan") {
+    if (tags.nfc) $("#nfc-btn").click();
+    else tags.openLink({});
+  }
+}
+
 // ---------- start ----------
 async function start() {
   showVersion();
@@ -694,6 +755,11 @@ async function start() {
   showSession();
   stock.init();
   tags.init();
+  mobile.init({ nfc: tags.nfc });
+  // Scanstatus van de NFC-knop ook in de onderbalk tonen.
+  new MutationObserver(() => mobile.sync()).observe($("#nfc-btn"), { attributes: true, attributeFilter: ["class"] });
+  pwa.init().then(updateChrome);
+  updateChrome();
   try {
     await load();
   } catch (e) {
@@ -720,6 +786,11 @@ async function start() {
     wheel.step(0);
   }
   // /t/<uid> van een onbekende tag stuurt door naar /?tag=<uid>: direct laten koppelen.
+  const shortcut = params.get("open");
+  if (shortcut) {
+    history.replaceState(null, "", location.pathname);
+    openFromShortcut(shortcut);
+  }
   const unknownTag = params.get("tag");
   if (unknownTag) {
     history.replaceState(null, "", location.pathname);

@@ -2,6 +2,15 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.14.0 — 2026-12-11
+- **Telefoonbediening:** onderbalk (Wiel · Zoeken · Scan/Kleur · Voorraad · Meer), menu **Meer** als
+  bladmenu (met thema, installeren, uitloggen, versie), kopbalk van één rij die bij scrollen wegschuift.
+- **Installeerbare app (PWA):** service worker (`/sw.js`), knop **Installeren** / **Bijwerken**,
+  snelkoppelingen in het manifest (`/?open=stock|match|scan|new`), offline de laatst bekende gegevens
+  met offline-balk; wijzigingen zonder verbinding geven een duidelijke melding.
+- Uitloggen wist de offline-cache op dat toestel.
+- Werkt alleen via https (cloudflared) of localhost; via http in het LAN blijft alles verder hetzelfde.
+
 ## 1.13.0 — 2026-12-11
 - **Bambu Lab-spooltags uitlezen** met de ESP32-lezer: materiaal, kleur(en), gewicht, temperaturen,
   drogen, productiedatum. Koppelvenster met gegevens, suggesties van bestaande filamenten, nieuwe

@@ -112,10 +112,13 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
     };
   });
   await phone.goto(B + '/f/F003'); await phone.waitForSelector('.seg');
-  check('telefoon: scanknop zichtbaar', await phone.isVisible('#nfc-btn'));
-  await phone.tap('#nfc-btn');
+  // Op de telefoon staat Scan in de onderbalk (in plaats van Kleur).
+  check('telefoon: scanknop in onderbalk', await phone.isVisible('[data-nav="scan"]') && !(await phone.isVisible('[data-nav="match"]')));
+  await phone.tap('[data-nav="scan"]');
   await phone.waitForFunction(() => window.__scanning === true);
   check('telefoon: scannen actief', await phone.locator('#nfc-btn.active').count() === 1);
+  await phone.waitForSelector('[data-nav="scan"].active', { timeout: 2000 }).catch(() => {});
+  check('telefoon: onderbalk toont scannen', await phone.locator('[data-nav="scan"].active').count() === 1);
   await phone.evaluate(() => window.__tap('04:a2:1b:7c'));
   await phone.waitForFunction(() => document.querySelector('.hub-id')?.textContent === 'F001', null, { timeout: 4000 }).catch(() => {});
   check('telefoon: tag → F001', (await phone.textContent('.hub-id')) === 'F001');

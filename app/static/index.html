@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>Filament-wiel</title>
   <meta name="theme-color" content="#f3f2ee">
@@ -40,7 +40,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1 class="logo"><img src="/static/icons/icon-192.png" alt="" width="28" height="28">Filament-wiel</h1>
+    <h1 class="logo"><img src="/static/icons/icon-192.png" alt="" width="28" height="28"><span>Filament-wiel</span></h1>
     <div class="search">
       <svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-search"/></svg>
       <label for="search" class="visually-hidden">Zoek op ID, merk, kleur of type</label>
@@ -56,12 +56,15 @@
       <button type="button" id="stock-btn" class="btn" title="Voorraad" aria-label="Voorraad"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-package"/></svg><span class="wide-only">Voorraad</span></button>
       <button type="button" id="transfer-btn" class="btn" title="Import / export" aria-label="Import / export"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-arrow-down-up"/></svg><span class="wide-only">Import/export</span></button>
       <button type="button" id="new" class="btn primary new-btn" aria-label="Nieuw filament" title="Nieuw filament"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-plus"/></svg><span class="new-label">Nieuw</span></button>
+      <button type="button" id="install-btn" class="btn" title="Installeren als app op dit apparaat" hidden><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-download-cloud"/></svg><span class="wide-only">Installeren</span></button>
+      <button type="button" id="update-btn" class="btn" title="Nieuwe versie laden" hidden><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-refresh-cw"/></svg><span class="wide-only">Bijwerken</span></button>
       <button type="button" id="theme-btn" class="btn ghost" aria-label="Thema" title="Thema"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-sun-moon"/></svg></button>
       <form id="logout" method="post" action="/logout" class="logout" hidden>
         <button type="submit" class="btn ghost" aria-label="Uitloggen" title="Uitloggen"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-log-out"/></svg></button>
       </form>
     </div>
   </header>
+  <div id="offline-bar" class="offline-bar" role="status" hidden><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-wifi-off"/></svg><span>Offline — je ziet de laatst bekende gegevens. Wijzigen kan weer zodra er verbinding is.</span></div>
 
   <main class="layout">
     <section class="wheel-col" aria-label="Kleurenwiel">
@@ -103,6 +106,15 @@
   <dialog id="variant" class="editor-dialog small-dialog" aria-label="Nozzle"></dialog>
   <dialog id="tag" class="editor-dialog small-dialog" aria-label="Tag koppelen"></dialog>
   <dialog id="editor" class="editor-dialog" aria-label="Filament bewerken"></dialog>
+  <nav class="bottom-nav" aria-label="Hoofdmenu">
+    <button type="button" data-nav="wheel"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-disc"/></svg><span>Wiel</span></button>
+    <button type="button" data-nav="search"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-search"/></svg><span>Zoeken</span></button>
+    <button type="button" data-nav="scan" hidden><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-nfc"/></svg><span>Scan</span></button>
+    <button type="button" data-nav="match"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-palette"/></svg><span>Kleur</span></button>
+    <button type="button" data-nav="stock"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-package"/></svg><span>Voorraad</span></button>
+    <button type="button" data-nav="more" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-ellipsis"/></svg><span>Meer</span></button>
+  </nav>
+  <dialog id="more" class="sheet-dialog" aria-label="Meer"></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

@@ -1628,3 +1628,86 @@ worden niet beschreven of nagemaakt.
 Alle elf features uit het voorstel zijn af. Volgende stap: in de echte omgeving testen
 (Portainer-update, ESP32-lezer met een Bambu-spool, Home Assistant-automatisering, slicerimport) en
 gevonden problemen oplossen.
+
+---
+
+## Onderdeel 12a/12b — Telefoonbediening en installeerbare app (v1.14.0)
+
+### The goal
+De app op de telefoon prettig bruikbaar maken en installeerbaar als app (PWA), als eerste stap van de
+telefoon-redesign en als basis voor een eventuele Android-app later.
+
+Problemen uit de Pixel 7-audit:
+- de kopbalk nam ~37% van het scherm in (twee rijen plus zoekveld, sticky);
+- knoppen zonder labels;
+- geen installatie en geen offline-gebruik.
+
+### Where things stand
+Klaar, getest, gepusht als v1.14.0.
+- pytest: 251 geslaagd.
+- Browsertests: 16 suites geslaagd, waaronder de nieuwe `mobile.e2e.js` (24 controles).
+
+Nog niet getest:
+- op een echte telefoon via het cloudflared-adres;
+- de installatieprompt (headless Chromium vuurt `beforeinstallprompt` niet af);
+- iOS Safari.
+
+### Files involved
+- `app/sw.js` (nieuw, sjabloon): service worker.
+  - Cache-first voor `/static/` en `/photos/`.
+  - Network-first voor pagina's en `GET /api/*`; offline-antwoorden krijgen de kop `X-Offline: 1`.
+  - Nooit gecachet: events, exports, csv/zip en import.
+  - Oude shell-caches worden opgeruimd bij een nieuwe versie.
+- `app/main.py`:
+  - `render_sw()` vult de versie en de precache-lijst in (dezelfde `?v=`-URL's als de pagina);
+  - route `/sw.js` met `Cache-Control: no-cache` en `Service-Worker-Allowed: /`;
+  - de route zit achter de login.
+- `app/static/pwa.js` (nieuw): klasse `Pwa`.
+  - Registratie en update-detectie: een wachtende worker geeft een melding, en `update()` stuurt skip-waiting en herlaadt.
+  - Installatieprompt.
+  - Offline-status via `noteResponse()`.
+  - `Pwa.clear()` wist de caches.
+- `app/static/mobile.js` (nieuw): klasse `Mobile`.
+  - Onderbalk en menu **Meer** (bladmenu met themakeuze, installeren/iOS-hint/https-hint/bijwerken, uitloggen, versie).
+  - Kopbalk wegschuiven bij scrollen.
+- `app/static/app.js`:
+  - `api()` vangt netwerkfouten op ("Geen verbinding: wijziging niet opgeslagen") en meldt antwoorden aan `pwa`;
+  - `updateChrome()`, `logout()` (wist eerst de caches), `openFromShortcut()` voor `?open=`;
+  - de NFC-scanstatus wordt doorgegeven aan de onderbalk.
+- `app/static/index.html`:
+  - `viewport-fit=cover`;
+  - logotekst in een span;
+  - `#install-btn`, `#update-btn`, `#offline-bar`, `nav.bottom-nav`, `dialog#more`.
+- `app/static/style.css`:
+  - `.offline-bar`, `#more`/`.sheet`/`.more-*`;
+  - `@media (max-width: 700px)`: één rij bovenin, onderbalk, safe-area, toast boven de balk.
+- `app/static/icons.svg`: ellipsis, download-cloud, wifi-off, refresh-cw, smartphone.
+- `app/static/manifest.webmanifest`: `id`, `shortcuts` (4), `categories`.
+- Tests:
+  - `tests/test_pwa.py` (5 tests, nieuw);
+  - `tests/e2e/mobile.e2e.js` (nieuw);
+  - aangepast: `transfer.e2e.js`, `tags.e2e.js`, `match.e2e.js` (telefoonknoppen zitten nu in de onderbalk);
+  - `scripts/e2e.sh`.
+- `README.md` (sectie "Op de telefoon en als app"), `CHANGELOG.md`, `app/__init__.py` (1.14.0).
+
+### What changed
+- Onder 700 px:
+  - de kopbalk is één rij van 59 px (eerst ~2 rijen plus zoekveld);
+  - alle knoppen staan in een vaste onderbalk met labels.
+- Met Web NFC (Chrome op Android) staat **Scan** in de balk en gaat **Kleur zoeken** naar Meer; zonder NFC andersom.
+- Thema kiezen gaat op de telefoon met drie knoppen (Auto/Licht/Donker) in plaats van rondklikken.
+- Desktop: ongewijzigd, plus de knoppen **Installeren** en **Bijwerken** als die van toepassing zijn.
+- Offline:
+  - wiel en kaarten laden uit de cache, met een gele offline-balk boven de onderbalk;
+  - een wijziging zonder verbinding geeft een foutmelding in plaats van een stille fout.
+
+### What failed + why
+- **Drie bestaande browsertests faalden:** ze tikten in een telefoonformaat op `#transfer-btn`, `#nfc-btn` of `#match-btn`, en die zijn nu verborgen. De tests gebruiken nu de onderbalk en het menu Meer. Het gedrag van de app zelf was correct.
+- **Een pytest faalde:** ik gebruikte een TEST-NET-IP (203.0.113.x) als "extern adres", maar de app ziet dat als lokaal. Vervangen door hetzelfde publieke test-IP als in `test_auth.py`.
+- **De onderbalk was te doorzichtig:** tekst van de kaart scheen erdoorheen. De achtergrond gaat van 88% naar 96% dekkend.
+- **Beperking:** installeren, offline en Web NFC werken alleen in een veilige context (https/localhost). Via `http://192.168.x.x` toont Meer een uitleg in plaats van de installatieknop.
+
+### Next step
+Onderdeel 12c: de filamentkaart op de telefoon als onderblad (half open / helemaal open, slepen), met
+tabbladen Instellingen · Voorraad · Geschiedenis, zodat je niet meer onder het wiel hoeft te scrollen.
+Daarna 12d: spoolkaart met één hoofdactie plus een "⋯"-menu, en een voorraadrand en droogmarkering op het wiel.

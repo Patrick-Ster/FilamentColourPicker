@@ -67,7 +67,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   const top = await m.evaluate(() => document.documentElement.scrollWidth);
   check('mobiel topbar past', top <= 360, `scrollWidth=${top}`);
   await m.screenshot({ path: OUT + 'mobile-topbar.png', clip: { x: 0, y: 0, width: 360, height: 140 } });
-  await m.click('#transfer-btn'); await m.waitForSelector('#transfer[open]');
+  // op de telefoon zit import/export in het menu Meer van de onderbalk
+  await m.click('[data-nav="more"]'); await m.click('#more [data-act="transfer"]'); await m.waitForSelector('#transfer[open]');
   await m.setInputFiles('#transfer input[type=file]', OUT + 'wijziging.csv'); await m.waitForSelector('.import-rows');
   const w = await m.evaluate(() => [document.querySelector('.editor-body').scrollWidth, document.querySelector('.editor-body').clientWidth]);
   check('mobiel import past', w[0] <= w[1], JSON.stringify(w));
