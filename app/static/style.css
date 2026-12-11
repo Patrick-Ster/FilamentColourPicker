@@ -395,7 +395,7 @@ a.btn.primary { color: var(--ink-fg); }
   font-size: .9rem; font-weight: 500; z-index: 60; box-shadow: var(--shadow-lg);
   animation: toast-in .22s cubic-bezier(.2, .7, .2, 1);
 }
-.toast[hidden] { display: none; }
+.toast[hidden], .btn[hidden] { display: none; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 /* ---------- dialogen (beheer, import, voorraad) ---------- */
@@ -421,7 +421,7 @@ a.btn.primary { color: var(--ink-fg); }
 .editor .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .editor .field { display: flex; flex-direction: column; gap: .3rem; font-size: .84rem; font-weight: 500; color: var(--fg-2); min-width: 0; }
 .editor .unit { font-size: .85em; font-weight: 400; color: var(--muted); }
-.editor input:not([type=checkbox]):not([type=color]):not([type=file]), .editor select, .editor textarea {
+.editor input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]), .editor select, .editor textarea {
   font-size: 1rem; font-weight: 400; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2);
   border-radius: 10px; padding: .55rem .7rem; width: 100%; min-width: 0; min-height: 2.55rem;
   transition: border-color .15s, box-shadow .15s;
@@ -540,3 +540,41 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
   padding-bottom: env(safe-area-inset-bottom);
 }
 .app-footer span:empty { display: none; }
+
+/* ---------- RFID/NFC-tags ---------- */
+.tags { margin-top: .9rem; }
+.tags-row { display: flex; align-items: center; gap: .45rem .6rem; flex-wrap: wrap; }
+.tags-title { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; color: var(--fg-2); }
+.tags-title .i { color: color-mix(in oklab, var(--fg) 55%, var(--sel)); }
+.tags-row .btn { margin-left: auto; }
+.tag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.tag-chip {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .2rem .15rem .5rem; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); font-size: .78rem; color: var(--fg-2);
+}
+.tag-chip code { font-family: var(--font-mono); font-size: .76rem; }
+.tag-chip span { color: var(--muted); }
+.tag-chip .icon-btn { width: 1.4rem; height: 1.4rem; padding: 0; }
+.tag-chip .icon-btn .i { width: .85rem; height: .85rem; }
+#nfc-btn.active { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 50%, var(--line)); background: color-mix(in oklab, var(--ok) 10%, var(--surface)); }
+#nfc-btn.active .i { animation: nfc-pulse 1.4s ease-in-out infinite; }
+@keyframes nfc-pulse { 50% { opacity: .35; } }
+.scan-wait { display: flex; align-items: center; gap: .85rem; margin: .7rem 0 1rem; padding: .85rem 1rem; border-radius: 12px; border: 1px dashed var(--line-2); }
+.scan-wait > div { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.scan-wait .pulse { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; flex: none;
+  background: color-mix(in oklab, var(--focus) 12%, var(--surface)); color: var(--focus); }
+.scan-wait:not(.got) .pulse { animation: nfc-ring 1.6s ease-out infinite; }
+@keyframes nfc-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--focus) 35%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+.scan-wait.got { border-style: solid; border-color: color-mix(in oklab, var(--ok) 45%, var(--line)); }
+.scan-wait.got .pulse { background: color-mix(in oklab, var(--ok) 14%, var(--surface)); color: var(--ok); }
+.tag-form .field { margin-bottom: .7rem; }
+.tag-form .field input[name=uid] { font-family: var(--font-mono); }
+.tag-form fieldset { margin-top: .3rem; }
+.target-list { display: grid; gap: .35rem; }
+.radio { display: flex; align-items: center; gap: .55rem; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: .9rem; }
+.radio:has(input:checked) { border-color: var(--focus); background: color-mix(in oklab, var(--focus) 7%, var(--surface)); }
+.radio input { accent-color: var(--focus); margin: 0; }
+.tag-form .check { margin-top: .9rem; }
+/* spool waarvan net de tag is gescand */
+.spool.flash { animation: spool-flash 1.8s ease-out; }
+@keyframes spool-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--focus); } 100% { box-shadow: 0 0 0 3px transparent; } }

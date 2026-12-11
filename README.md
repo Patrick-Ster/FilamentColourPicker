@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.3.1 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.4.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -94,6 +94,7 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 | `AUTH_USERNAME` | — | gebruikersnaam voor de loginpagina |
 | `AUTH_PASSWORD` | — | wachtwoord; **leeg = toegang van buitenaf geweigerd** |
 | `AUTH_MODE` | `external` | `external`: login alleen van buitenaf · `always`: altijd · `off`: nooit |
+| `SCANNER_TOKEN` | — | geheim voor een losse RFID-lezer die **van buitenaf** scans stuurt (header `X-Scanner-Token`); in het thuisnetwerk niet nodig |
 | `LOW_STOCK_GRAMS` | `150` | onder dit restant (in gram, alle spools samen) telt een filament als "bijna op" |
 | `SESSION_DAYS` | `30` | hoe lang "Ingelogd blijven" geldig is |
 | `SESSION_SECRET` | willekeurig | sleutel voor sessiecookies (anders bewaard in `/data/session_secret`) |
@@ -150,6 +151,42 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+
+## RFID/NFC-tags
+
+Scan een tag en de app toont direct het juiste filament: het wiel draait ernaartoe. Een tag hoort
+bij een **filament** (sticker op het sample) of bij een **spool**; een spooltag opent het filament
+van die spool en laat de spool in de voorraad oplichten.
+
+**Koppelen:** op de kaart staat **NFC-tags → Tag koppelen**. Scan de tag (telefoon of lezer) of typ
+het ID, kies sample of spool, **Koppelen**. Een onbekende tag scannen opent hetzelfde venster. Een
+tag die al gekoppeld is verhuist naar de nieuwe plek. Ontkoppelen met het kruisje bij de tag.
+
+Drie manieren om te scannen:
+
+| | Werkt op | Hoe |
+|---|---|---|
+| **Telefoon** | Android + Chrome | knop **Scan** in de kopbalk (verschijnt alleen waar Web NFC bestaat); tag tegen de achterkant |
+| **Link op de tag** | elke telefoon, ook iPhone | vink bij koppelen **Link op de tag schrijven** aan (Android); de tag bevat dan `https://<jouw-adres>/t/<id>` en opent het filament |
+| **Losse lezer** | elke open browser | ESP32 + PN532 die `POST /api/scan` doet; open browsers springen live mee (Server-Sent Events, `/api/events`) |
+
+**Welke tags?** NTAG213/215-stickers (13,56 MHz) werken overal en zijn beschrijfbaar. De tags in
+Bambu-spools (MIFARE Classic, versleuteld) leest de losse lezer wel (het ID), maar veel telefoons
+niet, en er kan geen link op. Bambu-spools hebben twee tags (één per zijkant): koppel ze allebei.
+
+**Losse lezer bouwen:** zie [`docs/esp32/filament-scanner.ino`](docs/esp32/filament-scanner.ino)
+(ESP32 + PN532 via I2C, met bedrading). Vul wifi en het adres van de app in en upload met de Arduino
+IDE. Vanuit het thuisnetwerk is geen login of token nodig. Stuurt de lezer via internet, stel dan
+`SCANNER_TOKEN` in en zet dezelfde waarde in de sketch.
+
+Zelf testen zonder lezer (vanuit het thuisnetwerk):
+
+```bash
+curl -X POST http://<server>:8090/api/scan -H 'Content-Type: application/json' -d '{"uid":"04:A2:1B:7C"}'
+```
+
+**Back-up:** tags zitten in de database (`filaments.db`), niet in de JSON/CSV-export. Een import
+van een eigen JSON-back-up houdt spooltags vast aan de spool op dezelfde plek in de lijst.
 
 ## Import en export
 

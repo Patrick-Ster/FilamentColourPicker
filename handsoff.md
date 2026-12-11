@@ -1161,3 +1161,75 @@ wordt geladen als `/static/icons.svg?v=…` en er zijn geen lege iconen.
 
 ### Next step
 Gebruiker: stack bijwerken en controleren of de knop een zon/maan toont.
+
+
+## Onderdeel 10 — RFID/NFC-tags (v1.4.0)
+
+### The goal
+Een tag scannen (telefoon of losse lezer) toont direct het juiste filament: het wiel draait ernaartoe.
+Tags kunnen op het sample (filament) of op een spool zitten.
+
+### Where things stand
+v1.4.0 gepusht. 150 pytest-tests en 145 browserchecks (6 suites, nieuw: `tags.e2e.js`) zijn groen.
+Telefoon-NFC is in de browsertest nagebootst (nep-`NDEFReader`), niet op een echte Android-telefoon
+getest. De ESP32-sketch is niet gecompileerd en niet op hardware getest.
+
+### Files involved
+- `migrations/003_tags.sql`: tabel `tags` (uid PK, filament_id óf spool_id, CASCADE, last_seen_at).
+- `app/tags.py`: `normalize_uid`/`pretty_uid`, `TagIn`, `ScanIn`, `Tag`, `resolve`, `for_filament`,
+  `Hub` (verdeelt scans over open browsers).
+- `app/main.py`:
+  - routes `GET /api/filaments/{id}/tags`, `GET/DELETE /api/tags/{uid}`, `POST /api/tags` (upsert,
+    tag verhuist), `POST /api/scan`, `GET /api/events` (SSE, ping elke 15 s), `GET /t/{uid}` (redirect);
+  - `Settings.scanner_token` (`SCANNER_TOKEN`); middleware laat `/api/scan` met geldig token door;
+  - import behoudt spooltags op dezelfde plek in de lijst.
+- `app/static/tags.js`: klasse `Tags` (Web NFC scannen, EventSource, koppeldialoog, tag-regel op de
+  kaart, link op tag schrijven).
+- `app/static/app.js`: `showScanned()` (wiel draaien + spool laten oplichten via `flashSpool()`),
+  `?spool=` en `?tag=` bij het starten.
+- `app/static/index.html`: knop `#nfc-btn`, dialoog `#tag`.
+- `app/static/style.css`: tag-stijlen; radio's uitgesloten van de invoerstijl; `.btn[hidden]`.
+- `app/static/icons.svg`: `i-nfc`, `i-tag`, `i-disc`.
+- `docs/esp32/filament-scanner.ino`: ESP32 + PN532 (I2C), POST naar `/api/scan`, LED-feedback.
+- `tests/test_tags.py` (20 tests), `tests/e2e/tags.e2e.js` (31 checks), `scripts/e2e.sh`.
+- `docker-compose.yml`, `docker-compose.portainer.yml`: `SCANNER_TOKEN`.
+- `README.md` (sectie RFID/NFC-tags), `CHANGELOG.md`, `app/__init__.py` (1.4.0).
+
+### What changed
+- **Scannen:**
+  - telefoon via de knop Scan (alleen zichtbaar waar `NDEFReader` bestaat);
+  - losse lezer via `POST /api/scan`, live naar alle open browsers;
+  - link `/t/<uid>` op de tag.
+- **Bekende tag:** wiel draait met animatie, er komt een melding, en bij een spooltag licht de spool op.
+- **Onbekende tag:** het koppelvenster opent met het ID ingevuld.
+- **Scan terwijl een ander venster open is:** alleen een melding.
+- **Koppelvenster:**
+  - wacht op een scan van telefoon of lezer, of handmatig ID;
+  - filament kiezen;
+  - sample of een spool kiezen;
+  - optioneel de link op de tag schrijven.
+- **Toegang:** vanuit het thuisnetwerk geen token nodig. Van buitenaf alleen met `X-Scanner-Token`,
+  en dat token geeft alleen toegang tot `/api/scan`.
+
+### What failed + why
+- **Koppelen gaf 422:** de `api()`-helper zet geen `Content-Type`, dus de server las de body als
+  tekst. Opgelost met een expliciete header.
+- **Scanknop bleef zichtbaar ondanks `hidden`:** `.btn` heeft `display:inline-flex`. Opgelost met
+  `.btn[hidden]`.
+- **Keuzerondjes waren opgeblazen:** de algemene invoerstijl gold ook voor radio's. Radio's zijn
+  uitgesloten.
+- **Animatiecheck in de test faalde:** de test bemonsterde te traag. Nu met een MutationObserver
+  (10 tussenstanden gemeten).
+- **Bekende beperkingen:**
+  - Bambu-spooltags (MIFARE Classic) worden door veel telefoons niet gelezen en zijn niet
+    beschrijfbaar. De PN532 leest wel het UID.
+  - Tags zitten niet in de JSON/CSV-export.
+  - De live-verbinding werkt binnen één proces. De container draait één uvicorn-proces, dus dat
+    is in orde.
+
+### Next step
+- Gebruiker: stack bijwerken.
+- Testen:
+  - op Android met NTAG-stickers;
+  - of met de ESP32-sketch (eerst `curl -X POST …/api/scan` uit de README).
+- Daarna eventueel tags opnemen in de JSON-back-up.

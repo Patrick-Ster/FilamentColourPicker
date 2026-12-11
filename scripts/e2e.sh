@@ -33,6 +33,7 @@ start; run many.e2e.js; stop         # maakt zelf 80 filamenten aan
 start; seed; run wheel.e2e.js; stop
 start; seed; run form.e2e.js; stop
 start; seed; run stock.e2e.js; stop
+start; seed; run tags.e2e.js; stop
 
 echo "Screenshots: $SHOTS_DIR"
 [ "$FAILED" = 0 ] && echo "Alle browsertests geslaagd" || { echo "Er zijn browsertests mislukt"; exit 1; }

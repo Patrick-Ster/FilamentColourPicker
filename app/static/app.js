@@ -2,6 +2,7 @@ import { Wheel } from "./wheel.js";
 import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
 import { Stock, STOCK_LABEL } from "./stock.js";
+import { Tags } from "./tags.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -22,6 +23,7 @@ const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange });
+const tags = new Tags({ api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected });
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -291,6 +293,7 @@ function renderCard(f) {
     </div>
     ${statsBlock(stats)}
     <section class="stock" id="stock-section" aria-label="Voorraad"></section>
+    <section class="tags" id="tag-section" aria-label="NFC-tags"></section>
     ${f.notes ? `<p class="notes">${esc(f.notes)}</p>` : ""}
     ${f.photo ? `<figure class="photo"><img src="/photos/${encodeURIComponent(f.photo)}" alt="Foto van sample ${esc(f.id)}" loading="lazy"></figure>` : ""}
     <div class="actions">
@@ -308,7 +311,47 @@ function renderCard(f) {
   card.querySelector('[data-act="fill"]')?.addEventListener("click", () => editor.open("edit", f, state.all));
   $("#duplicate").addEventListener("click", () => editor.open("duplicate", f, state.all));
   $("#archive").addEventListener("click", () => toggleArchive(f));
-  stock.renderInto($("#stock-section"), f);
+  stock.renderInto($("#stock-section"), f).then(() => flashSpool());
+  tags.renderInto($("#tag-section"), f);
+}
+
+// ---------- RFID/NFC ----------
+// Gescande tag: draai het wiel naar het filament en laat bij een spooltag die spool oplichten.
+let pendingSpool = null;
+function flashSpool() {
+  if (pendingSpool == null) return;
+  const li = document.querySelector(`#stock-section .spool[data-id="${pendingSpool}"]`);
+  pendingSpool = null;
+  if (!li) return;
+  li.closest("details")?.setAttribute("open", "");
+  li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  li.classList.remove("flash");
+  void li.offsetWidth;
+  li.classList.add("flash");
+}
+
+async function showScanned(filamentId, spoolId, label, { quiet = false } = {}) {
+  let f = state.all.find((x) => x.id === filamentId);
+  if (!f) {
+    await load();
+    render();
+    f = state.all.find((x) => x.id === filamentId);
+  }
+  if (!f) return toast(`Tag ${label} hoort bij ${filamentId}, maar dat filament bestaat niet meer`);
+  if (!quiet) {
+    const open = document.querySelector("dialog[open]");
+    if (open) return toast(`Gescand: ${f.id} ${f.brand} ${f.color_name} — sluit eerst het venster`);
+    toast(`${spoolId != null ? `Spool #${spoolId} · ` : ""}${f.id} ${f.brand} ${f.material} ${f.color_name}`);
+  }
+  pendingSpool = spoolId;
+  closeResults();
+  searchInput.blur();
+  if (state.selected?.id === f.id) {
+    if (f.archived || wheel.locate(f.id)) showFilament(f); // kaart opnieuw (spool laten oplichten)
+    else selectFilament(f);
+  } else {
+    selectFilament(f, { animate: true });
+  }
 }
 
 // Na wegen/verbruik/spool wijzigen: voorraadstand in wiel en kaart verversen.
@@ -560,6 +603,7 @@ async function start() {
   initTheme();
   showSession();
   stock.init();
+  tags.init();
   try {
     await load();
   } catch (e) {
@@ -570,7 +614,10 @@ async function start() {
   const m = /^\/f\/([^/]+)\/?$/.exec(location.pathname);
   const wanted = m && normalizeId(decodeURIComponent(m[1]));
   const f = wanted && state.all.find((x) => x.id === wanted);
+  const params = new URLSearchParams(location.search);
   if (f) {
+    const spool = Number(params.get("spool"));
+    if (spool) pendingSpool = spool;
     selectFilament(f, { animate: false });
     searchInput.value = f.id;
   } else if (m) {
@@ -581,6 +628,12 @@ async function start() {
     $("#card").innerHTML = emptyCard("Nog geen filamenten. Voeg er een toe met <strong>Nieuw</strong>, of laad voorbeelddata via <strong>Import/export</strong>.");
   } else {
     wheel.step(0);
+  }
+  // /t/<uid> van een onbekende tag stuurt door naar /?tag=<uid>: direct laten koppelen.
+  const unknownTag = params.get("tag");
+  if (unknownTag) {
+    history.replaceState(null, "", location.pathname);
+    tags.openLink({ uid: unknownTag.toUpperCase() });
   }
 }
 

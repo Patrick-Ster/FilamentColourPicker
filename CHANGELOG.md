@@ -2,6 +2,19 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.4.0 — 2026-12-11
+- RFID/NFC-tags. Een tag hoort bij een filament (sample) of bij een spool. Scannen toont direct het
+  filament en draait het wiel ernaartoe; bij een spooltag licht de spool op.
+  - Telefoon: knop **Scan** in de kopbalk (Android + Chrome, Web NFC).
+  - Losse lezer: `POST /api/scan` (bv. ESP32 + PN532, voorbeeldsketch in `docs/esp32/`); open
+    browsers krijgen de scan live via `/api/events` (Server-Sent Events).
+  - Link op de tag: `/t/<id>` stuurt door naar het filament. Op Android kan de app die link zelf op
+    de tag schrijven, zodat ook een iPhone de tag opent.
+  - Op de kaart: regel **NFC-tags** met koppelen en ontkoppelen; een onbekende tag opent direct het
+    koppelvenster.
+- Nieuwe instelling `SCANNER_TOKEN` voor een lezer die van buitenaf stuurt.
+- Database: migratie 003 (tabel `tags`).
+
 ## 1.3.1 — 2026-12-05
 - Iconen: de sprite `icons.svg` krijgt ook `?v=<versie>` (HTML via de server, JavaScript via de nieuwe
   module `icons.js`). Na de update naar 1.3.0 toonde de browser nog een oude, gecachte sprite zonder

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import hmac
 import html
 import json
 import logging
@@ -15,10 +17,10 @@ from typing import Literal, Optional
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, db, photos, spools, transfer
+from . import __version__, auth, db, photos, spools, tags, transfer
 from .colors import wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
 from .spools import Spool, SpoolIn, UseIn, WeighIn
@@ -49,6 +51,9 @@ class Settings:
     auth_password: Optional[str] = None
     session_days: int = 30
     low_stock: int = spools.DEFAULT_LOW_STOCK
+    # Geheim voor een losse RFID-lezer (ESP32) die van buiten het thuisnetwerk scans stuurt.
+    # In het thuisnetwerk is het niet nodig (daar is ook geen login nodig).
+    scanner_token: Optional[str] = None
 
     @property
     def db_path(self) -> Path:
@@ -67,6 +72,7 @@ class Settings:
             auth_password=os.environ.get("AUTH_PASSWORD") or None,
             session_days=int(os.environ.get("SESSION_DAYS") or 30),
             low_stock=int(os.environ.get("LOW_STOCK_GRAMS") or spools.DEFAULT_LOW_STOCK),
+            scanner_token=os.environ.get("SCANNER_TOKEN") or None,
         )
 
 
@@ -159,6 +165,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def conn():
         return db.connection(settings.db_path)
 
+    hub = tags.Hub()
+    app.state.hub = hub
+
+    def scanner_ok(request: Request) -> bool:
+        token = settings.scanner_token
+        given = request.headers.get("x-scanner-token", "")
+        return bool(token) and hmac.compare_digest(given.encode(), token.encode())
+
     # ---------- login ----------
     def wants_json(request: Request) -> bool:
         return request.url.path.startswith(("/api/", "/photos/"))
@@ -170,6 +184,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         # Normaliseren zodat /static/icons/..%2Fapp.js niet als openbaar pad telt.
         path = posixpath.normpath(request.url.path)
         if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES) or not auth.login_required(cfg, request):
+            return await call_next(request)
+        if path == "/api/scan" and scanner_ok(request):
             return await call_next(request)
         if not cfg.configured:
             msg = "Toegang van buitenaf staat uit: stel AUTH_USERNAME en AUTH_PASSWORD in."
@@ -486,6 +502,109 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             out.setdefault(r["filament_id"], []).append({k: r[k] for k in spools.SPOOL_FIELDS})
         return out
 
+    # ---------- RFID/NFC-tags ----------
+    def tag_or_404(c, uid: str) -> tags.Tag:
+        tag = tags.resolve(c, uid)
+        if not tag:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Onbekende tag")
+        return tag
+
+    def clean_uid(raw: str) -> str:
+        try:
+            return tags.normalize_uid(raw)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+
+    @app.get("/api/filaments/{fid}/tags", response_model=list[tags.Tag])
+    def filament_tags(fid: str):
+        """Tags van dit filament én van zijn spools."""
+        with conn() as c:
+            return tags.for_filament(c, require_filament(c, fid))
+
+    @app.get("/api/tags/{uid}", response_model=tags.Tag)
+    def get_tag(uid: str):
+        with conn() as c:
+            return tag_or_404(c, clean_uid(uid))
+
+    @app.post("/api/tags", response_model=tags.Tag)
+    def link_tag(data: tags.TagIn):
+        """Koppel een tag aan een filament of spool. Een al gekoppelde tag verhuist."""
+        with conn() as c:
+            fid = require_filament(c, data.filament_id) if data.filament_id is not None else None
+            if data.spool_id is not None:
+                fetch_spool(c, data.spool_id)
+            c.execute(
+                "INSERT INTO tags (uid, filament_id, spool_id, created_at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT (uid) DO UPDATE SET filament_id = excluded.filament_id, spool_id = excluded.spool_id",
+                (data.uid, fid, data.spool_id, _now()),
+            )
+            return tag_or_404(c, data.uid)
+
+    @app.delete("/api/tags/{uid}", status_code=status.HTTP_204_NO_CONTENT)
+    def unlink_tag(uid: str):
+        with conn() as c:
+            uid = clean_uid(uid)
+            tag_or_404(c, uid)
+            c.execute("DELETE FROM tags WHERE uid = ?", (uid,))
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.post("/api/scan")
+    async def scan(data: tags.ScanIn):
+        """Een scan van een losse lezer (ESP32). Open browsers tonen het filament direct."""
+        with conn() as c:
+            tag = tags.resolve(c, data.uid)
+            if tag:
+                c.execute("UPDATE tags SET last_seen_at = ? WHERE uid = ?", (_now(), data.uid))
+        event = {
+            "type": "scan", "uid": data.uid, "label": tags.pretty_uid(data.uid), "known": tag is not None,
+            "filament_id": tag.filament_id if tag else None, "spool_id": tag.spool_id if tag else None,
+            "source": data.source,
+        }
+        hub.publish(event)
+        return {**event, "listeners": hub.listeners}
+
+    @app.get("/api/events", include_in_schema=False)
+    async def events(request: Request):
+        """Server-Sent Events: scans van de losse lezer, live naar elke open browser."""
+
+        async def stream():
+            q = hub.subscribe()
+            try:
+                yield "retry: 3000\n\n"
+                while True:
+                    try:
+                        data = await asyncio.wait_for(q.get(), timeout=15)
+                        yield f"event: scan\ndata: {data}\n\n"
+                    except asyncio.TimeoutError:
+                        if await request.is_disconnected():
+                            break
+                        yield ": ping\n\n"  # houdt Cloudflare en proxies wakker
+            finally:
+                hub.unsubscribe(q)
+
+        return StreamingResponse(
+            stream(), media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/t/{uid}", include_in_schema=False)
+    def tag_link(uid: str):
+        """Link op een NFC-tag (handig voor iPhone): stuurt door naar het gekoppelde filament."""
+        try:
+            uid = tags.normalize_uid(uid)
+        except ValueError:
+            return RedirectResponse("/", status_code=303)
+        with conn() as c:
+            tag = tags.resolve(c, uid)
+            if tag:
+                c.execute("UPDATE tags SET last_seen_at = ? WHERE uid = ?", (_now(), uid))
+        if not tag:
+            return RedirectResponse(f"/?tag={quote(uid)}", status_code=303)
+        target = f"/f/{quote(tag.filament_id)}"
+        if tag.spool_id is not None:
+            target += f"?spool={tag.spool_id}"
+        return RedirectResponse(target, status_code=303)
+
     @app.get("/api/export")
     def export(format: Literal["json", "csv"] = "json"):
         with conn() as c:
@@ -543,12 +662,25 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                         c.execute(f"UPDATE filaments SET {assignments} WHERE id = :old_id", values)
                     if r.get("spools") is not None:
                         # Voorraad uit het bestand vervangt de huidige spools van dit filament.
+                        # Tags op spools gaan mee naar de spool op dezelfde plek in de lijst
+                        # (export en lijst gebruiken dezelfde volgorde).
+                        old_tags = [
+                            [t["uid"] for t in c.execute("SELECT uid FROM tags WHERE spool_id = ?", (sp["id"],))]
+                            for sp in c.execute(
+                                f"SELECT id FROM spools WHERE filament_id = ? ORDER BY {SPOOL_ORDER}", (r["id"],)
+                            ).fetchall()
+                        ]
                         c.execute("DELETE FROM spools WHERE filament_id = ?", (r["id"],))
-                        for sp in r["spools"]:
+                        for i, sp in enumerate(r["spools"]):
                             sv = {**sp, "filament_id": r["id"], "created_at": now, "updated_at": now}
-                            c.execute(
+                            cur = c.execute(
                                 f"INSERT INTO spools ({', '.join(sv)}) VALUES ({', '.join(':' + k for k in sv)})", sv
                             )
+                            for uid in old_tags[i] if i < len(old_tags) else []:
+                                c.execute(
+                                    "INSERT INTO tags (uid, spool_id, created_at) VALUES (?, ?, ?)",
+                                    (uid, cur.lastrowid, now),
+                                )
         for r in result["rows"]:
             r.pop("values", None)
             r.pop("spools", None)
