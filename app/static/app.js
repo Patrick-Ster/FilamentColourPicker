@@ -2,6 +2,7 @@ import { Wheel } from "./wheel.js";
 import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
 import { Stock, STOCK_LABEL, euro } from "./stock.js";
+import { Stats } from "./stats.js";
 import { Tags } from "./tags.js";
 import { Nozzles } from "./nozzles.js";
 import { ColorMatch } from "./colormatch.js";
@@ -25,7 +26,10 @@ const state = {
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport, onLog: () => historyView.open() });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
-const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange });
+const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange, onStats: () => statsView.open() });
+const statsView = new Stats({
+  api, onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
+});
 const colorMatch = new ColorMatch({
   api, onPick: (id) => { const f = state.all.find((x) => x.id === id); if (f) selectFilament(f, { animate: true }); },
 });

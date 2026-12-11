@@ -1534,3 +1534,44 @@ Klaar. 233 pytest-tests en alle browsertests (13 suites) zijn groen.
 
 ### Next step
 Onderdeel 11j: statistieken (verbruik per maand en per materiaal, kosten, verbruikstempo per spool).
+
+
+## Onderdeel 11j — statistieken (v1.12.0)
+
+### The goal
+Inzicht in verbruik: hoeveel en wat per maand, per materiaal en per filament, wat het kost, en wanneer
+een filament op raakt.
+
+### Where things stand
+Klaar. 237 pytest-tests en alle browsertests (14 suites) zijn groen. Geen migratie: alles komt uit
+`usage` (sinds v1.6.0, kosten sinds v1.11.0).
+
+### Files involved
+- `app/stats.py` (nieuw): `months_back()`, `build()` (maanden met nullen aangevuld, materialen,
+  top-15 filamenten met `per_week`, `remaining`, `weeks_left`, `rough`).
+- `app/main.py`: `GET /api/stats?months=` (1–120 of `all`).
+- `app/static/stats.js` (nieuw): dialoog `#stats`; SVG-kolommen (≤ 24 px, afgeronde top, hairline-grid,
+  label alleen op de hoogste maand, tooltip op aanwijzen en toetsenbordfocus), HTML-balken per
+  materiaal, tabel per filament, tabelweergave van de maanden.
+- `app/static/stock.js` (knop Statistieken in het overzicht), `app.js`, `index.html`, `icons.svg`
+  (chart-column), `style.css` (`--series-1` licht/donker, `.chart*`, `.hbars`, `.stats-*`).
+- `tests/test_stats.py` (4 tests), `tests/e2e/stats.e2e.js`, `scripts/e2e.sh`;
+  `tests/e2e/drying.e2e.js` (wacht nu op de tekst).
+
+### What changed
+- Reekskleur blauw `#257de0` (licht) / `#338ced` (donker), gecontroleerd met de paletvalidator tegen
+  beide oppervlakken. Eén reeks per grafiek, dus geen legenda.
+- Tempo per filament = gram ÷ weken sinds het eerste verbruik in de periode (minimaal 1 week).
+
+### What failed + why
+- **Test ging uit van bewaard verbruik na verwijderen:** `usage.filament_id` is `ON DELETE CASCADE`
+  (migratie 004). Gedrag behouden en gedocumenteerd; de test controleert nu dat het verdwijnt.
+- **Hover-test raakte de rechthoek niet:** de kolom ligt erboven in dezelfde groep. De test wijst nu
+  de groep aan.
+- **Droogtest af en toe rood:** las de spoolsectie tijdens het opnieuw opbouwen. Wacht nu op de tekst.
+- **Tempo bij weinig gegevens te optimistisch/pessimistisch:** alles op één dag → 1 week. Nu gemarkeerd
+  als ruwe schatting (*) bij < 14 dagen.
+
+### Next step
+Onderdeel 11k: Bambu-spooltags lezen. Eerst nagaan wat technisch haalbaar en verantwoord is
+(MIFARE Classic met afgeleide sleutels) voordat er code komt.

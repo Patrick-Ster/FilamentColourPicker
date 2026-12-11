@@ -2,6 +2,11 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.12.0 — 2026-12-11
+- **Statistieken** (Voorraad → Statistieken): verbruik en kosten per maand, per materiaal en per
+  filament, met verbruikstempo en een schatting wanneer de voorraad op is. Periode 3/6/12 maanden of
+  alles. API `/api/stats`.
+
 ## 1.11.0 — 2026-12-11
 - **Prijs en winkel per spool**, €/kg, waarde van het restant; voorgevuld vanaf de vorige spool.
 - **Kosten bij verbruik** (handmatig, weging, print via Home Assistant), opgeslagen per verbruiksregel.

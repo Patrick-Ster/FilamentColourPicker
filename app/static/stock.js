@@ -42,7 +42,8 @@ function bar(spool, low) {
 }
 
 export class Stock {
-  constructor({ api, toast, onChanged }) {
+  constructor({ api, toast, onChanged, onStats }) {
+    this.onStats = onStats;
     this.api = api;
     this.toast = toast;
     this.onChanged = onChanged;   // (filamentId) → app laadt opnieuw en toont de kaart
@@ -436,12 +437,14 @@ export class Stock {
         </div>
         <footer class="editor-foot">
           <a class="btn" href="/api/stock.csv" download>${icon("download")}Lijst als CSV</a>
+          ${this.onStats ? `<button type="button" class="btn" data-act="stats">${icon("chart-column")}Statistieken</button>` : ""}
           <span class="spacer"></span>
           <button type="button" class="btn" data-act="close">Sluiten</button>
         </footer>
       </div>`;
     this.overviewDialog.onclick = async (e) => {
       if (e.target === this.overviewDialog || e.target.closest('[data-act="close"]')) { this.overviewDialog.close(); return; }
+      if (e.target.closest('[data-act="stats"]')) { this.overviewDialog.close(); this.onStats(); return; }
       const dried = e.target.closest("[data-dried]");
       if (dried) {
         dried.disabled = true;

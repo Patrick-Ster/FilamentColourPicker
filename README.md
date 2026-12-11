@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.11.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.12.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -169,6 +169,23 @@ de vorige voorgevuld; winkels worden als keuzelijst aangeboden.
   (laatst toegevoegde spool met prijs). Bedragen met een punt als decimaalteken.
 - JSON-back-up: `price` en `shop` per spool. Een oudere back-up zonder die velden laat bestaande prijzen
   staan.
+
+### Statistieken
+
+**Voorraad → Statistieken**. Periode: 3, 6 of 12 maanden, of alles (wordt onthouden).
+
+- Tegels: verbruikt, kosten (met het deel van het verbruik waarvan de prijs bekend is), aantal door
+  Home Assistant gemelde prints, gemiddeld per maand.
+- **Verbruik per maand**: kolommen; aanwijzen/focus toont gram, kosten en prints. **Als tabel** geeft
+  dezelfde cijfers als tabel.
+- **Per materiaal**: balken in gram.
+- **Per filament** (top 15): verbruik, kosten, tempo per week, restant en **op over** (restant ÷
+  tempo). Met minder dan 2 weken gegevens is dat een ruwe schatting (*). Klik om het filament te openen.
+
+Bron is alle verbruik: prints via Home Assistant, **− Verbruik** en het verschil bij **Gewogen**. Een
+filament verwijderen haalt ook zijn verbruik weg; archiveren niet.
+
+API: `GET /api/stats?months=12` (1–120 of `all`).
 
 ## Drogen
 

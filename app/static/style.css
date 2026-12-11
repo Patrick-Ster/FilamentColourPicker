@@ -671,3 +671,53 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
 .dry-list .rname small { color: var(--muted); }
 .dry-list .dry-row > .btn { width: auto; display: inline-flex; flex: none; padding: .35rem .65rem; border: 1px solid var(--line); background: var(--surface); }
 .editor .price-result { margin: -.2rem 0 .5rem; font: 500 .82rem var(--font); color: var(--muted); min-height: 1em; }
+
+/* ---------- statistieken ---------- */
+:root { --series-1: #257de0; --grid: #ecebe6; }
+:root[data-theme="dark"] { --series-1: #338ced; --grid: #2a2a30; }
+.editor-dialog.wide { width: min(860px, calc(100vw - 2rem)); }
+.stats-filters { display: flex; gap: .5rem; margin-bottom: .2rem; }
+.stats-filters select { width: auto; }
+.stats-body.loading { opacity: .5; transition: opacity .15s; }
+.stats-sec { margin-top: 1.3rem; }
+.stats-sec h3 { margin: 0 0 .5rem; font: 600 .95rem var(--font); }
+.stats-sec h3 .unit { font-weight: 400; color: var(--muted); font-size: .8rem; margin-left: .3rem; }
+.stats-empty { display: flex; gap: .6rem; align-items: flex-start; padding: 1rem 0; }
+.stats-empty .i { width: 1.4rem; height: 1.4rem; flex: none; }
+.chart-wrap { position: relative; }
+.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid { stroke: var(--grid); stroke-width: 1; }
+.chart .base { stroke: color-mix(in oklab, var(--fg) 25%, transparent); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font: 500 11px var(--font); font-variant-numeric: tabular-nums; }
+.chart .val { fill: var(--fg); font: 600 11.5px var(--font); font-variant-numeric: tabular-nums; }
+.chart .bar { fill: var(--series-1); transition: filter .12s; }
+.chart .hit { fill: transparent; }
+.chart .bar-g { cursor: default; outline: none; }
+.chart .bar-g.on .bar, .chart .bar-g:focus-visible .bar { filter: brightness(1.18); }
+.chart .bar-g.on .hit { fill: color-mix(in oklab, var(--fg) 4%, transparent); }
+.chart-tip {
+  position: absolute; top: -.4rem; transform: translate(-50%, -100%); pointer-events: none; z-index: 2;
+  display: grid; gap: .05rem; padding: .4rem .6rem; border-radius: 9px; white-space: nowrap;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-lg); font-size: .78rem;
+}
+.chart-tip strong { font: 650 .95rem var(--font-display); font-variant-numeric: tabular-nums; }
+.chart-tip span { color: var(--muted); }
+.stats-table { margin-top: .4rem; font-size: .84rem; }
+.stats-table summary { cursor: pointer; color: var(--muted); font-size: .8rem; }
+.stats-sec table { border-collapse: collapse; width: 100%; font-size: .84rem; }
+.stats-sec th { text-align: left; font-weight: 500; color: var(--muted); padding: .3rem .5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.stats-sec td { padding: .3rem .5rem; border-bottom: 1px solid var(--grid); }
+.stats-sec .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats-sec td.soon { color: var(--warn-fg); font-weight: 600; }
+.table-scroll { overflow-x: auto; }
+.stats-fil .fil-link { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: .45rem; text-align: left; color: var(--fg); }
+.stats-fil .swatch { width: .9rem; height: .9rem; border-radius: 50%; flex: none; }
+.stats-fil .rid { font: 600 .8rem var(--font-mono); }
+.stats-fil .rname { color: var(--fg-2); }
+.hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.hbars li { display: grid; grid-template-columns: minmax(5rem, 9rem) 1fr; align-items: center; gap: .7rem; font-size: .84rem; }
+.hb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); }
+.hb-track { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.hb-bar { height: 14px; flex: none; width: calc((100% - 5rem) * var(--p)); background: var(--series-1); border-radius: 0 4px 4px 0; }
+.hb-val { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg); font-weight: 500; }
+.stats-sec td.rough { color: var(--muted); }

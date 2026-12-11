@@ -20,7 +20,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, db, drying, history, photos, spools, tags, transfer, variants
+from . import __version__, auth, db, drying, history, photos, spools, stats, tags, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -662,6 +662,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 " ORDER BY MAX(updated_at) DESC LIMIT 30")]
         return {"brand": brand.strip(), "tare_weight": row[0] if row else None, "low_stock": settings.low_stock,
                 "shops": shops}
+
+    @app.get("/api/stats")
+    def statistics(months: str = "12"):
+        """Verbruik per maand/materiaal/filament. `months`: 1–120, of `all`."""
+        if months == "all":
+            n = None
+        else:
+            try:
+                n = int(months)
+            except ValueError:
+                n = 0
+            if not 1 <= n <= stats.MAX_MONTHS:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "months: 1–120 of all")
+        with conn() as c:
+            return stats.build(c, n)
 
     @app.get("/api/stock.csv")
     def stock_csv():
