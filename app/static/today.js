@@ -29,20 +29,37 @@ export function totals(recent, now = new Date()) {
   const today = recent.filter((u) => dayKey(new Date(u.created_at)) === dayKey(now));
   const costs = today.filter((u) => u.cost != null);
   return {
-    prints: today.filter((u) => u.source === "print").length,
+    // Eén print met meerdere filamenten geeft meerdere regels: tel per printnaam en minuut.
+    prints: new Set(today.filter((u) => u.source === "print").map((u) => `${u.job ?? u.id}|${u.created_at.slice(0, 16)}`)).size,
     grams: today.reduce((a, u) => a + u.grams, 0),
     cost: costs.length ? costs.reduce((a, u) => a + u.cost, 0) : null,
   };
 }
 
+export function duration(s) {
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} u${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+// Melding na afronden: wat is afgeboekt en wat niet.
+export function finishText({ job, used, missing }) {
+  if (job.status === "cancelled") return `${job.name}: afgebroken, niets afgeboekt`;
+  const parts = used.map((u) => `−${grams(u.grams)} ${u.filament_id}${u.short ? ` (${grams(u.short)} tekort)` : ""}`);
+  const miss = missing.length ? ` · niet afgeboekt: ${missing.map((m) => `${m.filament_id || m.profile || "?"} ${grams(m.grams)} (${m.reason})`).join(", ")}` : "";
+  return `Print ${job.name}: ${parts.join(", ") || "niets afgeboekt"}${miss}`;
+}
+
 export class Today {
-  constructor({ api, toast, onOpen, onChanged }) {
+  constructor({ api, toast, onOpen, onChanged, filaments }) {
     this.api = api;
+    this.filaments = filaments || (() => []); // voor het kiezen bij een profiel zonder sample-ID
     this.toast = toast;
     this.onOpen = onOpen;       // (filamentId) → selecteren en kaart tonen
     this.onChanged = onChanged; // na Gedroogd: wiel en kaart verversen
     this.dialog = document.getElementById("today");
     this.dialog.addEventListener("click", (e) => this.click(e));
+    this.dialog.addEventListener("change", (e) => this.change(e));
   }
 
   get isOpen() { return this.dialog.open; }
@@ -90,7 +107,90 @@ export class Today {
     </section>`;
   }
 
-  render({ printers, low, drying, recent }) {
+  // ---------- prints uit de slicer ----------
+  jobCard(j) {
+    const opts = this.filaments().map((f) => `<option value="${esc(f.id)}">${esc(f.id)} ${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</option>`).join("");
+    const fil = j.filaments.map((f) => `<li>
+        <span class="swatch" style="background:${esc(f.color_hex || "transparent")}"></span>
+        ${f.name
+          ? `<span class="job-fname"><code>${esc(f.filament_id)}</code> ${esc(f.name)}</span>`
+          : `<label class="job-pick"><span>${esc(f.profile || `Filament ${f.idx + 1}`)}</span>
+              <select data-slot="${f.idx}" aria-label="Filament voor ${esc(f.profile || `slot ${f.idx + 1}`)}"><option value="">Kies filament…</option>${opts}</select></label>`}
+        <span class="today-end">${grams(f.grams)}</span>
+      </li>`).join("");
+    const meta = [
+      j.printer && esc(j.printer),
+      j.est_seconds && `~${duration(j.est_seconds)}`,
+      grams(j.grams),
+      `${j.source === "manual" ? "gepland" : "gesliced"} ${when(j.created_at)}`,
+      j.slicer && esc(j.slicer),
+    ].filter(Boolean).join(" · ");
+    return `<li class="job" data-job="${j.id}">
+      <div class="job-head">
+        <strong class="job-name">${esc(j.name)}</strong>
+        <span class="badge ${j.status === "printing" ? "job-printing" : ""}">${j.status === "printing" ? "bezig" : "gepland"}</span>
+      </div>
+      <small class="job-meta">${meta}</small>
+      <ul class="job-fil">${fil}</ul>
+      ${j.unmatched ? `<p class="job-warn">${icon("info")}Kies het filament bij profielen zonder sample-ID (F###), anders wordt dat deel niet afgeboekt.</p>` : ""}
+      <div class="job-actions">
+        <button type="button" class="btn small primary" data-job-act="finish">${icon("check")}Klaar</button>
+        ${j.status === "planned" ? `<button type="button" class="btn small" data-job-act="start">${icon("printer")}Gestart</button>` : ""}
+        <button type="button" class="btn small" data-job-act="partial" aria-expanded="false">Afgebroken…</button>
+        <button type="button" class="btn small ghost icon-only" data-job-act="delete" aria-label="Print verwijderen" title="Verwijderen (niets afboeken)">${icon("trash-2")}</button>
+      </div>
+      <div class="job-partial" hidden>
+        <label>Geprint <input type="number" name="pct" min="0" max="100" step="5" value="50" inputmode="numeric"> %</label>
+        <button type="button" class="btn small primary" data-job-act="partial-ok">Afboeken</button>
+        <span class="hint-text">0 % = niets afboeken</span>
+      </div>
+    </li>`;
+  }
+
+  async jobAction(li, act) {
+    const id = li.dataset.job;
+    if (act === "partial") {
+      const box = li.querySelector(".job-partial");
+      box.hidden = !box.hidden;
+      li.querySelector('[data-job-act="partial"]').setAttribute("aria-expanded", String(!box.hidden));
+      if (!box.hidden) box.querySelector("input").select();
+      return;
+    }
+    li.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    try {
+      if (act === "delete") {
+        await this.api(`/api/jobs/${id}`, { method: "DELETE" });
+        this.toast("Print verwijderd (niets afgeboekt)");
+      } else if (act === "start") {
+        await this.api(`/api/jobs/${id}/start`, { method: "POST" });
+      } else if (act === "finish" || act === "partial-ok") {
+        const pct = act === "finish" ? 100 : Math.max(0, Math.min(100, Number(li.querySelector('[name="pct"]').value) || 0));
+        const res = await this.api(`/api/jobs/${id}/finish`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fraction: pct / 100 }),
+        });
+        this.toast(finishText(res));
+        await this.onChanged?.();
+      }
+      await this.load();
+    } catch (err) {
+      li.querySelectorAll("button").forEach((b) => (b.disabled = false));
+      this.toast(err.message);
+    }
+  }
+
+  async change(e) {
+    const sel = e.target.closest("select[data-slot]");
+    if (!sel || !sel.value) return;
+    const id = sel.closest("[data-job]").dataset.job;
+    try {
+      await this.api(`/api/jobs/${id}/filaments/${sel.dataset.slot}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filament_id: sel.value }),
+      });
+      await this.load();
+    } catch (err) { this.toast(err.message); }
+  }
+
+  render({ printers, low, drying, recent, jobs = [] }) {
     const t = totals(recent);
     const tiles = `<div class="stock-summary today-tiles">
       <div><span>Prints vandaag</span><strong>${nf.format(t.prints)}</strong></div>
@@ -118,7 +218,11 @@ export class Today {
       `${when(u.created_at)} · ${SOURCE[u.source] || u.source}${u.job ? ` · ${esc(u.job)}` : ""}`,
       `−${grams(u.grams)}${u.cost != null ? `<small>${euro(u.cost)}</small>` : ""}`,
     ));
-    return tiles +
+    const prints = jobs.length ? `<section class="today-sec">
+      <h3>${icon("printer")}Prints <span class="today-count">${jobs.length}</span></h3>
+      <ul class="job-list">${jobs.map((j) => this.jobCard(j)).join("")}</ul>
+    </section>` : "";
+    return tiles + prints +
       this.section("In de printer", "printer", inPrinter, "Geen spool in een printer. Zet er een in via de spool: ⋯ → In printer zetten.") +
       this.section("Moet drogen", "droplets", dry, "Geen open spools over hun droogtermijn.") +
       this.section("Bijna op of op", "package", short, "Niets bijna op.") +
@@ -127,6 +231,8 @@ export class Today {
 
   async click(e) {
     if (e.target === this.dialog || e.target.closest('[data-act="close"]')) { this.dialog.close(); return; }
+    const jb = e.target.closest("[data-job-act]");
+    if (jb) { await this.jobAction(jb.closest("[data-job]"), jb.dataset.jobAct); return; }
     const dried = e.target.closest("[data-dried]");
     if (dried) {
       dried.disabled = true;

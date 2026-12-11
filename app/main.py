@@ -10,17 +10,18 @@ import json
 import logging
 import os
 import posixpath
+import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Optional
 from urllib.parse import quote
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, bambu, db, drying, history, photos, spools, stats, tags, today, transfer, variants
+from . import __version__, auth, bambu, db, drying, history, jobs, photos, spools, stats, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -34,7 +35,7 @@ BUILD_FILE = Path(__file__).resolve().parent / "BUILD"
 PUBLIC_PATHS = {"/healthz", "/login", "/static/manifest.webmanifest", "/favicon.ico"}
 PUBLIC_PREFIXES = ("/static/icons/", "/static/fonts/")
 # Paden die een apparaat (RFID-lezer, Home Assistant) van buitenaf met SCANNER_TOKEN mag aanroepen.
-DEVICE_PATHS = {"/api/scan", "/api/usage"}
+DEVICE_PATHS = {"/api/scan", "/api/usage", "/api/jobs", "/api/jobs/start", "/api/jobs/finish"}
 log = logging.getLogger("filament-wiel")
 SlicerName = Literal["orca", "bambu", "anycubic"]
 
@@ -620,7 +621,239 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         with conn() as c:
             low = today.low_stock(c, settings.low_stock, settings.dry_days)
             recent = today.recent_usage(c)
-        return {"printers": printers(), "low": low, "drying": drying_list(), "recent": recent}
+            open_jobs = [job_out(c, r["id"]) for r in c.execute(
+                "SELECT id FROM jobs WHERE status IN ('planned', 'printing') ORDER BY status = 'printing' DESC, created_at DESC, id DESC LIMIT 20")]
+        return {"printers": printers(), "low": low, "drying": drying_list(), "recent": recent, "jobs": open_jobs}
+
+    # ---------- printopdrachten uit de slicer ----------
+    def job_out(c, jid: int) -> dict:
+        row = c.execute("SELECT * FROM jobs WHERE id = ?", (jid,)).fetchone()
+        if not row:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen printopdracht met dit nummer")
+        fil = c.execute(
+            "SELECT jf.*, f.brand, f.material, f.color_name, f.color_hex FROM job_filaments jf"
+            " LEFT JOIN filaments f ON f.id = jf.filament_id WHERE jf.job_id = ? ORDER BY jf.idx", (jid,)).fetchall()
+        out = dict(row)
+        out["filaments"] = [{
+            "idx": r["idx"], "profile": r["profile"], "filament_id": r["filament_id"], "grams": r["grams"],
+            "name": f'{r["brand"]} {r["material"]} {r["color_name"]}' if r["brand"] else None,
+            "color_hex": r["color_hex"], "spool_id": r["spool_id"], "used": r["used"],
+        } for r in fil]
+        out["grams"] = round(sum(r["grams"] for r in fil), 2)
+        out["unmatched"] = sum(1 for r in fil if not r["brand"])
+        return out
+
+    def existing_ids(c, ids) -> set:
+        ids = [i for i in ids if i]
+        if not ids:
+            return set()
+        q = ",".join("?" * len(ids))
+        return {r[0] for r in c.execute(f"SELECT id FROM filaments WHERE id IN ({q})", ids)}
+
+    def match_profiles(c, slots) -> None:
+        """Profielnaam zonder F###: zoek het filament op zijn veld Slicerprofiel (ook met nozzle-achtervoegsel)."""
+        todo = [s for s in slots if not s["filament_id"] and s["profile"]]
+        if not todo:
+            return
+        by_name = {}
+        for r in c.execute("SELECT id, slicer_profile FROM filaments WHERE slicer_profile IS NOT NULL"
+                           " AND slicer_profile != '' ORDER BY archived, id"):
+            by_name.setdefault(r[1].strip().casefold(), r[0])
+        for s in todo:
+            name = s["profile"].strip().casefold()
+            base = re.sub(r"\s+\d\.\d{1,2}(\s*mm)?$", "", name)
+            s["filament_id"] = by_name.get(name) or by_name.get(base)
+
+    @app.post("/api/jobs", status_code=status.HTTP_201_CREATED)
+    def create_job(data: jobs.JobIn):
+        """Nieuwe printopdracht: uit het nabewerkingsscript van de slicer (lines) of handmatig (filaments)."""
+        if data.lines is not None:
+            meta = jobs.parse_meta(data.lines)
+            slots = jobs.slots(meta)
+            source, slicer_name, est = "slicer", meta.slicer, meta.est_seconds
+            if not slots:
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                    "Geen filamentgewicht gevonden in de G-code (verwacht '; filament used [g] = …')")
+        elif data.filaments:
+            slots = [{"idx": i, "profile": f.profile, "filament_id": f.filament_id, "grams": round(f.grams, 2)}
+                     for i, f in enumerate(data.filaments)]
+            source, slicer_name, est = "manual", None, data.est_seconds
+        else:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Geef lines (G-code) of filaments op")
+        name = jobs.clean_name(data.name) or "Print"
+        printer = (data.printer or "").strip() or None
+        with conn() as c:
+            if source == "slicer":
+                match_profiles(c, slots)
+            known = existing_ids(c, [s["filament_id"] for s in slots])
+            if source == "manual":
+                missing = [s["filament_id"] for s in slots if s["filament_id"] and s["filament_id"] not in known]
+                if missing:
+                    raise HTTPException(status.HTTP_404_NOT_FOUND, f"Onbekend filament: {', '.join(missing)}")
+            # Opnieuw slicen van hetzelfde bestand: de oude, nog niet gestarte opdracht vervalt.
+            c.execute("DELETE FROM jobs WHERE status = 'planned' AND source = ? AND name = ?"
+                      " AND IFNULL(printer, '') = IFNULL(?, '') COLLATE NOCASE", (source, name, printer))
+            cur = c.execute(
+                "INSERT INTO jobs (name, printer, source, slicer, est_seconds, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (name, printer, source, slicer_name, est, _now()))
+            jid = cur.lastrowid
+            for s in slots:
+                c.execute("INSERT INTO job_filaments (job_id, idx, profile, filament_id, grams) VALUES (?, ?, ?, ?, ?)",
+                          (jid, s["idx"], s["profile"], s["filament_id"] if s["filament_id"] in known else None, s["grams"]))
+            job = job_out(c, jid)
+        hub.publish({"type": "job", "event": "planned", "job": job})
+        return job
+
+    @app.get("/api/jobs")
+    def list_jobs(status_: Optional[str] = Query(default=None, alias="status"), limit: int = 50):
+        limit = max(1, min(limit, 200))
+        wanted = [x for x in (status_ or "").split(",") if x in ("planned", "printing", "done", "cancelled")]
+        with conn() as c:
+            sql = "SELECT id FROM jobs"
+            if wanted:
+                sql += f" WHERE status IN ({','.join('?' * len(wanted))})"
+            sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
+            return [job_out(c, r["id"]) for r in c.execute(sql, (*wanted, limit))]
+
+    @app.get("/api/jobs/{jid}")
+    def get_job(jid: int):
+        with conn() as c:
+            return job_out(c, jid)
+
+    @app.put("/api/jobs/{jid}/filaments/{idx}")
+    def set_job_filament(jid: int, idx: int, data: jobs.JobSlotIn):
+        """Filament bij een slot kiezen (profielnaam zonder sample-ID) of corrigeren."""
+        with conn() as c:
+            job = job_out(c, jid)
+            if job["status"] in ("done", "cancelled"):
+                raise HTTPException(status.HTTP_409_CONFLICT, "Deze print is al afgerond")
+            if data.filament_id and not existing_ids(c, [data.filament_id]):
+                raise HTTPException(status.HTTP_404_NOT_FOUND, f"Onbekend filament: {data.filament_id}")
+            n = c.execute("UPDATE job_filaments SET filament_id = ? WHERE job_id = ? AND idx = ?",
+                          (data.filament_id, jid, idx)).rowcount
+            if not n:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Geen filamentslot met dit nummer")
+            return job_out(c, jid)
+
+    @app.delete("/api/jobs/{jid}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_job(jid: int):
+        with conn() as c:
+            job = job_out(c, jid)
+            if job["status"] == "done":
+                raise HTTPException(status.HTTP_409_CONFLICT, "Afgeronde prints blijven bewaard (verbruik is al afgeboekt)")
+            c.execute("DELETE FROM jobs WHERE id = ?", (jid,))
+        hub.publish({"type": "job", "event": "deleted", "job": {"id": jid}})
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    def pick_job(c, printer: Optional[str], states: tuple[str, ...]) -> dict:
+        """Meest waarschijnlijke opdracht voor een printer: eerst 'printing', dan de nieuwste 'planned'."""
+        q = ",".join("?" * len(states))
+        params: list = list(states)
+        sql = f"SELECT id FROM jobs WHERE status IN ({q})"
+        if printer:
+            sql += " AND (printer IS NULL OR printer = ? COLLATE NOCASE)"
+            params.append(printer)
+        sql += " ORDER BY status = 'printing' DESC, (printer IS NOT NULL) DESC, created_at DESC, id DESC LIMIT 1"
+        row = c.execute(sql, params).fetchone()
+        if not row:
+            where = f" voor {printer}" if printer else ""
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Geen geplande print{where}: slice eerst met het nabewerkingsscript")
+        return job_out(c, row["id"])
+
+    def start_job(c, job: dict, printer: Optional[str]) -> dict:
+        if job["status"] not in ("planned", "printing"):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Deze print is al afgerond")
+        c.execute("UPDATE jobs SET status = 'printing', started_at = COALESCE(started_at, ?), printer = COALESCE(printer, ?) WHERE id = ?",
+                  (_now(), printer, job["id"]))
+        return job_out(c, job["id"])
+
+    @app.post("/api/jobs/start")
+    def start_any(data: jobs.JobStartIn):
+        """Home Assistant: print gestart → opdracht op 'bezig'."""
+        printer = (data.printer or "").strip() or None
+        with conn() as c:
+            job = job_out(c, data.job_id) if data.job_id else pick_job(c, printer, ("planned",))
+            job = start_job(c, job, printer)
+        hub.publish({"type": "job", "event": "started", "job": job})
+        return job
+
+    @app.post("/api/jobs/{jid}/start")
+    def start_one(jid: int):
+        with conn() as c:
+            job = start_job(c, job_out(c, jid), None)
+        hub.publish({"type": "job", "event": "started", "job": job})
+        return job
+
+    def spool_for_job(c, fid: str, printer: Optional[str]) -> Optional[dict]:
+        row = c.execute(
+            "SELECT * FROM spools WHERE filament_id = ? AND status <> 'empty'"
+            " ORDER BY (printer IS NOT NULL AND printer = ? COLLATE NOCASE) DESC, printer IS NULL,"
+            " CASE status WHEN 'open' THEN 0 ELSE 1 END, id LIMIT 1",
+            (fid, printer or "")).fetchone()
+        return dict(row) if row else None
+
+    def finish_job(c, job: dict, fraction: float) -> dict:
+        """Afboeken per filament (gepland gewicht × fraction) en de opdracht sluiten."""
+        if job["status"] not in ("planned", "printing"):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Deze print is al afgerond")
+        used, missing = [], []
+        for f in job["filaments"]:
+            grams = round(f["grams"] * fraction)
+            if grams <= 0:
+                continue
+            if not f["filament_id"]:
+                missing.append({"idx": f["idx"], "profile": f["profile"], "grams": grams, "reason": "geen filament gekozen"})
+                continue
+            sp = spool_for_job(c, f["filament_id"], job["printer"])
+            if not sp:
+                missing.append({"idx": f["idx"], "filament_id": f["filament_id"], "grams": grams, "reason": "geen spool met voorraad"})
+                continue
+            changes = consume(c, sp, sp["remaining"] - grams)
+            took = sp["remaining"] - changes["remaining"]
+            cost = log_usage(c, sp, took, "print", job["name"])
+            c.execute("UPDATE job_filaments SET spool_id = ?, used = ? WHERE job_id = ? AND idx = ?",
+                      (sp["id"], took, job["id"], f["idx"]))
+            used.append({"idx": f["idx"], "filament_id": f["filament_id"], "spool_id": sp["id"], "grams": took,
+                         "remaining": changes["remaining"], "cost": cost, "short": grams - took})
+        state = "done" if fraction > 0 else "cancelled"
+        c.execute("UPDATE jobs SET status = ?, fraction = ?, finished_at = ? WHERE id = ?",
+                  (state, fraction, _now(), job["id"]))
+        return {"job": job_out(c, job["id"]), "used": used, "missing": missing}
+
+    @app.post("/api/jobs/finish")
+    def finish_any(data: jobs.JobFinishIn):
+        """Home Assistant: print klaar (fraction 1) of afgebroken (fraction = deel dat geprint is)."""
+        printer = (data.printer or "").strip() or None
+        with conn() as c:
+            job = job_out(c, data.job_id) if data.job_id else pick_job(c, printer, ("planned", "printing"))
+            result = finish_job(c, job, data.fraction)
+        hub.publish({"type": "job", "event": "finished", **result})
+        return result
+
+    @app.post("/api/jobs/{jid}/finish")
+    def finish_one(jid: int, data: Optional[jobs.JobFinishIn] = None):
+        fraction = data.fraction if data else 1.0
+        with conn() as c:
+            result = finish_job(c, job_out(c, jid), fraction)
+        hub.publish({"type": "job", "event": "finished", **result})
+        return result
+
+    @app.get("/api/slicer/script.{kind}", include_in_schema=False)
+    def slicer_script(kind: str, url: str = "", printer: str = ""):
+        """Nabewerkingsscript voor OrcaSlicer / Anycubic Slicer Next, met adres (en token) ingevuld."""
+        files = {"py": ("filament_wiel_job.py", "text/x-python"), "ps1": ("filament_wiel_job.ps1", "text/plain")}
+        if kind not in files:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Onbekend script")
+        if not re.fullmatch(r"https?://[A-Za-z0-9.\-:\[\]]+(/[\w./-]*)?", url or ""):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Geef het adres van de app mee (url=https://…)")
+        if len(printer) > 80 or any(ch in printer for ch in "\"'`$\r\n"):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Ongeldige printernaam")
+        fname, mime = files[kind]
+        src = (Path(__file__).resolve().parent / "slicer_scripts" / fname).read_text(encoding="utf-8")
+        src = (src.replace("__URL__", url.rstrip("/")).replace("__PRINTER__", printer)
+                  .replace("__TOKEN__", settings.scanner_token or ""))
+        return Response(src, media_type=f"{mime}; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store"})
 
     def spool_for_usage(c, data: PrintUsageIn) -> dict:
         if data.uid:

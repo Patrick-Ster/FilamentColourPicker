@@ -21,6 +21,43 @@ export class Transfer {
     this.dialog.addEventListener("click", (e) => { if (e.target === this.dialog) this.dialog.close(); });
   }
 
+  // Downloadlinks en voorbeeldregels met het adres van deze app en de gekozen printer.
+  async slicerLink() {
+    const input = this.dialog.querySelector('[name="pp-printer"]');
+    input.value = localStorage.getItem("printer") || "";
+    try {
+      const known = await (await fetch("/api/printers")).json();
+      this.dialog.querySelector("#pp-printers").innerHTML = known.map((p) => `<option value="${esc(p.printer)}">`).join("");
+      if (!input.value && known[0]) input.value = known[0].printer;
+    } catch {}
+    const origin = location.origin;
+    const update = () => {
+      const printer = input.value.trim().replace(/["'`$\\]/g, "");
+      if (printer) localStorage.setItem("printer", printer);
+      const q = `url=${encodeURIComponent(origin)}${printer ? `&printer=${encodeURIComponent(printer)}` : ""}`;
+      this.dialog.querySelector('[data-act="pp-py"]').href = `/api/slicer/script.py?${q}`;
+      this.dialog.querySelector('[data-act="pp-ps1"]').href = `/api/slicer/script.ps1?${q}`;
+      this.dialog.querySelector('[data-pp="py"]').textContent =
+        `"C:\\Program Files\\Python312\\python.exe" "C:\\Users\\jij\\Documents\\Filament-wiel\\filament_wiel_job.py"`;
+      this.dialog.querySelector('[data-pp="ps1"]').textContent =
+        `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\Users\\jij\\Documents\\Filament-wiel\\filament_wiel_job.ps1"`;
+      const p = printer || "Kobra 3";
+      this.dialog.querySelector('[data-pp="ha"]').textContent = `rest_command:
+  filament_print_start:
+    url: "${origin}/api/jobs/start"
+    method: post
+    content_type: "application/json"
+    payload: '{"printer": "${p}"}'
+  filament_print_finish:
+    url: "${origin}/api/jobs/finish"
+    method: post
+    content_type: "application/json"
+    payload: '{"printer": "${p}", "fraction": {{ fraction | default(1) }}}'`;
+    };
+    input.addEventListener("input", update);
+    update();
+  }
+
   open() {
     this.file = null;
     this.dialog.innerHTML = `
@@ -58,6 +95,45 @@ export class Transfer {
               <a class="btn" data-act="profiles" download>${icon("download")}Alle profielen (zip)</a>
             </div>
           </section>
+          <section class="slicer-link">
+            <h3>Slicer-koppeling: geplande prints</h3>
+            <p class="hint-text">Na het slicen geeft een klein script door wat je gaat printen: filament en gewicht per kleur.
+              Na de print boekt Home Assistant of de knop <em>Klaar</em> bij <strong>Vandaag</strong> het af van de voorraad.
+              Werkt met OrcaSlicer en Anycubic Slicer Next. De filamentprofielnaam begint met het sample-ID
+              (<code>F012 …</code>, zoals de profielen hierboven) of is gelijk aan het veld <em>Slicerprofiel</em>.
+              Anders kies je het filament later bij Vandaag.</p>
+            <div class="grid">
+              <label class="field"><span>Printer <span class="unit">(zoals in de app)</span></span>
+                <input name="pp-printer" list="pp-printers" autocomplete="off" placeholder="bv. Kobra 3">
+                <datalist id="pp-printers"></datalist></label>
+            </div>
+            <div class="photo-actions">
+              <a class="btn" data-act="pp-py" download>${icon("download")}Script (Python)</a>
+              <a class="btn" data-act="pp-ps1" download>${icon("download")}Script (Windows PowerShell)</a>
+            </div>
+            <details class="howto">
+              <summary>Installeren in de slicer</summary>
+              <ol>
+                <li>Sla het script op, bv. in <code>Documenten\\Filament-wiel</code>. Python-versie: Python 3 moet geïnstalleerd zijn
+                  (python.org). Geen Python op Windows? Neem de PowerShell-versie.</li>
+                <li>Slicer → procesprofiel → <em>Overig</em> (Others) → <em>Nabewerkingsscripts</em> (Post-processing Scripts).
+                  Zet daar één regel (paden aanpassen; de slicer zet het G-code-pad er zelf achter):
+                  <pre class="code" data-pp="py"></pre>
+                  <pre class="code" data-pp="ps1"></pre></li>
+                <li>Sla het procesprofiel op. Slice en exporteer of verstuur: bij <strong>Vandaag</strong> verschijnt de print
+                  als <em>gepland</em>. De G-code zelf wordt niet aangepast.</li>
+                <li>Opnieuw slicen van hetzelfde bestand vervangt de geplande print. Lukt doorgeven niet, dan gaat het slicen
+                  gewoon door (melding in de slicer).</li>
+              </ol>
+            </details>
+            <details class="howto">
+              <summary>Home Assistant: start en klaar doorgeven</summary>
+              <p class="hint-text">Gebruik dit <em>in plaats van</em> verbruik via <code>/api/usage</code>, anders wordt het dubbel afgeboekt.
+                In <code>configuration.yaml</code>, daarna een automatisering op de status van je printer
+                (bv. <em>printing</em> → start, <em>finished</em> → klaar, <em>cancelled</em> → klaar met <code>fraction</code> 0 of het percentage/100).</p>
+              <pre class="code" data-pp="ha"></pre>
+            </details>
+          </section>
           <section>
             <h3>Importeren</h3>
             <p class="hint-text">CSV of JSON. Je ziet eerst wat er verandert; pas na <em>Importeren</em> wordt er iets opgeslagen.
@@ -89,6 +165,7 @@ export class Transfer {
     sel.value = ["orca", "bambu", "anycubic"].includes(localStorage.getItem("slicer")) ? localStorage.getItem("slicer") : "orca";
     sel.addEventListener("change", setSlicer);
     setSlicer();
+    this.slicerLink();
     this.preview = this.dialog.querySelector(".preview");
     this.applyBtn = this.dialog.querySelector('[data-act="apply"]');
     this.dialog.querySelector('input[type="file"]').addEventListener("change", (e) => {

@@ -2,6 +2,18 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.17.0 — 2026-12-11
+- **Slicer-koppeling:** nabewerkingsscript voor OrcaSlicer / Anycubic Slicer Next (Python of
+  PowerShell, te downloaden via Import/export) meldt na het slicen een **geplande print** met
+  printer, geschatte tijd en gewicht per filament. Koppeling via het sample-ID in de profielnaam of het
+  veld Slicerprofiel; anders kies je het filament op de printkaart.
+- **Vandaag → Prints:** geplande en lopende prints met Gestart, Klaar, Afgebroken (percentage) en
+  verwijderen. Klaar boekt per filament af van de spool in de printer (of een andere spool met voorraad).
+- **Home Assistant:** `POST /api/jobs/start` en `POST /api/jobs/finish` (met `fraction`); voorbeeld-YAML
+  in de app en in `docs/home-assistant.md`. Niet combineren met `/api/usage`.
+- "Prints vandaag" telt een print met meerdere filamenten nu als één print.
+- Database: migratie 009 (`jobs`, `job_filaments`).
+
 ## 1.16.0 — 2026-12-11
 - **Spoolkaart opgeruimd:** zichtbaar alleen Gewogen en Verbruik (plus Gedroogd als de droogtermijn
   voorbij is); In/uit printer, Gedroogd (vandaag) en Spool wijzigen zitten in een **⋯**-menu

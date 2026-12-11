@@ -35,9 +35,10 @@ function fromMessage(message) {
 }
 
 export class Tags {
-  constructor({ api, toast, onFound, current, onUsage, onNewFromTag }) {
+  constructor({ api, toast, onFound, current, onUsage, onNewFromTag, onJob }) {
     this.onUsage = onUsage;
-    this.onNewFromTag = onNewFromTag; // ({prefill, uid, tray_uid, weight}) → nieuw-filamentformulier     // verbruik na een print (Home Assistant) → voorraad verversen
+    this.onNewFromTag = onNewFromTag;
+    this.onJob = onJob;         // printopdracht gepland/gestart/klaar (slicer, Home Assistant) // ({prefill, uid, tray_uid, weight}) → nieuw-filamentformulier     // verbruik na een print (Home Assistant) → voorraad verversen
     this.api = api;
     this.toast = toast;
     this.onFound = onFound;     // (filamentId, spoolId|null, label) → app selecteert en draait het wiel
@@ -71,6 +72,9 @@ export class Tags {
     });
     es.addEventListener("usage", (e) => {
       try { this.onUsage?.(JSON.parse(e.data)); } catch {}
+    });
+    es.addEventListener("job", (e) => {
+      try { this.onJob?.(JSON.parse(e.data)); } catch {}
     });
     this.events = es;
   }

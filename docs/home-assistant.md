@@ -92,3 +92,72 @@ De open app toont een melding "Print test: −5 g van F0xx …" en het restant z
 | 401 | van buitenaf zonder geldig `X-Scanner-Token` |
 
 Elk verbruik komt in het verbruikslog (ook handmatig verbruik en het verschil bij een weging).
+
+## Geplande prints uit de slicer
+
+Werk je met de [slicer-koppeling](../README.md#prints-uit-de-slicer), dan weet de app al per filament
+hoeveel gram de print kost. Home Assistant hoeft dan alleen het begin en einde door te geven; geen
+gewichtsensor nodig, ook niet bij meerdere kleuren. **Gebruik dan niet ook `filament_verbruik`
+hierboven voor dezelfde print**, anders wordt dubbel afgeboekt.
+
+```yaml
+rest_command:
+  filament_print_start:
+    url: "http://192.168.1.10:8090/api/jobs/start"
+    method: post
+    content_type: "application/json"
+    payload: '{"printer": "Kobra 3"}'
+  filament_print_finish:
+    url: "http://192.168.1.10:8090/api/jobs/finish"
+    method: post
+    content_type: "application/json"
+    payload: '{"printer": "Kobra 3", "fraction": {{ fraction | default(1) }}}'
+```
+
+Van buitenaf (via cloudflared) ook `headers: {X-Scanner-Token: "…"}` toevoegen, net als hierboven.
+
+Automatisering, bijvoorbeeld met de Anycubic Cloud-integratie (HACS) of Moonraker. De entity-namen en
+statuswaarden verschillen per integratie; zoek ze op onder *Ontwikkelhulpmiddelen → Statussen*:
+
+```yaml
+alias: Filament-wiel – geplande print
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: sensor.kobra_3_print_state
+    to: printing
+    id: start
+  - trigger: state
+    entity_id: sensor.kobra_3_print_state
+    to: finished
+    id: klaar
+  - trigger: state
+    entity_id: sensor.kobra_3_print_state
+    to: cancelled
+    id: afgebroken
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: start
+        sequence:
+          - action: rest_command.filament_print_start
+      - conditions:
+          - condition: trigger
+            id: klaar
+        sequence:
+          - action: rest_command.filament_print_finish
+      - conditions:
+          - condition: trigger
+            id: afgebroken
+        sequence:
+          - action: rest_command.filament_print_finish
+            data:
+              fraction: "{{ (states('sensor.kobra_3_print_progress') | float(0) / 100) | round(2) }}"
+```
+
+Afgebroken op 40 % boekt 40 % van het geplande gewicht af. `fraction: 0` annuleert de print zonder
+afboeken. De start is optioneel: zonder start pakt `finish` de nieuwste geplande print van die printer.
+
+Antwoorden: 200 met `used` (per filament gram, spool, restant) en `missing` (slots die niet afgeboekt
+konden worden, met reden); 404 als er geen geplande print voor die printer is.

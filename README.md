@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.16.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.17.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -94,7 +94,7 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 | `AUTH_USERNAME` | — | gebruikersnaam voor de loginpagina |
 | `AUTH_PASSWORD` | — | wachtwoord; **leeg = toegang van buitenaf geweigerd** |
 | `AUTH_MODE` | `external` | `external`: login alleen van buitenaf · `always`: altijd · `off`: nooit |
-| `SCANNER_TOKEN` | — | geheim voor apparaten die **van buitenaf** `/api/scan` (RFID-lezer) of `/api/usage` (Home Assistant) aanroepen (header `X-Scanner-Token`); in het thuisnetwerk niet nodig |
+| `SCANNER_TOKEN` | — | geheim voor apparaten die **van buitenaf** `/api/scan` (RFID-lezer), `/api/usage` of `/api/jobs…` (slicerscript, Home Assistant) aanroepen (header `X-Scanner-Token`); in het thuisnetwerk niet nodig |
 | `DEFAULT_NOZZLE` | `0.4` | nozzle waarvoor de waarden op het filament zelf gelden; andere nozzles zijn varianten |
 | `DRY_DAYS` | zie [Drogen](#drogen) | droogtermijn per materiaal aanpassen, bv. `PETG=21,PLA=0` (0 = nooit waarschuwen) |
 | `LOW_STOCK_GRAMS` | `150` | onder dit restant (in gram, alle spools samen) telt een filament als "bijna op" |
@@ -197,6 +197,7 @@ scherm met:
 - **Bijna op of op**: lege eerst, dan minst over (gearchiveerde filamenten niet);
 - **Laatste verbruik**: prints, handmatig verbruik en weegverschillen van de laatste 48 uur.
 
+Bovenaan staan de **Prints** uit de slicer (gepland en bezig), zie [Prints uit de slicer](#prints-uit-de-slicer).
 Tik op een regel om dat filament te openen. Komt er een print binnen terwijl het scherm openstaat,
 dan ververst het meteen. API: `GET /api/today`.
 
@@ -318,6 +319,69 @@ curl -X POST http://<server>:8090/api/usage -H 'Content-Type: application/json' 
 
 In plaats van printer/slot kan ook `"uid"` (een spool- of filamenttag). Alle verbruik (print,
 handmatig, verschil bij wegen) komt in een verbruikslog.
+
+## Prints uit de slicer
+
+Na het slicen stuurt een klein **nabewerkingsscript** naar de app wat je gaat printen: bestandsnaam,
+printer, geschatte tijd en per filamentslot het profiel en het gewicht. Dat wordt een **geplande print**
+bij **Vandaag**. Is de print klaar, dan boekt de app per filament het gewicht af. Dat gebeurt automatisch
+via Home Assistant of met de knop **Klaar**. Werkt met **OrcaSlicer** en **Anycubic Slicer Next** (en andere
+Orca-varianten). De G-code wordt alleen gelezen, nooit veranderd.
+
+**Koppeling filament ↔ profiel:** het filamentprofiel in de slicer begint met het sample-ID (`F012 eSun
+PETG Zwart`, zoals de [profielen uit de app](#slicerprofielen)) of heet precies zoals het veld
+*Slicerprofiel* van een filament (hoofdletterongevoelig; een nozzle-achtervoegsel als ` 0.6` mag).
+Lukt de koppeling niet, dan vraagt de printkaart je het filament te kiezen.
+
+### Script installeren
+1. **Import/export → Slicer-koppeling**: vul de printernaam in zoals in de app (bv. `Kobra 3`), download
+   het script en zet het in een vaste map, bv. `Documenten\Filament-wiel`.
+   - `filament_wiel_job.py` heeft Python 3 nodig (alleen standaardbibliotheek).
+   - `filament_wiel_job.ps1` werkt met de PowerShell van Windows zelf.
+   - Het adres van de app, de printer en eventueel `SCANNER_TOKEN` staan al in het script.
+2. In de slicer: **Proces → Overig → Nabewerkingsscripts** (Expert-modus aanzetten als je het niet ziet).
+   Vul in:
+   ```
+   "C:\Program Files\Python312\python.exe" "C:\Users\jij\Documents\Filament-wiel\filament_wiel_job.py"
+   ```
+   of
+   ```
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\jij\Documents\Filament-wiel\filament_wiel_job.ps1"
+   ```
+   De slicer zet het pad naar de G-code er zelf achter. Sla het procesprofiel op.
+3. Slice en **exporteer** of **stuur** de G-code. In het slicerlog staat bijvoorbeeld
+   `Filament-wiel: print 'houder' gepland: F001 24.6 g, F002 3.2 g`. Is de app niet bereikbaar, dan meldt
+   het script dat en gaat de slicer gewoon door.
+
+Opnieuw slicen van hetzelfde bestand vervangt de geplande print. Of Anycubic Slicer Next de scripts ook
+draait bij **rechtstreeks printen via de Anycubic-cloud** is niet getest; bij exporteren en bij versturen
+via het netwerk draaien ze wel (standaard Orca-gedrag).
+
+### Afboeken
+- **Vandaag → Prints**: **Gestart**, **Klaar** (volledig gewicht), **Afgebroken…** (percentage: 40 %
+  boekt 40 % van het geplande gewicht af; 0 % = geannuleerd zonder afboeken) of verwijderen.
+- **Home Assistant**: `POST /api/jobs/start` bij het begin en `POST /api/jobs/finish` bij het einde,
+  met `{"printer": "Kobra 3"}` en eventueel `"fraction"` (0–1). De app kiest eerst de lopende print van die
+  printer, anders de nieuwste geplande. Voorbeeld-YAML staat in de app (Import/export → Slicer-koppeling →
+  Home Assistant) en in [`docs/home-assistant.md`](docs/home-assistant.md#geplande-prints-uit-de-slicer).
+
+Per filament gaat het gewicht van een spool in die printer af, anders van een spool van dat filament in een
+andere printer, anders van een open spool. Geen spool met voorraad of geen filament gekozen: de app meldt
+het en boekt niets af voor dat slot.
+
+> **Niet combineren met `/api/usage`** voor dezelfde print, anders wordt dubbel afgeboekt. Gebruik
+> `/api/jobs/finish` als je met de slicer-koppeling werkt.
+
+API: `POST /api/jobs` (`lines` uit de G-code of handmatig `filaments: [{filament_id, grams}]`),
+`GET /api/jobs?status=planned|printing|done|cancelled`, `GET /api/jobs/{id}`,
+`PUT /api/jobs/{id}/filaments/{slot}` (`{"filament_id": "F012"}`), `DELETE /api/jobs/{id}`,
+`POST /api/jobs/start`, `POST /api/jobs/finish`, `POST /api/jobs/{id}/start`, `POST /api/jobs/{id}/finish`,
+`GET /api/slicer/script.py|ps1?url=…&printer=…`. Van buitenaf met header `X-Scanner-Token`.
+
+```bash
+curl -X POST http://<server>:8090/api/jobs/finish -H 'Content-Type: application/json' \
+  -d '{"printer": "Kobra 3", "fraction": 1}'
+```
 
 ## Slicerprofielen
 

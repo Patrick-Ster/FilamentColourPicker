@@ -11,7 +11,7 @@ import { Pwa } from "./pwa.js";
 import { Mobile } from "./mobile.js";
 import { CardSheet } from "./sheet.js";
 import { initMenus } from "./menu.js";
-import { Today } from "./today.js";
+import { Today, finishText, duration } from "./today.js";
 
 const VIEW_KEY = "filament-wiel.view";
 const FILTER_KEY = "filament-wiel.material";
@@ -50,12 +50,14 @@ const todayView = new Today({
   api, toast: (m) => toast(m),
   onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
   onChanged: () => afterStockChange(null, { quiet: true }),
+  filaments: () => state.all.filter((f) => !f.archived),
 });
 const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => variantSaved(f) });
 const tags = new Tags({
   api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected,
   onUsage: (ev) => usageArrived(ev),
   onNewFromTag: (t) => newFromTag(t),
+  onJob: (ev) => jobArrived(ev),
 });
 
 // Nieuw filament uit een Bambu-tag: formulier voorgevuld; na opslaan een dichte spool met het gewicht
@@ -448,6 +450,21 @@ async function usageArrived(ev) {
     const cur = state.all.find((x) => x.id === state.selected.id);
     if (cur) selectFilament(cur, { animate: false });
   }
+}
+
+// Printopdracht uit de slicer of Home Assistant (SSE "job").
+async function jobArrived(ev) {
+  const j = ev.job || {};
+  if (ev.event === "planned") {
+    toast(`Print gepland: ${j.name} · ${Math.round(j.grams)} g${j.est_seconds ? ` · ~${duration(j.est_seconds)}` : ""}${j.unmatched ? " · kies filament bij Vandaag" : ""}`);
+  } else if (ev.event === "started") {
+    toast(`Print gestart: ${j.name}`);
+  } else if (ev.event === "finished") {
+    toast(finishText(ev));
+  }
+  todayView.refresh();
+  if (ev.event !== "finished" || document.querySelector("dialog[open]:not(#today)")) return;
+  await afterStockChange(null, { quiet: true });
 }
 
 // ---------- RFID/NFC ----------

@@ -966,3 +966,34 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
   .top-actions .btn:not(.primary) { padding-left: .6rem; padding-right: .6rem; }
 }
 @media (min-width: 701px) and (max-width: 860px) { .logo span { display: none; } .logo { margin: 0; } }
+
+/* ---------- prints (slicer-koppeling) ---------- */
+.job-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+.job { border: 1px solid var(--line); border-radius: var(--r); padding: .7rem .8rem; background: var(--surface-2); }
+.job-head { display: flex; align-items: center; gap: .5rem; }
+.job-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 1rem var(--font-display); }
+.badge.job-printing { background: color-mix(in oklab, var(--ok) 16%, var(--surface)); color: color-mix(in oklab, var(--ok) 70%, var(--fg)); }
+.job-meta { display: block; margin-top: .2rem; font-size: .78rem; color: var(--muted); }
+.job-fil { list-style: none; margin: .55rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.job-fil li { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
+.job-fil .swatch { box-shadow: inset 0 0 0 1px var(--line-2); }
+.job-fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-fname code { font: 600 .84rem var(--font-mono); }
+.job-pick { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.job-pick > span { color: var(--warn-fg); font-size: .84rem; overflow-wrap: anywhere; }
+.job-pick select { width: 100%; min-width: 0; max-width: 100%; height: 2rem; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); font-size: .85rem; padding: 0 .4rem; }
+.job-warn { display: flex; gap: .45rem; align-items: flex-start; margin: .5rem 0 0; font-size: .8rem; color: var(--warn-fg); }
+.job-warn .i { width: 1rem; height: 1rem; flex: none; margin-top: .05rem; }
+.job-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+.job-actions .icon-only { margin-left: auto; }
+.job-partial { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .55rem; font-size: .88rem; }
+.job-partial[hidden] { display: none; }
+.job-partial input { width: 4.5rem; height: 2rem; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); padding: 0 .4rem; font-size: .9rem; }
+.job-partial .hint-text { margin: 0; font-size: .78rem; }
+.howto { margin-top: .7rem; font-size: .88rem; }
+.howto summary { cursor: pointer; font-weight: 600; color: var(--fg-2); }
+.howto ol { margin: .5rem 0 0; padding-left: 1.2rem; display: grid; gap: .45rem; color: var(--fg-2); }
+.code {
+  margin: .4rem 0 0; padding: .55rem .7rem; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line);
+  font: 500 .76rem/1.45 var(--font-mono); white-space: pre-wrap; word-break: break-all; user-select: all;
+}
