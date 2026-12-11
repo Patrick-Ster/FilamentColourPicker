@@ -26,6 +26,8 @@ services:
       - SCANNER_TOKEN=${SCANNER_TOKEN:-}
       - DEFAULT_NOZZLE=${DEFAULT_NOZZLE:-}
       - DRY_DAYS=${DRY_DAYS:-}
+      # Adres van buitenaf (cloudflared), voor de QR-labels. Leeg = het adres waarmee je de app opent.
+      - PUBLIC_URL=${PUBLIC_URL:-}
       # Back-ups: elke dag om BACKUP_HOUR (standaard 3) uur, de laatste BACKUP_KEEP (standaard 14)
       # automatische blijven bewaard; BACKUP_KEEP=0 zet de automatische back-up uit.
       # - BACKUP_DIR=/backups

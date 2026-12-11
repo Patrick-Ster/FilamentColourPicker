@@ -2,6 +2,16 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.19.0 — 2026-12-11
+- **QR-labels:** printbare pagina (`/labels`) met per sample een QR-code naar `/f/F012`, ID, merk, type,
+  kleur en optioneel kleurbolletje en temperaturen. A4-stickervellen met 24, 14 of 40 per vel (met "begin
+  bij label" voor een deels gebruikt vel) of een labelprinter met eigen maat. Selectie: alle, met
+  voorraad, of zelf gekozen, per materiaal. De pagina onthoudt de keuzes.
+- Bereikbaar via Import/export, Meer (telefoon) en de QR-knop op de filamentkaart (één label).
+- `PUBLIC_URL` voor het adres in de QR-code (bv. het cloudflared-adres); waarschuwing als het een
+  thuisnetwerkadres is.
+- Nieuwe afhankelijkheid: `segno` (QR-codes, pure Python).
+
 ## 1.18.0 — 2026-12-11
 - **Automatische back-up:** elke dag om 03:00 (`BACKUP_HOUR`) een zip met de complete database en alle
   foto's, alleen als er iets veranderd is; de laatste 14 (`BACKUP_KEEP`) blijven bewaard. Na een periode

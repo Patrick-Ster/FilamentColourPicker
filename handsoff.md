@@ -2024,3 +2024,86 @@ Niet getest:
    - één keer **Terugzetten** proberen, bijvoorbeeld de net gemaakte back-up.
 2. Daarna: QR-labels per sample (laatste onderdeel om de app af te maken).
 3. Geparkeerd: Home Assistant-koppeling (zie onderdeel 13), Android-app.
+
+---
+
+## Onderdeel 15 — QR-labels (v1.19.0)
+
+### The goal
+Per sample een sticker met een QR-code die het filament in de app opent: het laatste onderdeel om de
+app af te maken. Te printen op gangbare A4-stickervellen of op een labelprinter.
+
+### Where things stand
+Af en gepusht als v1.19.0:
+- 289 pytest-tests geslaagd, waarvan 7 nieuw in `tests/test_labels.py`;
+- browsertest `labels.e2e.js` geslaagd (18 controles), plus de volledige e2e-run (20 suites, 389 controles).
+
+De browsertest leest de QR-codes echt uit met jsQR, ook op het kleinste formaat (21,8 mm) met een lang
+https-adres. Hij drukt ook af naar PDF en controleert het aantal pagina's en het paginaformaat:
+- A4 (210 × 297 mm);
+- labelprinter 62 × 29 mm.
+
+Niet getest:
+- echt afdrukken op een stickervel en of de randen precies passen. De maten zijn de standaardmaten van die vellen; leveranciers wijken soms een fractie af;
+- scannen met een echte telefooncamera van papier.
+
+### Files involved
+- Nieuw:
+  - `app/labels.py`
+  - `tests/test_labels.py`
+  - `tests/e2e/labels.e2e.js`
+- Gewijzigd:
+  - `app/main.py`: route `/labels`, instelling `PUBLIC_URL`, `own_url` die achter cloudflared https herkent
+  - `app/static/app.js`: QR-knop op de kaart, actie `labels`
+  - `app/static/mobile.js`: Meer → QR-labels printen
+  - `app/static/transfer.js`: sectie QR-labels
+  - `app/static/icons.svg`: icoon `qr-code`
+  - `app/sw.js`: `/labels` niet via de service worker
+  - `requirements.txt`: `segno==1.6.6`
+  - `docker-compose.yml` en `docker-compose.portainer.yml`: `PUBLIC_URL`
+  - `README.md`, `CHANGELOG.md`, `app/__init__.py`, `scripts/e2e.sh`
+
+### What changed
+- **De pagina `/labels`** wordt op de server opgebouwd: een gewoon GET-formulier, met de QR-codes als inline SVG.
+  - Afdrukmaten via CSS `@page` en mm-maten.
+  - Op het scherm stippellijnen als hulp; die worden niet afgedrukt.
+- **QR-code:**
+  - foutcorrectie M en een rand van 2 modules;
+  - inhoud `<adres>/f/F012`;
+  - adres in deze volgorde: de parameter `base`, dan `PUBLIC_URL`, dan het eigen adres (achter cloudflared met https).
+  - Bij een thuisnetwerkadres verschijnt een waarschuwing.
+- **Formaten:**
+  - A4 24 per vel (70 × 37 mm);
+  - A4 14 per vel (99,1 × 38,1 mm);
+  - A4 40 per vel (48,5 × 25,4 mm);
+  - labelprinter 20–150 mm.
+  - Op de A4-vellen kun je bij een later label beginnen.
+- **Onthouden in de browser:** formaat, maten, temperaturen, kleurbolletje en adres.
+- **Bediening:**
+  - keuzelijsten en vinkjes passen meteen toe; getypte velden met Enter of **Bijwerken**;
+  - **Afdrukken** past nog niet toegepaste wijzigingen eerst toe.
+- **Telefoon:** het voorbeeld is verkleind; de afdruk blijft op ware grootte.
+
+### What failed + why
+- **Getypte maat ging verloren:** het formulier herlaadde bij het verlaten van een veld, dus de breedte werd toegepast terwijl je de hoogte nog typte.
+  - Gevonden door de browsertest (62 × 30 in plaats van 62 × 29).
+  - Opgelost: getypte velden passen pas toe met Enter of een knop.
+- **Maten niet onthouden vanaf A4:** de velden voor breedte en hoogte bestonden alleen bij het labelprinterformaat. Ze staan nu altijd in het formulier, verborgen wanneer ze niet gelden.
+- **Fouten in de tests zelf:**
+  - de hex-kleur werd hoofdletterafhankelijk vergeleken;
+  - het aantal vellen bij "begin bij 20" was verkeerd berekend (49 plekken = 3 vellen);
+  - de lijst met vinkjes stond al open en de klik sloot hem.
+- **Op de telefoon liep het vel buiten beeld:** opgelost met een verkleind voorbeeld (`zoom`).
+
+### Next step
+De geplande onderdelen van de app zijn hiermee af. Wat overblijft:
+1. **Jij, in de echte omgeving:**
+   - Portainer-update naar v1.19.0;
+   - `PUBLIC_URL` zetten op je cloudflared-adres;
+   - één testvel op gewoon papier afdrukken en tegen het stickervel leggen;
+   - een label scannen met de telefoon.
+2. **De openstaande praktijktests uit de onderdelen 12–14:**
+   - telefoon/PWA;
+   - de slicer-koppeling in Anycubic Slicer Next;
+   - back-up terugzetten.
+3. **Geparkeerd:** Home Assistant-koppeling (onderdeel 13), Android-app.

@@ -79,7 +79,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== location.origin || req.method !== "GET") return;
   const path = url.pathname;
   if (req.mode === "navigate") {
-    if (path === "/login" || path === "/logout" || path.startsWith("/t/")) return;
+    // Login, tags en de labelpagina (server-gegenereerd, niet offline nodig) gewoon via het netwerk.
+    if (path === "/login" || path === "/logout" || path === "/labels" || path.startsWith("/t/")) return;
     event.respondWith(page(req));
   } else if (path.startsWith("/static/") || path.startsWith("/photos/")) {
     event.respondWith(cacheFirst(req));

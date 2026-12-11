@@ -403,6 +403,7 @@ function renderCard(f, { animate = true } = {}) {
       <button type="button" class="btn" id="edit">${icon("pencil")}Bewerken</button>
       <button type="button" class="btn" id="duplicate" title="Nieuw filament met dezelfde merk/type-instellingen">${icon("copy-plus")}Dupliceren</button>
       <button type="button" class="btn ghost icon-only" id="history-btn" aria-label="Geschiedenis" title="Geschiedenis en kalibraties terugzetten">${icon("history")}</button>
+      <a class="btn ghost icon-only" id="label-btn" href="/labels?which=selected&id=${encodeURIComponent(f.id)}" target="_blank" rel="noopener" aria-label="QR-label printen" title="QR-label printen">${icon("qr-code")}</a>
       <button type="button" class="btn" id="archive">${icon(f.archived ? "archive-restore" : "archive")}${f.archived ? "Terugzetten" : "Archiveren"}</button>
       <button type="button" class="btn ghost danger push icon-only" id="delete" aria-label="Verwijderen" title="Verwijderen">${icon("trash-2")}</button>
     </div>`;
@@ -782,6 +783,7 @@ const mobile = new Mobile({
     today: () => todayView.open(),
     log: () => historyView.open(),
     transfer: () => transfer.open(),
+    labels: () => window.open("/labels", "_blank", "noopener"),
     logout: () => logout(),
     themeChanged: () => showTheme(),
   },

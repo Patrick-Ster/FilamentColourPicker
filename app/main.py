@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, backup, bambu, db, drying, history, jobs, photos, spools, stats, tags, today, transfer, variants
+from . import __version__, auth, backup, bambu, db, drying, history, jobs, labels, photos, spools, stats, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -69,6 +69,8 @@ class Settings:
     backup_keep: int = 14
     backup_hour: int = 3
     backup_delay: float = 60.0
+    # Adres van de app zoals je hem van buitenaf opent (bv. het cloudflared-adres): voor QR-labels.
+    public_url: Optional[str] = None
 
     @property
     def backups(self) -> Path:
@@ -97,6 +99,7 @@ class Settings:
             backup_dir=Path(os.environ["BACKUP_DIR"]) if os.environ.get("BACKUP_DIR") else None,
             backup_keep=max(0, int(os.environ.get("BACKUP_KEEP") or 14)),
             backup_hour=min(23, max(0, int(os.environ.get("BACKUP_HOUR") or 3))),
+            public_url=os.environ.get("PUBLIC_URL") or None,
         )
 
 
@@ -1565,6 +1568,55 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def index():
         return HTMLResponse(index_html)
+
+    def own_url(request: Request) -> str:
+        """Adres waarop deze aanvraag binnenkwam; achter cloudflared is dat https."""
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        return f"{'https' if proto == 'https' else 'http'}://{host.split(',')[0].strip()}"
+
+    @app.get("/labels", include_in_schema=False)
+    def labels_page(
+        request: Request,
+        format: str = "a4-24",
+        which: Literal["all", "stock", "selected"] = "all",
+        material: str = "",
+        archived: bool = False,
+        start: int = 1,
+        temps: bool = False,
+        color: bool = False,
+        base: Optional[str] = None,
+        w: Optional[float] = None,
+        h: Optional[float] = None,
+        id: list[str] = Query(default=[]),
+    ):
+        """Printbare pagina met een QR-label per filament (A4-stickervel of labelprinter)."""
+        if "format" not in request.query_params:
+            color = True  # eerste bezoek: kleurbolletje standaard aan
+        sheet = labels.sheet_for(format, w, h)
+        fallback = settings.public_url or own_url(request)
+        target = labels.clean_base(base, fallback)
+        chosen = sorted({fid for fid in (normalize_id(i) for i in id) if fid})
+        with conn() as c:
+            rows = [dict(r) for r in c.execute(
+                "SELECT id, brand, material, color_name, color_hex, nozzle_temp_first, nozzle_temp, bed_temp, archived"
+                " FROM filaments ORDER BY id")]
+            stock = spools.stock_map(c, settings.low_stock) if which == "stock" else {}
+        visible = [r for r in rows if archived or not r["archived"]]
+        materials = sorted({r["material"] for r in visible}, key=str.casefold)
+        picked = visible
+        if which == "selected":
+            picked = [r for r in rows if r["id"] in chosen]
+        elif which == "stock":
+            picked = [r for r in picked if stock.get(r["id"]) and stock[r["id"]].state in ("ok", "low")]
+        if material:
+            picked = [r for r in picked if r["material"].casefold() == material.casefold()]
+        page = labels.render_page(
+            filaments=picked, all_filaments=[r for r in rows if r in visible or r["id"] in chosen], materials=materials, sheet=sheet,
+            fmt=format if format in labels.FORMATS else "a4-24", which=which, material=material, archived=archived,
+            start=start, show_temps=temps, show_color=color, base=target, chosen=chosen, version=__version__,
+        )
+        return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
     @app.get("/f/{fid}", include_in_schema=False)
     def deep_link(fid: str):

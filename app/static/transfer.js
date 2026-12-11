@@ -177,6 +177,12 @@ export class Transfer {
             <div class="backup-box" aria-live="polite"></div>
           </section>
           <section>
+            <h3>QR-labels</h3>
+            <p class="hint-text">Stickers met een QR-code per sample: scannen met de telefooncamera opent dat filament.
+              A4-stickervellen (24, 14 of 40 per vel) of een labelprinter. Eén label: de QR-knop op de filamentkaart.</p>
+            <div class="photo-actions"><a class="btn" href="/labels" target="_blank" rel="noopener">${icon("qr-code")}Labels printen</a></div>
+          </section>
+          <section>
             <h3>Logboek</h3>
             <p class="hint-text">Wie wanneer wat veranderde aan filamenten en nozzles.</p>
             <div class="photo-actions"><button type="button" class="btn" data-act="log">${icon("history")}Logboek openen</button></div>

@@ -10,7 +10,7 @@ Bladeren gaat via een draaibaar kleurenwiel.
   <img src="docs/screenshots/desktop-dark.png" alt="Donker thema" width="560">
 </p>
 
-- **Zoeken op ID** (`F012`, `f12`) of op merk/kleur/type. `/f/F012` opent direct dat filament (voor een QR-code).
+- **Zoeken op ID** (`F012`, `f12`) of op merk/kleur/type. `/f/F012` opent direct dat filament; [QR-labels](#qr-labels) wijzen daarnaartoe.
 - **Kleurenwiel**, op tint gesorteerd, met zwart/wit/grijs in een eigen sector. Twee weergaven:
   - **Ringen**: één ring per materiaal (standaard);
   - **Filter**: één ring, met knoppen per materiaal.
@@ -80,7 +80,7 @@ docker compose up -d --build
 
 De database wordt bij het opstarten automatisch gemigreerd; je data blijft staan.
 
-**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.18.0 · build 5 dec 2026, 14:02`.
+**Welke versie draait er?** Rechtsonder in de app staat bijvoorbeeld `Filament-wiel v1.19.0 · build 5 dec 2026, 14:02`.
 Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie veranderd is, staat in
 [`CHANGELOG.md`](CHANGELOG.md). Ook via `http://<server>:8090/healthz`.
 
@@ -101,6 +101,7 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 | `SESSION_DAYS` | `30` | hoe lang "Ingelogd blijven" geldig is |
 | `SESSION_SECRET` | willekeurig | sleutel voor sessiecookies (anders bewaard in `/data/session_secret`) |
 | `TZ` | — | tijdzone, bv. `Europe/Amsterdam` (ook voor het tijdstip van de automatische back-up) |
+| `PUBLIC_URL` | — | adres waarop je de app van buitenaf opent (bv. `https://filament.jouwdomein.nl`); komt in de [QR-labels](#qr-labels) |
 | `BACKUP_DIR` | `/data/backups` | map voor back-ups; bij voorkeur een **andere schijf** (extra volume, zie [Back-up](#back-up)) |
 | `BACKUP_KEEP` | `14` | aantal automatische back-ups dat bewaard blijft; `0` = automatische back-up uit |
 | `BACKUP_HOUR` | `3` | uur (0–23) waarop de dagelijkse back-up draait |
@@ -402,6 +403,33 @@ De profielnaam is de naam uit het veld "Slicerprofiel", zodat hij overeenkomt me
   De profielen zijn voor alle printers zichtbaar.
 
 API: `GET /api/filaments/F012/profile.json?slicer=orca|bambu|anycubic`, `GET /api/profiles.zip?slicer=…`.
+
+## QR-labels
+
+Stickers met per sample een QR-code, het ID, merk, type en kleur (optioneel een kleurbolletje en de
+temperaturen). Scannen met de gewone camera-app van je telefoon opent dat filament in de app.
+
+- **Alle labels:** **Import/export → QR-labels → Labels printen** (telefoon: **Meer → QR-labels printen**).
+- **Eén label:** de QR-knop op de filamentkaart.
+
+Op de labelpagina kies je:
+
+| Instelling | Mogelijkheden |
+|---|---|
+| Formaat | A4-stickervel met 24 (70 × 37 mm, bv. Avery 3474), 14 (99,1 × 38,1 mm, bv. Avery L7163) of 40 (48,5 × 25,4 mm, bv. Avery 3657) per vel, of een **labelprinter** met eigen breedte en hoogte (één label per pagina) |
+| Begin bij label | voor een deels gebruikt vel: de eerste labels worden overgeslagen |
+| Welke | alle filamenten, alleen met voorraad, of zelf aangevinkt; per materiaal te filteren; gearchiveerde optioneel |
+| Adres in de QR-code | standaard `PUBLIC_URL`, anders het adres waarmee je de app nu opent |
+
+De pagina onthoudt je keuzes. **Afdrukken** opent het printvenster van de browser: kies **100 % /
+werkelijke grootte**, marges **geen** en zet kop- en voetteksten uit. Druk eerst één vel op gewoon papier
+af en leg het tegen het stickervel om te controleren of het past.
+
+**Welk adres?** Een thuisnetwerkadres (`http://192.168.…`) werkt alleen thuis; de pagina waarschuwt
+daarvoor. Gebruik je cloudflared-adres om ook onderweg te scannen (van buitenaf eerst inloggen). Zet het
+vast met `PUBLIC_URL=https://filament.jouwdomein.nl` in de stack, of vul het één keer in op de labelpagina.
+
+Pagina: `GET /labels?format=a4-24|a4-14|a4-40|roll&which=all|stock|selected&id=F012&material=PLA&start=1&w=62&h=29&temps=1&color=1&base=https://…`.
 
 ## RFID/NFC-tags
 
