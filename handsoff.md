@@ -1930,3 +1930,15 @@ Af en gepusht als v1.17.0:
    - controleren of het script ook draait bij printen via de Anycubic-cloud.
 2. HA-automatisering met de echte entity's van de Kobra 3 (alleen met jouw toestemming instellen).
 3. Daarna eventueel: Android-app (Capacitor), of prints automatisch starten via Cad-studio/HA.
+
+### Geparkeerd: Home Assistant-koppeling (later, na afronding app)
+Op 11-12-2026 alleen uitgelezen, niets ingesteld in HA:
+- **Printer:** Anycubic **Kobra S1** + ACE Pro (niet Kobra 3), integratie "Anycubic Cloud & LAN" (`anycubic_cloud`), MQTT uit.
+- **Trigger:** `sensor.kamer_allard_anycubic_kobra_s_1_printtaakstatus`; waarden gezien: `preheating`, `levelling`, `printing`, `finished`, `failed`.
+- **Voortgang:** `sensor.kamer_allard_anycubic_kobra_s_1_printtaakvoortgang` staat na `failed` op 0. Dus bij `failed` niet automatisch afboeken, maar een melding op de OnePlus 12 sturen en het percentage handmatig invullen in Vandaag.
+- **ACE-slots:** `sensor.kamer_allard_anycubic_kobra_s_1_ace_pro_ace_slot_1..4` (materiaal, `color_hex`); geladen slot in `…_ace_pro_ace_geladen_slot`.
+- **Eigen spoolvoorraad van de integratie** (`…_resterende_spoelvoorraad`) staat los van de app.
+- **CAD-Studio-prints** (`automation.cad_studio_print_starten_met_slotkeuze`, `anycubic_cloud.print_and_upload_no_cloud_save`) lopen niet via het nabewerkingsscript, dus zonder geplande print. Later `POST /api/jobs` toevoegen.
+- **Nog nodig van de gebruiker:** app-adres vanuit HA en de printernaam in de app. Daarna, alleen met toestemming:
+  - `rest_command` toevoegen (beheerde YAML-wijziging + herstart);
+  - automatisering "Filament-wiel – geplande print" maken.
