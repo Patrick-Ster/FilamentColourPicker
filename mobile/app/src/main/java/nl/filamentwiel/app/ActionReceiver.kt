@@ -15,6 +15,16 @@ class ActionReceiver : BroadcastReceiver() {
         thread(name = "backup") {
             try {
                 val config = ServerConfig(app)
+                if (config.useLocal) {
+                    when (val r = Sync.backupLocal(app)) {
+                        is Sync.Result.Ok -> {
+                            Sync.run(app)
+                            Notifier.backupResult(app, true, r.json.optString("name").ifEmpty { "De back-up staat in de app." })
+                        }
+                        is Sync.Result.Failed -> Notifier.backupResult(app, false, r.error)
+                    }
+                    return@thread
+                }
                 val origin = intent.getStringExtra("origin")?.takeIf { it in config.origins() }
                     ?: config.last?.takeIf { it in config.origins() }
                     ?: config.pick().first?.url

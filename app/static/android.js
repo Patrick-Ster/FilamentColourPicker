@@ -13,6 +13,85 @@
   if (!native) return;
   document.documentElement.classList.add("in-app");
 
+  // ---------- lokale modus: de gegevens staan in de app zelf (geen server) ----------
+  // De API draait dan in de app (Kotlin, mobile/shared). fetch("/api/…") en EventSource("/api/events")
+  // gaan via window.FilamentLocal; een WebView geeft de body van POST-verzoeken niet door aan de app.
+  var local = window.FilamentLocal;
+  if (local) {
+    document.documentElement.classList.add("local-mode");
+    // Geen service worker: alles komt al uit de app.
+    try { delete Navigator.prototype.serviceWorker; } catch (e) {}
+
+    var calls = {}, callId = 1;
+    var b64 = function (buf) {
+      var bytes = new Uint8Array(buf), out = "", chunk = 0x8000;
+      for (var i = 0; i < bytes.length; i += chunk) out += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      return btoa(out);
+    };
+    var unb64 = function (text) {
+      var bin = atob(text || ""), out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    };
+    window.__localReply = function (id, status, headers, body) {
+      var c = calls[id];
+      if (!c) return;
+      delete calls[id];
+      var nobody = status === 204 || status === 304;
+      c.resolve(new Response(nobody ? null : unb64(body), { status: status, headers: headers || {} }));
+    };
+    var realFetch = window.fetch.bind(window);
+    var isLocalApi = function (url) {
+      try {
+        var u = new URL(url, location.href);
+        return u.origin === location.origin && (u.pathname.indexOf("/api/") === 0 || u.pathname === "/healthz");
+      } catch (e) { return false; }
+    };
+    window.fetch = function (input, init) {
+      var url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!isLocalApi(url)) return realFetch(input, init);
+      var req = new Request(input, init);
+      var u = new URL(req.url);
+      return req.arrayBuffer().then(function (buf) {
+        return new Promise(function (resolve, reject) {
+          var id = callId++;
+          calls[id] = { resolve: resolve, reject: reject };
+          local.call(id, req.method, u.pathname + u.search, req.headers.get("Content-Type") || "", buf.byteLength ? b64(buf) : "");
+        });
+      });
+    };
+
+    // Live-gebeurtenissen (scans, printopdrachten): de app roept __localEvent(type, json) aan.
+    var sources = new Set();
+    window.__localEvent = function (type, data) {
+      sources.forEach(function (es) { es._dispatch(type, data); });
+    };
+    var RealEventSource = window.EventSource;
+    function LocalEventSource(url) {
+      if (!isLocalApi(url)) return new RealEventSource(url);
+      this.url = url;
+      this.readyState = 1;
+      this.onopen = this.onmessage = this.onerror = null;
+      this._l = {};
+      sources.add(this);
+      var self = this;
+      setTimeout(function () { self._dispatch("open"); }, 0);
+    }
+    LocalEventSource.prototype.addEventListener = function (type, fn) { (this._l[type] = this._l[type] || []).push(fn); };
+    LocalEventSource.prototype.removeEventListener = function (type, fn) {
+      var l = this._l[type] || [], i = l.indexOf(fn);
+      if (i >= 0) l.splice(i, 1);
+    };
+    LocalEventSource.prototype.close = function () { this.readyState = 2; sources.delete(this); };
+    LocalEventSource.prototype._dispatch = function (type, data) {
+      var ev = type === "open" ? new Event("open") : new MessageEvent(type, { data: data });
+      var handler = type === "open" ? this.onopen : type === "message" ? this.onmessage : null;
+      if (typeof handler === "function") handler.call(this, ev);
+      (this._l[type] || []).forEach(function (fn) { fn.call(this, ev); }, this);
+    };
+    window.EventSource = LocalEventSource;
+  }
+
   var readers = new Set();   // NDEFReaders die nu scannen
   var writes = {};           // id → {resolve, reject} van een wachtende write()
   var nextId = 1;

@@ -1,5 +1,6 @@
 # Bouwt de Android-app (map mobile/) en zet de APK klaar als download:
-#   • bij elke push naar main die mobile/ of migrations/ raakt, en met de hand via "Run workflow";
+#   • bij elke push naar main die mobile/, migrations/ of wat de app meeneemt (webapp app/static,
+#     slicer-scripts, voorbeeld-CSV) raakt, en met de hand via "Run workflow";
 #   • als artefact van de run, én als (pre)release "android-latest" die je op de telefoon kunt openen.
 #
 # Ondertekenen: zet voor vaste updates deze repository-secrets (Settings → Secrets → Actions):
@@ -11,7 +12,7 @@ name: Android-app
 on:
   push:
     branches: [main]
-    paths: ["mobile/**", "migrations/**", ".github/workflows/android.yml"]
+    paths: ["mobile/**", "migrations/**", "app/static/**", "app/slicer_scripts/**", "seed/example.csv", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:

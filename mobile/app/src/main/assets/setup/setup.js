@@ -38,6 +38,8 @@
   }
 
   show("form-view");
+  $("use-local").addEventListener("click", function () { $("use-local").disabled = true; app.useLocal(); });
+  if (cfg.useLocal) $("use-local").textContent = "Op deze telefoon blijven";
   $("local").value = cfg.local || "";
   $("remote").value = cfg.remote || "";
   if (app.hasConfig()) {
@@ -90,7 +92,7 @@
     if (nr) checks.push(call("test", nr).then(function (h) { setResult($("remote-result"), h); return h; }));
     Promise.all(checks).then(function (results) {
       $("save").disabled = false;
-      $("save").textContent = "Verbinden";
+      $("save").textContent = "Met server verbinden";
       if (!results.some(function (h) { return h.ok; })) {
         $("form-error").textContent = "Geen van de adressen antwoordt. Thuis werkt het thuisadres alleen op je eigen wifi.";
         return;

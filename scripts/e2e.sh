@@ -2,6 +2,7 @@
 # Draait alle browsertests tegen een tijdelijke server met een eigen, lege database.
 # Nodig: Python-omgeving met requirements-dev.txt, Node.js en Playwright (npm i -D playwright).
 #   sh scripts/e2e.sh
+# Met E2E_KOTLIN=1 draait de app-logica (Kotlin, mobile/shared) als server, zie scripts/kotlin-server.sh.
 set -e
 cd "$(dirname "$0")/.."
 PORT="${E2E_PORT:-8099}"
@@ -11,9 +12,13 @@ mkdir -p "$SHOTS_DIR"
 
 start() {
   rm -rf "$TMP/data"
-  DATA_DIR="$TMP/data" uvicorn app.main:app --host 127.0.0.1 --port "$PORT" >"$TMP/server.log" 2>&1 &
+  if [ -n "$E2E_KOTLIN" ]; then
+    bash scripts/kotlin-server.sh "$PORT" "$TMP/data" >"$TMP/server.log" 2>&1 &
+  else
+    DATA_DIR="$TMP/data" uvicorn app.main:app --host 127.0.0.1 --port "$PORT" >"$TMP/server.log" 2>&1 &
+  fi
   PID=$!
-  for _ in $(seq 1 50); do curl -sf "$BASE_URL/healthz" >/dev/null && return; sleep 0.2; done
+  for _ in $(seq 1 100); do curl -sf "$BASE_URL/healthz" >/dev/null && return; sleep 0.2; done
   echo "Server start niet, zie $TMP/server.log" >&2; exit 1
 }
 seed() { curl -sf -F "file=@seed/example.csv" "$BASE_URL/api/import?dry_run=false" >/dev/null; }
@@ -49,6 +54,7 @@ start; seed; run jobs.e2e.js; stop
 start; seed; run backup.e2e.js; stop
 start; seed; run labels.e2e.js; stop
 start; seed; run android.e2e.js; stop
+start; seed; run local.e2e.js; stop      # lokale modus van de app (FilamentLocal-brug)
 
 echo "Screenshots: $SHOTS_DIR"
 [ "$FAILED" = 0 ] && echo "Alle browsertests geslaagd" || { echo "Er zijn browsertests mislukt"; exit 1; }

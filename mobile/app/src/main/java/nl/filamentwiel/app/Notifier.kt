@@ -34,8 +34,8 @@ object Notifier {
             NotificationChannel(CH_STOCK, "Voorraad", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Een filament is bijna op of op"
             },
-            NotificationChannel(CH_SERVER, "Server en back-up", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "De automatische back-up van de server is mislukt"
+            NotificationChannel(CH_SERVER, "Back-up", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "De automatische back-up is mislukt of loopt niet meer"
             },
         ))
     }
@@ -136,10 +136,10 @@ object Notifier {
             Intent(context, ActionReceiver::class.java).setAction(ActionReceiver.BACKUP).putExtra("origin", origin),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return base(context, CH_SERVER)
-            .setSubText("Server")
+            .setSubText("Back-up")
             .setContentTitle(title)
-            .setContentText(detail ?: "Controleer de back-upmap van de server.")
-            .setStyle(Notification.BigTextStyle().bigText(detail ?: "Controleer de back-upmap van de server."))
+            .setContentText(detail ?: "Controleer de back-ups (menu Import / export).")
+            .setStyle(Notification.BigTextStyle().bigText(detail ?: "Controleer de back-ups (menu Import / export)."))
             .setContentIntent(open(context, null, null, 14))
             .addAction(Notification.Action.Builder(null, "Nu back-uppen", action).build())
             .build()
@@ -149,7 +149,7 @@ object Notifier {
     fun backupResult(context: Context, ok: Boolean, text: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.notify(ID_BACKUP, base(context, CH_SERVER)
-            .setSubText("Server")
+            .setSubText("Back-up")
             .setContentTitle(if (ok) "Back-up gemaakt" else "Back-up mislukt")
             .setContentText(text)
             .setAutoCancel(true)
@@ -162,7 +162,7 @@ object Notifier {
     fun backupBusy(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.notify(ID_BACKUP, base(context, CH_SERVER)
-            .setSubText("Server")
+            .setSubText("Back-up")
             .setContentTitle("Back-up maken…")
             .setProgress(0, 0, true)
             .setOngoing(true)

@@ -13,7 +13,12 @@ class ApiRequest(
     val query: Map<String, List<String>> = emptyMap(),
     val body: ByteArray? = null,
     val contentType: String? = null,
+    /** Kopregels met kleine letters als sleutel. */
+    val headers: Map<String, String> = emptyMap(),
 ) {
+    /** Adres waarop de webapp draait (bv. https://appassets.androidplatform.net), voor QR-labels. */
+    var origin: String? = null
+
     /** Padparameters uit de route, bijv. {fid}. Gezet door de router. */
     var params: Map<String, String> = emptyMap()
         internal set
@@ -29,7 +34,7 @@ class ApiRequest(
 
     companion object {
         /** "/api/x?a=1&b=2" → pad + query (URL-decodering zoals een server). */
-        fun of(method: String, url: String, body: ByteArray? = null, contentType: String? = null): ApiRequest {
+        fun of(method: String, url: String, body: ByteArray? = null, contentType: String? = null, headers: Map<String, String> = emptyMap()): ApiRequest {
             val path = url.substringBefore('?').substringBefore('#')
             val qs = url.substringAfter('?', "").substringBefore('#')
             val query = LinkedHashMap<String, MutableList<String>>()
@@ -39,7 +44,7 @@ class ApiRequest(
                 val v = decode(part.substringAfter('=', ""))
                 query.getOrPut(k) { mutableListOf() } += v
             }
-            return ApiRequest(method.uppercase(), decode(path, plus = false), query, body, contentType)
+            return ApiRequest(method.uppercase(), decode(path, plus = false), query, body, contentType, headers)
         }
 
         internal fun decode(s: String, plus: Boolean = true): String {
@@ -62,7 +67,7 @@ class ApiRequest(
     }
 }
 
-class ApiResponse(
+open class ApiResponse(
     val status: Int,
     val body: ByteArray,
     val contentType: String = "application/json",
@@ -73,6 +78,9 @@ class ApiResponse(
     companion object {
         fun json(value: JsonElement, status: Int = 200) = ApiResponse(status, JSON.encodeToString(JsonElement.serializer(), value).encodeToByteArray())
         fun noContent() = ApiResponse(204, ByteArray(0))
+        fun text(body: String, contentType: String, status: Int = 200, headers: Map<String, String> = emptyMap()) =
+            ApiResponse(status, body.encodeToByteArray(), contentType, headers)
+        fun redirect(location: String, status: Int = 303) = ApiResponse(status, ByteArray(0), "text/plain", mapOf("Location" to location))
     }
 }
 

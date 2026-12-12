@@ -41,6 +41,7 @@ ${'G1 X1 Y1 E0.01\n'.repeat(2000)}; CONFIG_BLOCK_START
 
   // ---- Import/export: slicer-koppeling ----
   await page.click('#transfer-btn'); await page.waitForSelector('#transfer[open] .slicer-link');
+  await page.waitForFunction(() => document.querySelector('[name="pp-printer"]').value, null, { timeout: 5000 }).catch(() => {});
   check('printernaam voorgevuld uit de app', (await page.inputValue('[name="pp-printer"]')) === 'Kobra 3');
   const href = await page.getAttribute('[data-act="pp-py"]', 'href');
   check('scriptlink met adres en printer', href.includes(encodeURIComponent(B)) && href.includes('printer=Kobra%203'), href);

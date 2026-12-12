@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: zelfde keuze voor de cloudback-up en voor overzetten naar een nieuwe telefoon. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="filaments.db" />
+        <include domain="file" path="photos/" />
+        <include domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="filaments.db" />
+        <include domain="file" path="photos/" />
+        <include domain="file" path="backups/" />
+        <include domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

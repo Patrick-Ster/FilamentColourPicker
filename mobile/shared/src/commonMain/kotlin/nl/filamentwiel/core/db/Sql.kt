@@ -18,6 +18,8 @@ interface Sql {
     /** Alles in [block] in één transactie; genest is één transactie (de buitenste beslist). */
     fun <T> transaction(block: () -> T): T
 
+    fun close()
+
     fun one(sql: String, vararg args: Any?): Row? = query(sql, *args).firstOrNull()
 
     /** Eerste kolom van de eerste rij. */

@@ -2384,3 +2384,110 @@ Stap 2, de kern van de lokale modus:
 - varianten per nozzle, historie met terugzetten, foto's, kleur matchen.
 
 Dat is de port van `models.py`, `colors.py`, `variants.py`, `history.py` en `photos.py`, met de bijbehorende pytest-gevallen als Kotlin-tests.
+
+## Onderdeel 20 — Zelfstandige app, stap 2–5: de server-API in Kotlin
+
+### The goal
+De hele API van de server (`app/main.py` en modules) overzetten naar Kotlin in `mobile/shared`, zodat
+de app zonder server kan werken. Zelfde paden, JSON, statuscodes en Nederlandse foutteksten, zodat de
+webapp het verschil niet merkt. Bewijzen met de bestaande Python-tests in plaats van nieuwe Kotlin-tests.
+
+### Where things stand
+Klaar. `LocalApi` dekt alle routes van de server, inclusief import/export, back-ups (zelfde zip-formaat),
+labels, slicerprofielen, tags/NFC/Bambu, jobs, Vandaag en statistieken. Tegen de Kotlin-API:
+pytest 284 van 290 geslaagd (de 6 resterende zijn harnas-verschillen, zie hieronder), browsertests
+(`E2E_KOTLIN=1`) groen op twee timing-fouten in de tests na, die nu zijn opgelost.
+
+### Files involved
+- `mobile/shared/src/commonMain/.../db/Sql.kt`, `api/Http.kt`
+- `mobile/shared/src/jvmMain/.../Py.kt`, `db/JdbcSql.kt`
+- `mobile/shared/src/jvmMain/.../model/`: `Colors.kt`, `Filaments.kt`, `Spools.kt`, `Jobs.kt`, `Tags.kt`,
+  `Bambu.kt`, `Slicer.kt`, `Stats.kt`, `Transfer.kt`, `Backup.kt`, `Labels.kt`, `LabelAssets.kt`
+- `mobile/shared/src/jvmMain/.../api/`: `LocalApi.kt`, `Support.kt`, `Frontend.kt`
+- `mobile/shared/src/jvmTest/.../dev/DevServer.kt`, `mobile/shared/build.gradle.kts`
+- `scripts/kotlin-server.sh`, `scripts/e2e.sh`, `tests/conftest.py`, `tests/e2e/stock.e2e.js`, `tests/e2e/jobs.e2e.js`
+
+### What changed
+- **Port per module:** `Filaments` (kolommen, invoermodel, stock), `Drying`, `Variants`, `History`
+  (diff/terugzetten), `Spools` (normaliseren, prijzen, due/summary), `Jobs` (G-code-kop, slots),
+  `Tags` (UID, resolve), `Bambu` (HKDF, blokken), `Slicer` (profielen, zip), `Stats`, `Transfer`
+  (JSON/CSV export met BOM en CRLF, CSV-parser als toestandsmachine, plan/commit van de import),
+  `Backup` (zip met manifest, db en foto's; terugzetten met integriteits- en schemacontrole en eerst
+  een veiligheidsback-up), `Labels` (HTML-pagina met QR via nayuki qrcodegen).
+- **Back-ups zonder SQLite-backup-API:** rij voor rij kopiëren via `Sql` (eerst alles wissen, dan in
+  ouder-voor-kind-volgorde invoegen, dan `sqlite_sequence`). Geen `ATTACH`, want dat zet WAL op Android uit.
+- **FastAPI-gedrag nagebootst:** 422 met `detail`-lijsten (`loc` body/query/path, `type` missing,
+  extra_forbidden, …), Python-`repr`/`str` in foutteksten, `json.dumps` met spaties zoals Python.
+- **Harnas:** `DevServer` (com.sun.net.httpserver) zet `LocalApi` achter HTTP met SSE voor `/api/events`.
+  `FW_KOTLIN_URL=… pytest` stuurt de `client`-fixture naar die server (`POST /__reset` per test);
+  `E2E_KOTLIN=1 sh scripts/e2e.sh` draait de browsertests ertegen.
+- Twee browsertests wachten nu op een asynchrone fetch (printernaam in Import/export, voorraadfilter na
+  herladen) in plaats van meteen te lezen.
+
+### What failed + why
+- **6 pytest-gevallen tegen Kotlin blijven rood, bewust:** geen ETag in de testserver; QR-masker van
+  nayuki verschilt van segno (zelfde inhoud, andere pixels); host "testserver" in een labeltest; geen
+  EXIF-draaiing in de JVM-testserver (de app doet het wel, `AndroidPhotos`); twee tests roepen de
+  Python-hub direct aan.
+- **`params += tp`** compileerde niet (dubbelzinnige plusAssign op een `MutableList<Any?>`): `addAll`.
+- **Eerste CSV-lezer** was rommelig; herschreven als toestandsmachine.
+- **e2e met Kotlin startte niet:** `sh` (dash) kent `pipefail` niet; het startscript draait nu met `bash`.
+- **Browsertests flaky tegen Kotlin:** de JVM-server is iets trager; de tests lazen een veld voordat de
+  fetch klaar was. Opgelost in de tests (wachten), niet in de app.
+
+### Next step
+Stap 6: de Kotlin-API in de Android-app gebruiken (onderdeel 21).
+
+## Onderdeel 21 — Android-app 0.3.0: gegevens op de telefoon (v1.22.0)
+
+### The goal
+De app werkt standaard zonder server: alle gegevens op de telefoon, met dezelfde webapp. De eigen server
+blijft een keuze. APK bouwen en naar de gebruiker sturen.
+
+### Where things stand
+Gebouwd en lokaal getypecheckt; browsertest van de brug groen. De APK komt uit CI (release `android-latest`).
+Nog niet op een echte telefoon getest: dat is de eerste controle (zie Next step).
+
+### Files involved
+- `mobile/app/build.gradle.kts` (asset-kopie `app/static` → `assets/web/static`, versie 0.3.0)
+- `mobile/app/src/main/AndroidManifest.xml`, `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml`
+- `mobile/app/src/main/java/nl/filamentwiel/app/`: `LocalEngine.kt` (nieuw), `AndroidPhotos.kt` (nieuw),
+  `MainActivity.kt`, `ServerConfig.kt`, `AndroidSql.kt`, `Sync.kt`, `ActionReceiver.kt`, `Notifier.kt`,
+  `FilamentWidget.kt`
+- `mobile/app/src/main/assets/setup/` (keuzescherm)
+- `app/static/android.js`, `app/static/mobile.js`, `tests/e2e/local.e2e.js` (nieuw), `scripts/e2e.sh`
+- `.github/workflows/android.yml`, `mobile/README.md`, `mobile/ONTWERP.md`, `CHANGELOG.md`, `app/__init__.py`
+
+### What changed
+- **Modus:** `ServerConfig.useLocal` (pref `mode`). Nieuwe installatie → telefoon; wie al een serveradres
+  had → server. Wisselen via Meer → Opslag van de app (keuzescherm met "Op deze telefoon bijhouden" boven
+  het serverformulier).
+- **WebView in de telefoon-modus** laadt `https://appassets.androidplatform.net/`:
+  - `shouldInterceptRequest` levert `/static/*` uit de assets, `/` en `/f/*` via `Frontend.renderIndex`,
+    en alle andere GET's (foto's, labels, `/t/…`, downloads) uit `LocalApi`. 303-omleidingen worden een
+    pagina met `location.replace` (een onderschept antwoord kan niet omleiden).
+  - `window.FilamentLocal.call(id, method, url, type, base64)` voor `fetch("/api/…")`; antwoord via
+    `__localReply`. Live-gebeurtenissen van de `Hub` gaan naar `__localEvent` (EventSource-vervanger).
+  - Downloads: Android-"Opslaan als" (SAF), daarna het bestand opnieuw uit `LocalApi` halen en wegschrijven.
+- **`LocalEngine`:** één achtergrondthread, database `files/filaments.db` (WAL, foreign keys, migraties),
+  foto's/back-ups in `files/`. Back-upkopieën openen zonder WAL (`AndroidSql.openPlain`).
+- **`AndroidPhotos`:** EXIF-draaiing, max. 1200 px, wit achter transparantie, JPEG 85, zonder EXIF.
+- **Widget en meldingen** lezen in de telefoon-modus rechtstreeks uit `LocalApi`; dezelfde ronde maakt de
+  dagelijkse automatische back-up als die aan de beurt is (>24 uur). "Nu back-uppen" werkt lokaal.
+- **Android-back-up** aan: database, foto's en instellingen naar het Google-account; de back-upzips niet
+  (wel bij overzetten naar een nieuwe telefoon).
+- CI bouwt ook bij wijzigingen in `app/static`, slicer-scripts en voorbeeld-CSV (die zitten in de APK).
+
+### What failed + why
+- Typecheck faalde eerst op `BuildConfig.VERSION_CODE`: de stub in de lokale typecheck kende het veld
+  niet (de echte BuildConfig wel). Stub aangevuld.
+- Bekende beperkingen (bewust, in README): QR-labels in de telefoon-modus wijzen naar een adres dat
+  alleen in de app bestaat; slicer-script (`POST /api/jobs`) en ESP32-lezer hebben een server nodig;
+  geen synchronisatie tussen telefoon en server (overstappen met een back-up-zip).
+
+### Next step
+1. APK op de telefoon installeren (over 0.2.0 heen; lukt alleen met dezelfde sleutel) en testen:
+   filament aanmaken, foto maken, spool wegen, NFC-scan, back-up maken en downloaden, terugzetten van
+   een server-back-up.
+2. Daarna: G-code/.3mf delen met de app (printopdrachten zonder server), QR-labels die buiten de app
+   werken (bv. `filamentwiel://f/F012` of een vaste web-URL), vaste uploadsleutel.

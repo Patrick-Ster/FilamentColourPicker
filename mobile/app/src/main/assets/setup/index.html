@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Verbinden · Filament-wiel</title>
+<title>Opslag · Filament-wiel</title>
 <link rel="stylesheet" href="setup.css">
 </head>
 <body>
@@ -33,8 +33,16 @@
   </section>
 
   <section id="form-view" hidden>
-    <h1>Verbind met je Filament-wiel</h1>
-    <p class="lead">De app praat met je eigen server. Thuis gaat dat direct via het netwerk, onderweg via je externe adres (cloudflared).</p>
+    <h1>Waar staan je filamenten?</h1>
+
+    <div class="card" id="local-card">
+      <div class="card-title">Op deze telefoon</div>
+      <p class="muted">Geen server nodig: filamenten, voorraad, foto's en back-ups staan in de app. Van je server overstappen? Download daar een back-up (Import/export → Back-ups) en zet die zip in de app terug.</p>
+      <button type="button" class="primary" id="use-local">Op deze telefoon bijhouden</button>
+    </div>
+
+    <h2>Of: je eigen server</h2>
+    <p class="lead">De app praat dan met je eigen Filament-wiel-server. Thuis gaat dat direct via het netwerk, onderweg via je externe adres (cloudflared).</p>
 
     <div class="card" id="found-card">
       <div class="card-title">Gevonden op dit netwerk</div>
@@ -53,7 +61,7 @@
       <p class="result" id="remote-result" aria-live="polite"></p>
 
       <p class="error" id="form-error" aria-live="assertive"></p>
-      <button type="submit" class="primary" id="save">Verbinden</button>
+      <button type="submit" id="save">Met server verbinden</button>
       <button type="button" id="cancel" hidden>Annuleren</button>
     </form>
   </section>

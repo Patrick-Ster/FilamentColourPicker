@@ -47,7 +47,7 @@ class AndroidSql private constructor(private val db: SQLiteDatabase) : Sql {
         }
     }
 
-    fun close() = db.close()
+    override fun close() = db.close()
 
     private fun bind(p: SQLiteProgram, args: Array<out Any?>) {
         args.forEachIndexed { i, a ->
@@ -85,6 +85,13 @@ class AndroidSql private constructor(private val db: SQLiteDatabase) : Sql {
             val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
             db.setForeignKeyConstraintsEnabled(true)
             return AndroidSql(db).also { Migrator.migrate(it) }
+        }
+
+        /** Los databasebestand voor back-ups: zonder WAL (één bestand in de zip) en zonder foreign keys. */
+        fun openPlain(path: String): AndroidSql {
+            val db = SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.CREATE_IF_NECESSARY)
+            db.disableWriteAheadLogging()
+            return AndroidSql(db)
         }
     }
 }

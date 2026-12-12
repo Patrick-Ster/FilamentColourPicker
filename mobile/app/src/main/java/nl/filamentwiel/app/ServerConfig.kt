@@ -35,6 +35,17 @@ class ServerConfig(context: Context) {
 
     val isEmpty get() = local == null && remote == null
 
+    /**
+     * Waar de gegevens staan: in de app zelf ([LocalEngine], standaard) of op een eigen server.
+     * Wie al een server had ingesteld (app 0.2 en ouder) blijft op de server.
+     */
+    var useLocal: Boolean
+        get() = prefs.getString("mode", null)?.let { it == "local" } ?: isEmpty
+        set(v) = prefs.edit().putString("mode", if (v) "local" else "server").apply()
+
+    /** Server gekozen maar nog geen adres: dan moet eerst het verbindscherm. */
+    val needsSetup get() = !useLocal && isEmpty
+
     /** Origins (schema://host:poort) waarbinnen de WebView mag blijven en de brug werkt. */
     fun origins(): Set<String> = listOfNotNull(local, remote).mapNotNull(::originOf).toSet()
 

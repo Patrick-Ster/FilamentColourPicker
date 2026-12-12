@@ -9,6 +9,24 @@ plugins {
 // Android installeert een update alleen als hij met dezelfde sleutel is ondertekend als de vorige versie.
 val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
 
+// De webapp (app/static) zit in de app: in de telefoon-modus laadt de WebView hem uit assets/web/static.
+abstract class CopyWebApp : DefaultTask() {
+    @get:InputDirectory abstract val source: DirectoryProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val out = output.get().asFile
+        out.deleteRecursively()
+        source.get().asFile.copyRecursively(File(out, "web/static"))
+    }
+}
+val copyWebApp = tasks.register<CopyWebApp>("copyWebApp") {
+    source.set(rootProject.layout.projectDirectory.dir("../app/static"))
+}
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyWebApp, CopyWebApp::output) }
+}
+
 android {
     namespace = "nl.filamentwiel.app"
     compileSdk = 35
@@ -18,7 +36,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = "0.2.0"
+        versionName = "0.3.0"
     }
 
     signingConfigs {

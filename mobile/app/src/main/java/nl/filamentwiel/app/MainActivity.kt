@@ -27,6 +27,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -40,9 +41,10 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /**
- * Eén scherm: een WebView met de webapp van de eigen server. Het verbindscherm (assets/setup)
- * draait in dezelfde WebView. Wat een WebView zelf niet kan, doet deze activity:
- * NFC (via app/static/android.js), afdrukken, foto's kiezen of maken, downloads en de terugknop.
+ * Eén scherm: een WebView met de webapp. Standaard draait die op de telefoon zelf ([LocalEngine],
+ * origin https://appassets.androidplatform.net); wie dat kiest, verbindt met een eigen server.
+ * Het verbindscherm (assets/setup) draait in dezelfde WebView. Wat een WebView zelf niet kan, doet
+ * deze activity: NFC (via app/static/android.js), afdrukken, foto's kiezen of maken, downloads en de terugknop.
  */
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -58,6 +60,12 @@ class MainActivity : Activity() {
     @Volatile private var pageUrl: String = ""
 
     private val setupUrl = "file:///android_asset/setup/index.html"
+
+    /** Afmelden van live-gebeurtenissen van de lokale API (scans, printopdrachten). */
+    private var unsubscribeLocal: (() -> Unit)? = null
+
+    /** Download uit de lokale modus die wacht op een plek om op te slaan (opslaan-dialoog van Android). */
+    private var pendingSave: String? = null
 
     /** Pad dat na het verbinden geopend moet worden (snelkoppeling, widget of melding), bijv. "/?open=scan". */
     private var pendingOpen: String? = null
@@ -90,6 +98,7 @@ class MainActivity : Activity() {
 
         web.addJavascriptInterface(AppBridge(), "FilamentAndroid")
         web.addJavascriptInterface(SetupBridge(), "FilamentSetup")
+        web.addJavascriptInterface(LocalBridge(), "FilamentLocal")
         web.webViewClient = Client()
         web.webChromeClient = Chrome()
         web.setDownloadListener { url, userAgent, disposition, mime, _ -> download(url, userAgent, disposition, mime) }
@@ -107,8 +116,20 @@ class MainActivity : Activity() {
         SyncJob.schedule(this)
 
         pendingOpen = targetOf(intent)
-        if (savedInstanceState != null && pendingOpen == null && web.restoreState(savedInstanceState) != null) return
-        if (config.isEmpty) showSetup() else connect()
+        if (savedInstanceState != null && pendingOpen == null && web.restoreState(savedInstanceState) != null) {
+            if (config.useLocal) subscribeLocal()
+            return
+        }
+        start()
+    }
+
+    /** Lokaal openen, of verbinden met de server, of eerst het verbindscherm. */
+    private fun start() {
+        when {
+            config.useLocal -> openLocal()
+            config.isEmpty -> showSetup()
+            else -> connect()
+        }
     }
 
     /** Snelkoppeling, widget of melding terwijl de app al open is (singleTask). */
@@ -122,7 +143,7 @@ class MainActivity : Activity() {
         } else {
             pendingOpen = target
             // Op het formulier van het verbindscherm blijft het doel bewaard tot er verbonden is.
-            if (!config.isEmpty && !(isSetupPage() && pageUrl.contains("mode=form"))) connect()
+            if (!config.needsSetup && !(isSetupPage() && pageUrl.contains("mode=form"))) start()
         }
     }
 
@@ -132,6 +153,35 @@ class MainActivity : Activity() {
         val q = StringBuilder("?mode=").append(Uri.encode(mode))
         if (error != null) q.append("&error=").append(Uri.encode(error))
         web.loadUrl(setupUrl + q)
+    }
+
+    /** De webapp op de telefoon zelf. */
+    private fun openLocal() {
+        subscribeLocal()
+        web.clearHistory()
+        web.loadUrl(LocalEngine.ORIGIN + (pendingOpen ?: "/"))
+        pendingOpen = null
+        askNotifications()
+    }
+
+    /** Live-gebeurtenissen van de lokale API naar de webapp (vervangt EventSource("/api/events")). */
+    private fun subscribeLocal() {
+        if (unsubscribeLocal != null) return
+        thread(name = "local-events") {
+            try {
+                val off = LocalEngine.run(this) { api ->
+                    api.hub.subscribe { data ->
+                        val type = try { JSONObject(data).optString("type").ifEmpty { "scan" } } catch (e: Exception) { "scan" }
+                        runOnUiThread {
+                            js("window.__localEvent && window.__localEvent(${JSONObject.quote(type)}, ${JSONObject.quote(data)})", localOnly = true)
+                        }
+                    }
+                }
+                runOnUiThread { if (unsubscribeLocal == null && !isDestroyed) unsubscribeLocal = off else off() }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Lokale gegevens openen mislukt: ${e.message}") }
+            }
+        }
     }
 
     private fun connect() {
@@ -153,11 +203,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun isServerPage(url: String = pageUrl): Boolean = ServerConfig.originOf(url)?.let { it in config.origins() } == true
+    /** Pagina van de webapp: lokaal of van de eigen server. Alleen daar werken de bruggen. */
+    private fun isServerPage(url: String = pageUrl): Boolean = isLocalPage(url) ||
+        (!config.useLocal && ServerConfig.originOf(url)?.let { it in config.origins() } == true)
+    private fun isLocalPage(url: String = pageUrl): Boolean = config.useLocal && ServerConfig.originOf(url) == LocalEngine.ORIGIN
     private fun isSetupPage(url: String = pageUrl): Boolean = url.startsWith(setupUrl)
 
-    private fun js(code: String, serverOnly: Boolean = false, setupOnly: Boolean = false) {
+    private fun js(code: String, serverOnly: Boolean = false, setupOnly: Boolean = false, localOnly: Boolean = false) {
         if (serverOnly && !isServerPage()) return
+        if (localOnly && !isLocalPage()) return
         if (setupOnly && !isSetupPage()) return
         web.evaluateJavascript(code, null)
     }
@@ -219,7 +273,7 @@ class MainActivity : Activity() {
         nfc.disable()
         web.onPause()
         CookieManager.getInstance().flush()
-        if (!config.isEmpty) Sync.runAsync(this) // widget en meldingen bijwerken met wat er net in de app veranderd is
+        if (!config.needsSetup) Sync.runAsync(this) // widget en meldingen bijwerken met wat er net in de app veranderd is
         super.onPause()
     }
 
@@ -245,6 +299,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        unsubscribeLocal?.invoke()
+        unsubscribeLocal = null
         web.destroy()
         super.onDestroy()
     }
@@ -257,7 +313,7 @@ class MainActivity : Activity() {
     /** Eerst een open dialoog of menu van de webapp sluiten, dan een pagina terug, dan de app uit. */
     private fun goBack() {
         if (!isServerPage()) {
-            if (isSetupPage() && !config.isEmpty && web.canGoBack()) web.goBack() else finish()
+            if (isSetupPage() && !config.needsSetup && web.canGoBack()) web.goBack() else finish()
             return
         }
         web.evaluateJavascript(
@@ -276,7 +332,7 @@ class MainActivity : Activity() {
             val url = uri.toString()
             return when (uri.scheme) {
                 "http", "https" -> {
-                    if (isServerPage(url)) false
+                    if (isServerPage(url) || (config.useLocal && uri.host == LocalEngine.HOST)) false
                     else { openExternal(Intent(Intent.ACTION_VIEW, uri)); true }
                 }
                 "file" -> !url.startsWith(setupUrl)
@@ -288,12 +344,19 @@ class MainActivity : Activity() {
             }
         }
 
+        /** De lokale modus: alles op [LocalEngine.ORIGIN] komt uit de app (POST e.d. gaan via [LocalBridge]). */
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if (request.url.host != LocalEngine.HOST || request.url.scheme != "https") return null
+            if (!config.useLocal) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+            return LocalEngine.intercept(this@MainActivity, request.url.toString())
+        }
+
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             pageUrl = url
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (!request.isForMainFrame || !isServerPage(request.url.toString())) return
+            if (!request.isForMainFrame || isLocalPage(request.url.toString()) || !isServerPage(request.url.toString())) return
             showSetup("offline", "${ServerConfig.originOf(request.url.toString())}: ${error.description}")
         }
     }
@@ -342,6 +405,7 @@ class MainActivity : Activity() {
     @Deprecated("startActivityForResult is genoeg: de app heeft geen androidx.activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SAVE) { saveLocal(resultCode, data?.data); return }
         if (requestCode != REQ_FILE) return
         val cb = fileCallback ?: return
         fileCallback = null
@@ -354,6 +418,7 @@ class MainActivity : Activity() {
     }
 
     private fun download(url: String, userAgent: String, disposition: String?, mime: String?) {
+        if (url.startsWith(LocalEngine.ORIGIN + "/")) { downloadLocal(url, disposition, mime); return }
         if (!url.startsWith("http")) { toast("Dit bestand kan de app niet downloaden"); return }
         val name = URLUtil.guessFileName(url, disposition, mime)
         try {
@@ -369,6 +434,45 @@ class MainActivity : Activity() {
             toast("Downloaden: $name")
         } catch (e: Exception) {
             toast("Downloaden mislukt: ${e.message}")
+        }
+    }
+
+    /** Lokaal bestand (export, back-up, slicerprofielen): Android vraagt waar het moet komen. */
+    private fun downloadLocal(url: String, disposition: String?, mime: String?) {
+        val name = URLUtil.guessFileName(url, disposition, mime)
+        val type = mime?.substringBefore(';')?.trim()?.ifEmpty { null } ?: LocalEngine.mime(name).substringBefore(';')
+        pendingSave = url
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(type)
+            .putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            startActivityForResult(intent, REQ_SAVE)
+        } catch (e: ActivityNotFoundException) {
+            pendingSave = null
+            toast("Geen app gevonden om het bestand op te slaan")
+        }
+    }
+
+    private fun saveLocal(resultCode: Int, target: Uri?) {
+        val url = pendingSave ?: return
+        pendingSave = null
+        if (resultCode != RESULT_OK || target == null) return
+        val app = applicationContext
+        thread(name = "save") {
+            val msg = try {
+                val resp = LocalEngine.call(app, "GET", url.removePrefix(LocalEngine.ORIGIN), null, null)
+                if (resp.status !in 200..299) {
+                    "Opslaan mislukt: " + (try { JSONObject(String(resp.body)).optString("detail") } catch (e: Exception) { "" }).ifEmpty { "fout ${resp.status}" }
+                } else {
+                    val out = contentResolver.openOutputStream(target) ?: throw IllegalStateException("kan niet schrijven")
+                    out.use { if (resp is nl.filamentwiel.core.api.FileResponse) resp.file.inputStream().use { i -> i.copyTo(it) } else it.write(resp.body) }
+                    "Opgeslagen"
+                }
+            } catch (e: Exception) {
+                "Opslaan mislukt: ${e.message ?: e.javaClass.simpleName}"
+            }
+            runOnUiThread { toast(msg) }
         }
     }
 
@@ -426,7 +530,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun config(): String {
             if (!allowed()) return "{}"
             return JSONObject().put("local", config.local).put("remote", config.remote).put("last", config.last)
-                .put("app", BuildConfig.VERSION_NAME).toString()
+                .put("useLocal", config.useLocal).put("app", BuildConfig.VERSION_NAME).toString()
         }
 
         @JavascriptInterface fun normalize(raw: String): String = ServerConfig.normalize(raw) ?: ""
@@ -452,19 +556,51 @@ class MainActivity : Activity() {
             if (!allowed()) return
             config.local = ServerConfig.normalize(local)
             config.remote = ServerConfig.normalize(remote)
-            runOnUiThread { if (config.isEmpty) showSetup("form", "Vul minstens één adres in") else connect() }
+            runOnUiThread {
+                if (config.isEmpty) showSetup("form", "Vul minstens één adres in")
+                else { config.useLocal = false; connect() }
+            }
+        }
+
+        /** Gegevens op deze telefoon (geen server). */
+        @JavascriptInterface fun useLocal() {
+            if (!allowed()) return
+            config.useLocal = true
+            runOnUiThread { openLocal() }
         }
 
         @JavascriptInterface fun retry() {
-            if (allowed()) runOnUiThread { if (config.isEmpty) showSetup("form") else connect() }
+            if (allowed()) runOnUiThread { if (config.needsSetup) showSetup("form") else start() }
         }
 
-        @JavascriptInterface fun hasConfig(): Boolean = allowed() && !config.isEmpty
+        @JavascriptInterface fun hasConfig(): Boolean = allowed() && !config.needsSetup
+    }
+
+    /**
+     * window.FilamentLocal: fetch("/api/…") van de webapp in de lokale modus (zie app/static/android.js).
+     * Een WebView geeft de body van een POST niet door aan shouldInterceptRequest; daarom deze brug.
+     * Het antwoord gaat terug via window.__localReply(id, status, headers, body-in-base64).
+     */
+    private inner class LocalBridge {
+        @JavascriptInterface fun call(id: Int, method: String, url: String, contentType: String, body: String) {
+            if (!isLocalPage()) return
+            val app = applicationContext
+            thread(name = "local-call") {
+                val data = if (body.isEmpty()) null else android.util.Base64.decode(body, android.util.Base64.DEFAULT)
+                val resp = LocalEngine.call(app, method, url, contentType, data)
+                val headers = LocalEngine.headersJson(resp).toString()
+                val b64 = LocalEngine.base64(LocalEngine.bytes(resp))
+                runOnUiThread {
+                    js("window.__localReply && window.__localReply($id, ${resp.status}, $headers, \"$b64\")", localOnly = true)
+                }
+            }
+        }
     }
 
     companion object {
         private const val REQ_FILE = 1
         private const val REQ_NOTIFY = 2
+        private const val REQ_SAVE = 3
 
         /** Onderdelen die de webapp opent met ?open=… (zie openFromShortcut in app/static/app.js). */
         private val OPEN = setOf("today", "stock", "match", "scan", "search", "new")

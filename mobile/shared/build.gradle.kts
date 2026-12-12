@@ -34,6 +34,14 @@ val generateMigrations by tasks.registering {
     }
 }
 
+// Bestanden die de server ook levert: slicer-nabewerkingsscripts en voorbeelddata.
+val resourcesOut = layout.buildDirectory.dir("generated/resources")
+val copyServerFiles by tasks.registering(Copy::class) {
+    from(layout.projectDirectory.dir("../../app/slicer_scripts")) { into("filamentwiel/slicer_scripts") }
+    from(layout.projectDirectory.file("../../seed/example.csv")) { into("filamentwiel/seed") }
+    into(resourcesOut)
+}
+
 kotlin {
     jvm {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
@@ -49,8 +57,12 @@ kotlin {
             implementation(kotlin("test"))
         }
         // sqlite-jdbc alleen voor tests en gereedschap op de computer: niet meeleveren in de Android-app.
-        jvmMain.dependencies {
-            compileOnly("org.xerial:sqlite-jdbc:3.50.3.0")
+        jvmMain {
+            resources.srcDir(copyServerFiles.map { resourcesOut.get() })
+            dependencies {
+                compileOnly("org.xerial:sqlite-jdbc:3.50.3.0")
+                implementation("io.nayuki:qrcodegen:1.8.0")
+            }
         }
         jvmTest.dependencies {
             implementation("org.xerial:sqlite-jdbc:3.50.3.0")
@@ -61,4 +73,17 @@ kotlin {
 tasks.withType<JavaCompile>().configureEach {
     sourceCompatibility = "17"
     targetCompatibility = "17"
+}
+
+// Testserver (DevServer in jvmTest): schrijft het classpath weg, zodat scripts/kotlin-server.sh hem
+// zonder Gradle kan starten. Zie tests/conftest.py (FW_KOTLIN_URL) en scripts/e2e.sh (E2E_KOTLIN=1).
+val devClasspath by tasks.registering {
+    val test = kotlin.jvm().compilations.getByName("test")
+    dependsOn(test.compileTaskProvider, "jvmTestProcessResources", "jvmProcessResources")
+    val out = layout.buildDirectory.file("dev-classpath.txt")
+    outputs.file(out)
+    doLast {
+        val files = test.output.allOutputs.files + test.runtimeDependencyFiles!!.files
+        out.get().asFile.writeText(files.joinToString(File.pathSeparator) { it.absolutePath })
+    }
 }

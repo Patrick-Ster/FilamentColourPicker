@@ -82,6 +82,7 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   await page.waitForTimeout(300);
   check('filter op voorraad: geen (alleen F001 bijgehouden)', (await segCount()) === 0);
   await page.reload(); await page.waitForSelector('#wheel');
+  await page.waitForFunction(() => document.querySelector('#stock-filter').value === 'in', null, { timeout: 5000 }).catch(() => {});
   check('filter onthouden', (await page.inputValue('#stock-filter')) === 'in');
   await page.selectOption('#stock-filter', 'all');
   await page.waitForTimeout(300);

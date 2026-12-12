@@ -2,6 +2,21 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.22.0 — 2026-12-12
+- **Android-app 0.3.0: gegevens op de telefoon.** De app heeft geen server meer nodig: de API van de
+  server is overgezet naar Kotlin (`mobile/shared`, `LocalApi`) en draait in de app, met de database,
+  foto's en back-ups in de app-opslag. Nieuwe installaties beginnen direct op de telefoon; wie al een
+  server had ingesteld, blijft daarop. Wisselen via Meer → Opslag van de app. Overstappen gaat met een
+  back-up-zip (op de server downloaden, in de app terugzetten). Dagelijkse automatische back-up in de app
+  en Android-back-up naar het Google-account (database en foto's).
+- Webapp: `static/android.js` stuurt in de telefoon-modus `fetch("/api/…")` en `EventSource` via de app
+  (`window.FilamentLocal`); geen service worker in de app.
+- Tests: dezelfde pytest- en browsertests draaien ook tegen de Kotlin-API (`FW_KOTLIN_URL`, `E2E_KOTLIN=1`,
+  `scripts/kotlin-server.sh`); nieuwe browsertest `local.e2e.js` voor de brug. Twee browsertests wachten
+  nu op een asynchrone fetch in plaats van er vanuit te gaan dat die al klaar is.
+- De Android-build start nu ook bij wijzigingen in `app/static`, de slicer-scripts en de voorbeeld-CSV
+  (die zitten in de APK).
+
 ## 1.21.0 — 2026-12-12
 - **Android-app 0.2.0:** widget 4×2 (print die nu loopt met voortgang en resterende tijd, filamenten die
   bijna op zijn, knop Spoel scannen), snelkoppelingen bij het app-icoon (Spoel scannen, Zoek F-nummer,

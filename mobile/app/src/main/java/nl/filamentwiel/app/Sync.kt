@@ -13,7 +13,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /**
- * Haalt GET /api/today op de achtergrond op en werkt daarmee de widget en de meldingen bij.
+ * Haalt GET /api/today op de achtergrond op (van de server, of in de lokale modus van [LocalEngine]) en werkt daarmee de widget en de meldingen bij.
  * Draait elke 15 minuten (het minimum van JobScheduler), bij het openen of sluiten van de app,
  * als de widget wordt toegevoegd, en één keer rond de geschatte eindtijd van een print.
  */
@@ -36,12 +36,12 @@ object Sync {
     /** Eén ronde: ophalen, verschil bepalen, melden, widget bijwerken. Blokkeert; niet op de UI-thread aanroepen. */
     fun run(context: Context) = synchronized(lock) {
         val config = ServerConfig(context)
-        if (config.isEmpty) {
+        if (config.needsSetup) {
             FilamentWidget.refresh(context)
             return@synchronized
         }
         val now = System.currentTimeMillis()
-        when (val r = fetch(config)) {
+        when (val r = if (config.useLocal) fetchLocal(context) else fetch(config)) {
             is Result.Ok -> {
                 val prev = snapshot(context)
                 val cur = Today.parse(r.json, now)
@@ -66,6 +66,30 @@ object Sync {
     fun runAsync(context: Context) {
         val app = context.applicationContext
         thread(name = "sync") { try { run(app) } catch (e: Exception) { /* volgende ronde opnieuw */ } }
+    }
+
+    // ---------- lokaal ----------
+
+    /** Lokale modus: eerst de dagelijkse automatische back-up (als die aan de beurt is), dan /api/today. */
+    fun fetchLocal(context: Context): Result = try {
+        val resp = LocalEngine.run(context) { api ->
+            if (api.settings.backupKeep > 0 && api.backup.due()) api.backup.runAuto(api.settings.backupKeep)
+            api.handle(nl.filamentwiel.core.api.ApiRequest.of("GET", "/api/today"))
+        }
+        if (resp.status in 200..299) Result.Ok(LocalEngine.ORIGIN, JSONObject(String(resp.body)))
+        else Result.Failed("Fout ${resp.status} in de app")
+    } catch (e: Exception) {
+        Result.Failed("Lokale gegevens: ${e.message ?: e.javaClass.simpleName}")
+    }
+
+    /** Lokale modus: nu een back-up maken (knop in de melding). */
+    fun backupLocal(context: Context): Result = try {
+        val resp = LocalEngine.run(context) { it.handle(nl.filamentwiel.core.api.ApiRequest.of("POST", "/api/backups")) }
+        val body = String(resp.body)
+        if (resp.status in 200..299) Result.Ok(LocalEngine.ORIGIN, if (body.isBlank()) JSONObject() else JSONObject(body))
+        else Result.Failed(try { JSONObject(body).optString("detail") } catch (e: Exception) { "" }.ifEmpty { "Fout ${resp.status}" })
+    } catch (e: Exception) {
+        Result.Failed(e.message ?: e.javaClass.simpleName)
     }
 
     // ---------- HTTP ----------

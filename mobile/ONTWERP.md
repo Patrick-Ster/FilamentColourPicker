@@ -73,8 +73,8 @@ server. Dat heeft drie voordelen:
 | `fetch('/api/…')` (alle methodes, JSON) | `android.js` vervangt in de lokale modus `window.fetch` voor `/api/…`. De aanvraag gaat naar `FilamentLocal.call(id, method, url, body)`. Het antwoord komt terug via `__localReply(id, status, headers, body)` als een echte `Response`. |
 | Uploads (`FormData`: foto, import, back-up terugzetten) | Dezelfde shim zet de bestanden om naar base64 met de veldnamen. |
 | `EventSource('/api/events')` (scans live) | Een nagebootste `EventSource` die gebeurtenissen van de native kant krijgt. |
-| `<img src="/photos/…">`, `/static/…`, `/`, `/labels`, `/f/F012` | GET-verzoeken zonder body: `shouldInterceptRequest` met `WebViewAssetLoader` op `https://appassets.androidplatform.net`, plus foto's uit de app-opslag. |
-| Downloadlinks (`/api/export`, `/api/stock.csv`, back-up) | De shim vangt de klik af. Android vraagt waar het bestand moet komen (Storage Access Framework, "Opslaan als"). |
+| `<img src="/photos/…">`, `/static/…`, `/`, `/labels`, `/f/F012` | GET-verzoeken zonder body: `shouldInterceptRequest` op `https://appassets.androidplatform.net` (`LocalEngine.intercept`, zonder androidx-webkit), plus foto's uit de app-opslag. Omleidingen (303) worden een pagina met `location.replace`, want een onderschept antwoord kan niet omleiden. |
+| Downloadlinks (`/api/export`, `/api/stock.csv`, back-up) | De `DownloadListener` van de WebView. Android vraagt waar het bestand moet komen (Storage Access Framework, "Opslaan als"); daarna haalt de app het bestand opnieuw uit `LocalApi` en schrijft het weg. |
 
 - Waarom niet alles via `shouldInterceptRequest`: Android geeft daar de body van een POST of PUT niet
   mee. Op iOS kan dat wel (`WKURLSchemeHandler`), maar dezelfde shim werkt daar ook en houdt de twee
@@ -110,6 +110,9 @@ op de telefoon. Dat kan ook handmatig via een zip-bestand.
 | Import en export (CSV, Excel, slicerprofielen, labels) | Hetzelfde. Bestanden gaan via "Opslaan als" of het deelmenu. |
 
 ## Volgorde (elk onderdeel met een eigen handsoff-sectie)
+
+Stand (app 0.3.0): 1 t/m 5 klaar, 6 grotendeels (nog niet: G-code delen met de app en een knop
+"gegevens van server overnemen"; overstappen gaat nu met een back-up-zip). Zie handsoff.md §20–21.
 
 1. **Ontwerp en basis** (dit onderdeel): `mobile/`-structuur, `shared`-module, `Sql`-interface,
    migraties uit `migrations/`, schemacontrole tegen de server, `LocalApi`-router met de eerste

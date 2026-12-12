@@ -45,6 +45,8 @@ class JdbcSql private constructor(private val conn: Connection) : Sql, AutoClose
 
     override fun close() = conn.close()
 
+    override fun toString() = "JdbcSql"
+
     private fun prepare(sql: String, args: Array<out Any?>): PreparedStatement {
         val st = conn.prepareStatement(sql)
         args.forEachIndexed { i, a ->
@@ -80,5 +82,8 @@ class JdbcSql private constructor(private val conn: Connection) : Sql, AutoClose
             }
             return JdbcSql(c)
         }
+
+        /** Los bestand zonder WAL en zonder foreign keys: voor kopieën in back-ups. */
+        fun openPlain(path: String): JdbcSql = JdbcSql(DriverManager.getConnection("jdbc:sqlite:$path"))
     }
 }

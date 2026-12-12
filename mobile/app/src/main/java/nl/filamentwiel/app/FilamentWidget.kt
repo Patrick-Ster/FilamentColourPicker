@@ -41,7 +41,7 @@ class FilamentWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.scan, Notifier.open(context, "scan", null, 31))
             v.setOnClickPendingIntent(R.id.low_row, Notifier.open(context, "stock", null, 32))
 
-            if (ServerConfig(context).isEmpty) {
+            if (ServerConfig(context).needsSetup) {
                 v.setTextViewText(R.id.job_title, "Nog geen server gekozen")
                 v.setTextViewText(R.id.job_time, "")
                 v.setViewVisibility(R.id.job_dot, View.GONE)
