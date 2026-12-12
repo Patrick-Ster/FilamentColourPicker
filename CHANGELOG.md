@@ -2,6 +2,14 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.23.0 — 2026-12-13
+- **Instellingen** (schuifjes rechtsboven, op de telefoon Meer → Instellingen): grens "bijna op",
+  standaardnozzle, droogtermijn per materiaal (ook eigen materialen), automatische back-up (aantal en
+  uur) en het adres in de QR-labels. Eerst alleen via omgevingsvariabelen; die zijn nu de standaard.
+  Opgeslagen in de nieuwe tabel `settings` (migratie 010), dus ook in back-ups. API: `GET/PUT /api/settings`.
+  Standaardnozzle wijzigen kan niet zolang er filamenten met eigen waarden voor die nozzle zijn (409).
+  Automatische back-up uit/aan werkt nu zonder herstart.
+
 ## 1.22.2 — 2026-12-12
 - **Ontwerp-audit telefoon** (alle schermen, 360 en 412 px breed, normale en grote systeemletters):
   - Formulieren (filament, spool, nozzle, import/export): label, vak, hint en foutmelding staan per rij

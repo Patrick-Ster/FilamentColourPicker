@@ -42,6 +42,7 @@ start; seed; run tags.e2e.js; stop
 start; seed; run slicer.e2e.js; stop
 start; seed; run printer.e2e.js; stop
 start; seed; run drying.e2e.js; stop
+start; seed; run settings.e2e.js; stop
 start; seed; run prices.e2e.js; stop
 start; seed; run stats.e2e.js; stop
 start; seed; run bambu.e2e.js; stop

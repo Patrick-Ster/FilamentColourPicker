@@ -1,6 +1,7 @@
 import { Wheel } from "./wheel.js";
 import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
+import { SettingsView } from "./settings.js";
 import { Stock, STOCK_LABEL, euro } from "./stock.js";
 import { Stats } from "./stats.js";
 import { Tags } from "./tags.js";
@@ -34,6 +35,7 @@ const sheet = new CardSheet(document.getElementById("card"));
 const reveal = (tab) => sheet.open(tab);
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport, onLog: () => historyView.open() });
+const settingsView = new SettingsView({ toast: (m) => toast(m), onSaved: afterSettings });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange, onStats: () => statsView.open() });
 const statsView = new Stats({
@@ -674,6 +676,7 @@ searchInput.addEventListener("focus", () => searchInput.select());
 // ---------- overige invoer ----------
 $("#new").addEventListener("click", () => editor.open("new", null, state.all));
 $("#transfer-btn").addEventListener("click", () => transfer.open());
+$("#settings-btn").addEventListener("click", () => settingsView.open());
 $("#match-btn").addEventListener("click", () => colorMatch.open());
 $("#today-btn").addEventListener("click", () => todayView.open());
 $("#stock-btn").addEventListener("click", () => stock.openOverview(state.all, {
@@ -715,6 +718,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") { wheel.step(-1); e.preventDefault(); }
   if (e.key === "/" ) { searchInput.focus(); e.preventDefault(); }
 });
+
+// Na Instellingen: standaardnozzle bijwerken en alles opnieuw laden (voorraadstatus, droogadvies).
+async function afterSettings(prefs) {
+  if (prefs?.default_nozzle) nozzles.setBase(prefs.default_nozzle);
+  await afterImport();
+}
 
 // ---------- sessie ----------
 async function showSession() {
@@ -783,6 +792,7 @@ const mobile = new Mobile({
     today: () => todayView.open(),
     log: () => historyView.open(),
     transfer: () => transfer.open(),
+    settings: () => settingsView.open(),
     labels: () => window.open("/labels", "_blank", "noopener"),
     logout: () => logout(),
     themeChanged: () => showTheme(),

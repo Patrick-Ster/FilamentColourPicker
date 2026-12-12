@@ -1064,3 +1064,18 @@ details > summary { padding-block: .55rem; }
     .topbar #new { padding: 0 .7rem; }
   }
 }
+
+/* ---------- Instellingen ---------- */
+.dry-table { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(4.5rem, 6rem) 1fr auto; gap: .4rem .6rem; align-items: center; margin: .6rem 0; }
+.dry-row { display: contents; }
+.dry-mat { font-weight: 600; color: var(--fg); font-size: .9rem; overflow-wrap: anywhere; }
+.dry-row .unit { font-size: .82rem; }
+.dry-row .unit .hint-text { display: inline; }
+.settings-form .editor-body > fieldset > .hint-text { margin: 0; }
+.settings-form .editor-body > fieldset > .field { margin-top: 0; }
+@media (min-width: 601px) {
+  .dry-table { grid-template-columns: repeat(2, minmax(4.5rem, 7rem) 5rem minmax(0, 1fr) auto); column-gap: .6rem; }
+}
+@media (max-width: 600px) {
+  .dry-table { grid-template-columns: minmax(4.5rem, 1fr) minmax(4.5rem, 5.5rem) auto auto; }
+}

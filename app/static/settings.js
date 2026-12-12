@@ -1,0 +1,191 @@
+import { icon } from "./icons.js";
+// Instellingen (Meer → Instellingen): waarden die eerst alleen via omgevingsvariabelen konden.
+// GET/PUT /api/settings. Een veld dat gelijk is aan de standaard gaat als null mee, zodat de server
+// het terugzet en een latere andere standaard (nieuwe versie, andere omgevingsvariabele) doorwerkt.
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const SCALAR = ["low_stock", "default_nozzle", "backup_keep", "backup_hour", "public_url"];
+
+export class SettingsView {
+  constructor({ toast, onSaved }) {
+    this.toast = toast;
+    this.onSaved = onSaved;
+    this.dialog = document.getElementById("settings");
+    this.dialog.addEventListener("click", (e) => {
+      if (e.target === this.dialog) return this.dialog.close();
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (act === "close") this.dialog.close();
+      else if (act === "dry-add") this.addDry();
+      else if (act === "dry-del") e.target.closest(".dry-row").remove();
+      else if (act === "reset") this.reset();
+    });
+    this.dialog.addEventListener("submit", (e) => { e.preventDefault(); this.save(); });
+  }
+
+  async open() {
+    this.dialog.innerHTML = `<div class="editor"><div class="editor-body"><p class="hint-text">Laden…</p></div></div>`;
+    this.dialog.showModal();
+    try {
+      const r = await fetch("/api/settings");
+      if (!r.ok) throw new Error(r.statusText || `fout ${r.status}`);
+      this.data = await r.json();
+    } catch (e) {
+      this.dialog.innerHTML = `<div class="editor"><div class="editor-body"><p class="form-error">Instellingen niet te laden: ${esc(e.message)}</p></div>
+        <footer class="editor-foot"><button type="button" class="btn" data-act="close">Sluiten</button></footer></div>`;
+      return;
+    }
+    this.render();
+  }
+
+  render() {
+    const v = this.data;
+    const d = v.defaults;
+    const std = (x, unit = "") => `<span class="hint-text">Standaard: ${x === null || x === undefined || x === "" ? "geen" : esc(x) + unit}</span>`;
+    const field = (name, label, input, hint, cls = "") =>
+      `<label class="field${cls}"><span>${label}</span>${input}${hint}<span class="err" data-err="${name}"></span></label>`;
+    const num = (name, min, max) => `<input type="number" name="${name}" min="${min}" max="${max}" step="1" inputmode="numeric" value="${esc(v[name])}" required>`;
+    const local = Boolean(window.FilamentLocal);
+    this.dialog.innerHTML = `
+      <form class="editor settings-form" novalidate>
+        <header class="editor-head">
+          <h2>Instellingen</h2>
+          <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">${icon("x")}</button>
+        </header>
+        <div class="editor-body">
+          <fieldset>
+            <legend>Voorraad</legend>
+            <div class="grid">
+              ${field("low_stock", 'Bijna op onder <span class="unit">(gram)</span>', num("low_stock", 0, 10000), std(d.low_stock, " g"))}
+              ${field("default_nozzle", 'Standaardnozzle <span class="unit">(mm)</span>',
+                `<input name="default_nozzle" list="settings-nozzles" autocomplete="off" value="${esc(v.default_nozzle)}" placeholder="0.4">
+                 <datalist id="settings-nozzles"><option value="0.2"><option value="0.4"><option value="0.6"><option value="0.8"></datalist>`,
+                std(d.default_nozzle))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Drogen</legend>
+            <p class="hint-text">Na hoeveel dagen open een spool weer gedroogd moet worden. 0 = nooit. Een eigen materiaal toevoegen kan ook.</p>
+            <div class="dry-table" role="group" aria-label="Droogtermijnen per materiaal">
+              ${Object.entries(v.dry_days).map(([m, days]) => this.dryRow(m, days, m in d.dry_days ? d.dry_days[m] : null)).join("")}
+            </div>
+            <button type="button" class="btn small" data-act="dry-add">${icon("plus")}Materiaal toevoegen</button>
+            <p class="err" data-err="dry_days"></p>
+          </fieldset>
+          <fieldset>
+            <legend>Back-up</legend>
+            <div class="grid">
+              ${field("backup_keep", 'Automatische bewaren <span class="unit">(0 = uit)</span>', num("backup_keep", 0, 365), std(d.backup_keep))}
+              ${field("backup_hour", 'Elke dag om <span class="unit">(uur, 0–23)</span>', num("backup_hour", 0, 23), std(d.backup_hour, ":00"))}
+            </div>
+            ${local ? `<p class="hint-text">In de app: de back-up gebeurt bij het verversen van de widget en melding, rond dit uur.</p>` : ""}
+          </fieldset>
+          <fieldset>
+            <legend>QR-labels</legend>
+            ${field("public_url", "Adres in de QR-code",
+              `<input name="public_url" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(v.public_url || "")}" placeholder="https://filament.voorbeeld.nl">`,
+              `<span class="hint-text">Leeg: ${local ? "de QR-code bevat alleen het ID (F012); de app opent dat filament" : "het adres waarmee je deze pagina nu opent"}.${d.public_url ? ` Standaard: ${esc(d.public_url)}` : ""}</span>`)}
+          </fieldset>
+          <p class="form-error" role="alert"></p>
+        </div>
+        <footer class="editor-foot">
+          ${v.changed.length ? `<button type="button" class="btn ghost" data-act="reset">${icon("undo-2")}Alles naar standaard</button><span class="spacer"></span>` : ""}
+          <button type="button" class="btn" data-act="close">Annuleren</button>
+          <button type="submit" class="btn primary">${icon("check")}Opslaan</button>
+        </footer>
+      </form>`;
+  }
+
+  dryRow(material, days, base) {
+    const custom = base === null;
+    return `<div class="dry-row${custom ? " custom" : ""}">
+      ${custom
+        ? `<input name="dry-mat" value="${esc(material)}" maxlength="20" aria-label="Materiaal" placeholder="bv. PA-CF" autocapitalize="characters">`
+        : `<span class="dry-mat" data-mat="${esc(material)}">${esc(material)}</span>`}
+      <input type="number" name="dry-days" min="0" max="3650" step="1" inputmode="numeric" value="${esc(days)}" aria-label="Dagen voor ${esc(material || "nieuw materiaal")}" required>
+      <span class="unit">dagen${!custom && base !== days ? ` <span class="hint-text">(standaard ${esc(base)})</span>` : ""}</span>
+      ${custom ? `<button type="button" class="btn small ghost icon-only" data-act="dry-del" aria-label="Materiaal verwijderen" title="Verwijderen">${icon("trash-2")}</button>` : "<span></span>"}
+    </div>`;
+  }
+
+  addDry() {
+    const table = this.dialog.querySelector(".dry-table");
+    table.insertAdjacentHTML("beforeend", this.dryRow("", 30, null));
+    table.lastElementChild.querySelector("input").focus();
+  }
+
+  collect() {
+    const f = this.dialog.querySelector("form");
+    const d = this.data.defaults;
+    const out = {};
+    for (const k of SCALAR) {
+      const raw = f.elements[k].value.trim();
+      let val = raw;
+      if (["low_stock", "backup_keep", "backup_hour"].includes(k)) val = raw === "" ? null : Number(raw);
+      else if (raw === "") val = null;
+      out[k] = val === d[k] ? null : val;
+    }
+    const dry = {};
+    for (const row of this.dialog.querySelectorAll(".dry-row")) {
+      const name = (row.querySelector(".dry-mat")?.dataset.mat ?? row.querySelector('[name="dry-mat"]').value).trim().toUpperCase();
+      const days = row.querySelector('[name="dry-days"]').value.trim();
+      if (!name && !days) continue;
+      dry[name] = days === "" ? null : Number(days);
+    }
+    out.dry_days = dry;
+    return out;
+  }
+
+  showErrors(detail) {
+    const f = this.dialog.querySelector("form");
+    f.querySelectorAll(".err").forEach((e) => { e.textContent = ""; });
+    f.querySelectorAll("[aria-invalid]").forEach((e) => e.removeAttribute("aria-invalid"));
+    const general = f.querySelector(".form-error");
+    general.textContent = "";
+    if (typeof detail === "string") { general.textContent = detail; return; }
+    for (const err of detail || []) {
+      const key = err.loc?.[1];
+      const box = f.querySelector(`[data-err="${key}"]`);
+      const msg = String(err.msg || "").replace(/^Value error, /, "");
+      if (box) {
+        box.textContent = msg;
+        f.elements[key]?.setAttribute?.("aria-invalid", "true");
+      } else general.textContent = msg;
+    }
+    f.querySelector('[aria-invalid="true"]')?.focus();
+  }
+
+  async put(body) {
+    const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { this.showErrors(data.detail || `Opslaan mislukt (${r.status})`); return null; }
+    return data;
+  }
+
+  async save() {
+    const btn = this.dialog.querySelector('[type="submit"]');
+    btn.disabled = true;
+    try {
+      const data = await this.put(this.collect());
+      if (!data) return;
+      this.dialog.close();
+      this.toast("Instellingen opgeslagen");
+      this.onSaved?.(data);
+    } catch (e) {
+      this.showErrors(`Opslaan mislukt: ${e.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async reset() {
+    if (!confirm("Alle instellingen terugzetten naar de standaard?")) return;
+    const body = Object.fromEntries([...SCALAR, "dry_days"].map((k) => [k, null]));
+    const data = await this.put(body);
+    if (!data) return;
+    this.data = data;
+    this.render();
+    this.toast("Instellingen teruggezet naar de standaard");
+    this.onSaved?.(data);
+  }
+}

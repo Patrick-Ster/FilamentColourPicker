@@ -234,6 +234,7 @@ const AUDIT = (rootSel) => {
     await openDlg('stats', '#stats', async () => { await page.click('[data-nav="more"]'); await page.click('#more [data-act="stats"]'); });
     await openDlg('log', '#history', async () => { await page.click('[data-nav="more"]'); await page.click('#more [data-act="log"]'); });
     await openDlg('transfer', '#transfer', async () => { await page.click('[data-nav="more"]'); await page.click('#more [data-act="transfer"]'); });
+    await openDlg('settings', '#settings', async () => { await page.click('[data-nav="more"]'); await page.click('#more [data-act="settings"]'); await page.waitForSelector('#settings .settings-form'); });
 
     if (want('search')) {
       await page.click('[data-nav="search"]');

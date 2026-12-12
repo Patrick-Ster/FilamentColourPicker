@@ -6,6 +6,7 @@ import nl.filamentwiel.core.Py
 import nl.filamentwiel.core.db.Sql
 import nl.filamentwiel.core.model.Backup
 import nl.filamentwiel.core.model.Bambu
+import nl.filamentwiel.core.model.Prefs
 import nl.filamentwiel.core.model.Colors
 import nl.filamentwiel.core.model.Drying
 import nl.filamentwiel.core.model.Filaments
@@ -97,6 +98,9 @@ class LocalApi(
 
     // ---------- hulp ----------
     private fun now() = clock.nowIso()
+
+    /** Instellingen zoals ze nu gelden (standaard + Meer → Instellingen), zie app/prefs.py. */
+    fun pref(): Prefs.Values = Prefs.load(db, settings)
     private fun today(): LocalDate = clock.today()
     private fun who() = settings.user
 
@@ -171,7 +175,7 @@ class LocalApi(
 
     internal fun fetch(fid: String): LinkedHashMap<String, Any?>? {
         val row = db.one("SELECT * FROM filaments WHERE id = ?", fid) ?: return null
-        return Filaments.out(row, Spools.stockMap(db, settings.lowStock, fid, settings.dryDays, today())[fid], Variants.map(db, fid)[fid])
+        return Filaments.out(row, Spools.stockMap(db, pref().lowStock, fid, pref().dryDays, today())[fid], Variants.map(db, fid)[fid])
     }
 
     private fun requireFilament(raw: String): String {
@@ -208,7 +212,7 @@ class LocalApi(
 
     private fun spoolOut(sid: Long): LinkedHashMap<String, Any?> {
         val row = fetchSpool(sid)
-        return Spools.out(row, materialOf(row["filament_id"] as String), settings.dryDays, today())
+        return Spools.out(row, materialOf(row["filament_id"] as String), pref().dryDays, today())
     }
 
     private fun updateSpool(sid: Long, changes: Map<String, Any?>) {
@@ -392,9 +396,26 @@ class LocalApi(
     private fun Router.routes() {
         get("/api/session") {
             val m = linkedMapOf<String, Any?>("user" to null, "version" to settings.appVersion, "build" to settings.build,
-                "default_nozzle" to settings.defaultNozzle, "dry_days" to settings.dryDays)
+                "default_nozzle" to pref().defaultNozzle, "dry_days" to pref().dryDays)
             if (settings.mode != null) m["mode"] = settings.mode
             json(m)
+        }
+        get("/api/settings") { json(Prefs.out(db, settings)) }
+        put("/api/settings") { req ->
+            val raw = parseBody(req)
+            if (raw === MISSING) throw ApiValidation(listOf(ErrorItem("missing", listOf("body"), "Field required", null).toJson()))
+            val data = validate(Prefs.IN, raw)
+            val given = (raw as? Map<*, *>)?.keys?.map { it.toString() }?.toSet() ?: emptySet()
+            val changes = LinkedHashMap<String, Any?>()
+            for (k in Prefs.KEYS) if (k in given) changes[k] = data[k]
+            val nozzle = changes["default_nozzle"] as String?
+            if (!nozzle.isNullOrEmpty() && nozzle != pref().defaultNozzle) {
+                val n = (db.scalar("SELECT COUNT(*) FROM variants WHERE nozzle = ?", nozzle) as Number).toLong()
+                if (n > 0) throw ApiError(409, "Er zijn nog $n filament(en) met eigen waarden voor $nozzle. " +
+                    "Verwijder die varianten eerst, of kies een andere standaardnozzle.")
+            }
+            Prefs.save(db, changes, settings, now())
+            json(Prefs.out(db, settings))
         }
         get("/healthz") { json(linkedMapOf("status" to "ok", "version" to settings.appVersion, "build" to settings.build)) }
         get("/api/next-id") { json(mapOf("id" to nextId())) }
@@ -421,7 +442,7 @@ class LocalApi(
             var sql = "SELECT * FROM filaments"
             if (where.isNotEmpty()) sql += " WHERE " + where.joinToString(" AND ")
             sql += " ORDER BY id"
-            val stock = Spools.stockMap(db, settings.lowStock, null, settings.dryDays, today())
+            val stock = Spools.stockMap(db, pref().lowStock, null, pref().dryDays, today())
             val vmap = Variants.map(db)
             var rows = db.query(sql, *params.toTypedArray()).map { Filaments.out(it, stock[it.string("id")], vmap[it.string("id")]) }
             if (sort == "hue") rows = rows.sortedWith(Comparator { a, b ->
@@ -471,7 +492,7 @@ class LocalApi(
         get("/api/filaments/{fid}/spools") { req ->
             val fid = requireFilament(req.param("fid"))
             val material = materialOf(fid)
-            json(db.query("SELECT * FROM spools WHERE filament_id = ? ORDER BY ${Spools.ORDER}", fid).map { Spools.out(it.toMap(), material, settings.dryDays, today()) })
+            json(db.query("SELECT * FROM spools WHERE filament_id = ? ORDER BY ${Spools.ORDER}", fid).map { Spools.out(it.toMap(), material, pref().dryDays, today()) })
         }
         post("/api/filaments/{fid}/spools") { req ->
             val fid = requireFilament(req.param("fid"))
@@ -547,9 +568,9 @@ class LocalApi(
         get("/api/today") {
             val openJobs = db.query("SELECT id FROM jobs WHERE status IN ('planned', 'printing') ORDER BY status = 'printing' DESC, created_at DESC, id DESC LIMIT 20")
                 .map { jobOut(it.long("id")!!) }
-            json(linkedMapOf("printers" to printers(), "low" to Stats.lowStock(db, settings.lowStock, settings.dryDays, today()),
+            json(linkedMapOf("printers" to printers(), "low" to Stats.lowStock(db, pref().lowStock, pref().dryDays, today()),
                 "drying" to dryingList(), "recent" to Stats.recentUsage(db, clock.instant().atOffset(java.time.ZoneOffset.UTC)),
-                "jobs" to openJobs, "backup" to backup.problem(settings.backupKeep > 0)))
+                "jobs" to openJobs, "backup" to backup.problem(pref().backupKeep > 0)))
         }
 
         // ---------- printopdrachten ----------
@@ -668,7 +689,7 @@ class LocalApi(
             val row = db.one("SELECT s.tare_weight FROM spools s JOIN filaments f ON f.id = s.filament_id" +
                 " WHERE f.brand = ? COLLATE NOCASE AND s.tare_weight IS NOT NULL ORDER BY s.updated_at DESC, s.id DESC LIMIT 1", brand)
             val shops = db.query("SELECT shop FROM spools WHERE shop IS NOT NULL AND shop <> '' GROUP BY shop COLLATE NOCASE ORDER BY MAX(updated_at) DESC LIMIT 30").map { it[0] }
-            json(linkedMapOf("brand" to brand, "tare_weight" to row?.get(0), "low_stock" to settings.lowStock.toLong(), "shops" to shops))
+            json(linkedMapOf("brand" to brand, "tare_weight" to row?.get(0), "low_stock" to pref().lowStock.toLong(), "shops" to shops))
         }
         get("/api/stats") { req ->
             val months = req.q("months") ?: "12"
@@ -680,7 +701,7 @@ class LocalApi(
             json(Stats.build(db, n, today()))
         }
         get("/api/stock.csv") {
-            val stock = Spools.stockMap(db, settings.lowStock, null, settings.dryDays, today())
+            val stock = Spools.stockMap(db, pref().lowStock, null, pref().dryDays, today())
             val rows = db.query("SELECT * FROM filaments WHERE archived = 0")
             val prices = Spools.lastPrices(db)
             val order = mapOf("empty" to 0, "low" to 1, "ok" to 2)
@@ -745,7 +766,7 @@ class LocalApi(
             val archived = qBool(req, "archived", false); val inStock = qBool(req, "in_stock", false)
             val target = try { Colors.normalizeHex(if (hex.startsWith("#")) hex else "#$hex") } catch (e: Colors.InvalidHex) { throw ApiError(422, e.message!!) }
             limit = maxOf(1L, minOf(limit, 50L))
-            val stock = Spools.stockMap(db, settings.lowStock, null, settings.dryDays, today())
+            val stock = Spools.stockMap(db, pref().lowStock, null, pref().dryDays, today())
             val out = mutableListOf<LinkedHashMap<String, Any?>>()
             for (r in db.query("SELECT * FROM filaments")) {
                 val f = Filaments.out(r, stock[r.string("id")], null)
@@ -763,7 +784,7 @@ class LocalApi(
         // ---------- kalibratie per nozzle ----------
         put("/api/filaments/{fid}/variants/{nozzle}") { req ->
             val nozzle = cleanNozzle(req.param("nozzle")) ?: throw ApiError(422, "Nozzle ontbreekt")
-            if (nozzle == settings.defaultNozzle) throw ApiError(422, "$nozzle is de standaardnozzle: pas de waarden van het filament zelf aan")
+            if (nozzle == pref().defaultNozzle) throw ApiError(422, "$nozzle is de standaardnozzle: pas de waarden van het filament zelf aan")
             val data = body(req, Variants.IN)
             val fid = requireFilament(req.param("fid"))
             val count = (db.scalar("SELECT COUNT(*) FROM variants WHERE filament_id = ? AND nozzle <> ?", fid, nozzle) as Number).toInt()
@@ -833,7 +854,7 @@ class LocalApi(
             val slicer = qLiteral(req, "slicer", listOf("orca", "bambu", "anycubic"), "orca")
             val nozzle = cleanNozzle(req.q("nozzle"))
             val fid = requireFilament(req.param("fid"))
-            val f = Slicer.forNozzle(fetch(fid)!!, nozzle, settings.defaultNozzle)
+            val f = Slicer.forNozzle(fetch(fid)!!, nozzle, pref().defaultNozzle)
             download(Slicer.dumps(Slicer.profile(f, slicer)).toByteArray(), "application/json; charset=utf-8",
                 "attachment; filename*=UTF-8''${pyQuote(Slicer.fileName(f))}")
         }
@@ -841,7 +862,7 @@ class LocalApi(
             val slicer = qLiteral(req, "slicer", listOf("orca", "bambu", "anycubic"), "orca")
             val archived = qBool(req, "archived", false)
             val nozzle = cleanNozzle(req.q("nozzle"))
-            val rows = allFilamentsPlain().filter { archived || it["archived"] != true }.map { Slicer.forNozzle(it, nozzle, settings.defaultNozzle) }
+            val rows = allFilamentsPlain().filter { archived || it["archived"] != true }.map { Slicer.forNozzle(it, nozzle, pref().defaultNozzle) }
             download(Slicer.bundle(rows, slicer), "application/zip", "attachment; filename=\"filamentprofielen-$slicer-${today()}.zip\"")
         }
 
@@ -894,7 +915,7 @@ class LocalApi(
         // ---------- back-ups ----------
         get("/api/backups") { json(backupStatus()) }
         post("/api/backups") {
-            val made = try { backup.create("handmatig", keepAuto = settings.backupKeep) } catch (e: Exception) { throw ApiError(500, "Back-up mislukt: ${e.message}") }
+            val made = try { backup.create("handmatig", keepAuto = pref().backupKeep) } catch (e: Exception) { throw ApiError(500, "Back-up mislukt: ${e.message}") }
             json(made!!.filterKeys { it != "fingerprint" }, 201)
         }
         post("/api/backups/restore") { req ->
@@ -919,11 +940,11 @@ class LocalApi(
     }
 
     private fun dryingList(): List<Map<String, Any?>> {
-        val due = Spools.dueSpools(db, settings.dryDays, null, today())
+        val due = Spools.dueSpools(db, pref().dryDays, null, today())
         val names = db.query("SELECT id, brand, material, color_name, color_hex, dry_temp, dry_hours FROM filaments").associateBy { it.string("id") }
         val out = due.map { d ->
             val f = names[d.spool["filament_id"]]!!
-            val spool = Spools.out(d.spool, f.string("material"), settings.dryDays, today())
+            val spool = Spools.out(d.spool, f.string("material"), pref().dryDays, today())
             linkedMapOf("spool" to spool, "filament_id" to f["id"], "name" to "${f.string("brand")} ${f.string("material")} ${f.string("color_name")}",
                 "color_hex" to f["color_hex"], "dry_temp" to f["dry_temp"], "dry_hours" to f.double("dry_hours"),
                 "over" to long(d.state["days"]) - long(d.state["limit"]))
@@ -969,13 +990,13 @@ class LocalApi(
         val sameDisk = folder.path == data.path || folder.path.startsWith(data.path + File.separator) || try {
             java.nio.file.Files.getFileStore((if (folder.exists()) folder else folder.parentFile).toPath()) == java.nio.file.Files.getFileStore(data.toPath())
         } catch (e: Exception) { false }
-        return linkedMapOf("dir" to settings.backups.path, "same_disk" to sameDisk, "auto" to (settings.backupKeep > 0),
-            "keep" to settings.backupKeep.toLong(), "hour" to settings.backupHour.toLong(), "last" to backup.readStatus().ifEmpty { null },
-            "problem" to backup.problem(settings.backupKeep > 0), "backups" to backup.list().map { it.filterKeys { k -> k != "fingerprint" } })
+        return linkedMapOf("dir" to settings.backups.path, "same_disk" to sameDisk, "auto" to (pref().backupKeep > 0),
+            "keep" to pref().backupKeep.toLong(), "hour" to pref().backupHour.toLong(), "last" to backup.readStatus().ifEmpty { null },
+            "problem" to backup.problem(pref().backupKeep > 0), "backups" to backup.list().map { it.filterKeys { k -> k != "fingerprint" } })
     }
 
     private fun doRestore(path: File): ApiResponse {
-        val result = try { backup.restore(path, settings.backupKeep) } catch (e: Backup.BackupError) { throw ApiError(422, e.message!!) }
+        val result = try { backup.restore(path, pref().backupKeep) } catch (e: Backup.BackupError) { throw ApiError(422, e.message!!) }
         catch (e: java.io.IOException) { throw ApiError(500, "Terugzetten mislukt: ${e.message}") }
         hub.publish(LinkedHashMap<String, Any?>().apply { put("type", "restored"); putAll(result) })
         return json(result)
@@ -986,7 +1007,7 @@ class LocalApi(
         val file = upload(req)
         val parsed = try { Transfer.parse(file.data, file.filename ?: "") } catch (e: Transfer.ImportError) { throw ApiError(400, e.message!!) }
         if (!dryRun) {
-            try { backup.create("voor-import", keepAuto = settings.backupKeep) } catch (e: Exception) {
+            try { backup.create("voor-import", keepAuto = pref().backupKeep) } catch (e: Exception) {
                 throw ApiError(500, "Veiligheidskopie mislukt, import niet uitgevoerd: ${e.message}")
             }
         }
@@ -1058,10 +1079,10 @@ class LocalApi(
         val w = qFloat(req, "w"); val h = qFloat(req, "h")
         if (!req.query.containsKey("format")) color = true
         val sheet = Labels.sheetFor(format, w, h)
-        val target = Labels.cleanBase(req.q("base"), settings.publicUrl ?: ownUrl(req))
+        val target = Labels.cleanBase(req.q("base"), pref().publicUrl ?: ownUrl(req))
         val chosen = (req.query["id"] ?: emptyList()).mapNotNull { Ids.normalize(it) }.toSortedSet().toList()
         val rows = db.query("SELECT id, brand, material, color_name, color_hex, nozzle_temp_first, nozzle_temp, bed_temp, archived FROM filaments ORDER BY id").map { it.toMap() }
-        val stock = if (which == "stock") Spools.stockMap(db, settings.lowStock, null, settings.dryDays, today()) else emptyMap()
+        val stock = if (which == "stock") Spools.stockMap(db, pref().lowStock, null, pref().dryDays, today()) else emptyMap()
         val visible = rows.filter { archived || !Transfer.truthy(it["archived"]) }
         val materials = visible.map { it["material"] as String }.toSet().sortedBy { Py.casefold(it) }
         var picked = visible

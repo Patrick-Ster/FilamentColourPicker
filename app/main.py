@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, backup, bambu, db, drying, history, jobs, labels, photos, spools, stats, tags, today, transfer, variants
+from . import __version__, auth, backup, bambu, db, drying, history, jobs, labels, photos, prefs, spools, stats, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -199,7 +199,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         )
         if settings.auth_mode != "off" and not app.state.auth.configured:
             log.warning("AUTH_USERNAME/AUTH_PASSWORD niet gezet: toegang van buitenaf wordt geweigerd.")
-        task = asyncio.create_task(backup_loop()) if settings.backup_keep > 0 else None
+        task = asyncio.create_task(backup_loop())
         try:
             yield
         finally:
@@ -216,11 +216,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def conn():
         return db.connection(settings.db_path)
 
+    def pref() -> prefs.Prefs:
+        """Instellingen zoals ze nu gelden: omgevingsvariabelen, aangepast via Meer → Instellingen."""
+        with conn() as c:
+            return prefs.load(c, settings)
+
     hub = tags.Hub()
     app.state.hub = hub
 
     def auto_backup() -> dict:
-        res = backup.run_auto(settings.db_path, settings.photos_dir, settings.backups, settings.backup_keep)
+        if pref().backup_keep <= 0:
+            return {"result": "off"}
+        res = backup.run_auto(settings.db_path, settings.photos_dir, settings.backups, pref().backup_keep)
         if res["result"] == "error":
             log.error("Automatische back-up mislukt: %s", res["error"])
         else:
@@ -235,7 +242,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 await asyncio.to_thread(auto_backup)
             while True:
                 now = dt.datetime.now().astimezone()
-                await asyncio.sleep((backup.next_run(now, settings.backup_hour) - now).total_seconds())
+                await asyncio.sleep((backup.next_run(now, pref().backup_hour) - now).total_seconds())
                 try:
                     await asyncio.to_thread(auto_backup)
                 except Exception:  # noqa: BLE001 - de lus mag nooit stoppen
@@ -337,7 +344,27 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/api/session")
     def session(request: Request):
         return {"user": request.state.user, "version": __version__, "build": build,
-                "default_nozzle": settings.default_nozzle, "dry_days": settings.dry_days}
+                "default_nozzle": pref().default_nozzle, "dry_days": pref().dry_days}
+
+    # ---------- instellingen ----------
+    @app.get("/api/settings")
+    def get_settings():
+        with conn() as c:
+            return prefs.out(c, settings)
+
+    @app.put("/api/settings")
+    def put_settings(data: prefs.PrefsIn):
+        changes = data.model_dump(exclude_unset=True)
+        with conn() as c:
+            nozzle = changes.get("default_nozzle")
+            if nozzle and nozzle != pref().default_nozzle:
+                n = c.execute("SELECT COUNT(*) FROM variants WHERE nozzle = ?", (nozzle,)).fetchone()[0]
+                if n:
+                    raise HTTPException(409, f"Er zijn nog {n} filament(en) met eigen waarden voor {nozzle}. "
+                                             "Verwijder die varianten eerst, of kies een andere standaardnozzle.")
+            prefs.save(c, changes, settings)
+        with conn() as c:
+            return prefs.out(c, settings)
 
     # ---------- helpers ----------
     def fetch(c, fid: str) -> Optional[Filament]:
@@ -345,7 +372,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not row:
             return None
         return Filament.from_row(
-            row, spools.stock_map(c, settings.low_stock, fid, settings.dry_days).get(fid), variants.variant_map(c, fid).get(fid)
+            row, spools.stock_map(c, pref().low_stock, fid, pref().dry_days).get(fid), variants.variant_map(c, fid).get(fid)
         )
 
     def resolve_id(raw: str) -> str:
@@ -397,7 +424,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id"
         with conn() as c:
-            stock = spools.stock_map(c, settings.low_stock, dry_days=settings.dry_days)
+            stock = spools.stock_map(c, pref().low_stock, dry_days=pref().dry_days)
             vmap = variants.variant_map(c)
             rows = [Filament.from_row(r, stock.get(r["id"]), vmap.get(r["id"])) for r in c.execute(sql, params).fetchall()]
         if sort == "hue":
@@ -505,7 +532,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     def spool_out(c, sid: int) -> Spool:
         row = fetch_spool(c, sid)
-        return Spool.from_row(row, material_of(c, row["filament_id"]), settings.dry_days)
+        return Spool.from_row(row, material_of(c, row["filament_id"]), pref().dry_days)
 
     def require_filament(c, raw: str) -> str:
         fid = resolve_id(raw)
@@ -524,7 +551,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             fid = require_filament(c, fid)
             rows = c.execute(f"SELECT * FROM spools WHERE filament_id = ? ORDER BY {SPOOL_ORDER}", (fid,)).fetchall()
             material = material_of(c, fid)
-            return [Spool.from_row(r, material, settings.dry_days) for r in rows]
+            return [Spool.from_row(r, material, pref().dry_days) for r in rows]
 
     @app.post("/api/filaments/{fid}/spools", response_model=Spool, status_code=status.HTTP_201_CREATED)
     def create_spool(fid: str, data: SpoolIn):
@@ -639,14 +666,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def drying_list():
         """Open spools die gedroogd moeten worden, langst over de termijn eerst."""
         with conn() as c:
-            due = spools.due_spools(c, settings.dry_days)
+            due = spools.due_spools(c, pref().dry_days)
             names = {r["id"]: r for r in c.execute(
                 "SELECT id, brand, material, color_name, color_hex, dry_temp, dry_hours FROM filaments")}
         out = []
         for row, _, st in due:
             f = names[row["filament_id"]]
             out.append({
-                "spool": Spool.from_row(row, f["material"], settings.dry_days).model_dump(),
+                "spool": Spool.from_row(row, f["material"], pref().dry_days).model_dump(),
                 "filament_id": f["id"], "name": f'{f["brand"]} {f["material"]} {f["color_name"]}',
                 "color_hex": f["color_hex"], "dry_temp": f["dry_temp"], "dry_hours": f["dry_hours"],
                 "over": st.days - st.limit,
@@ -674,12 +701,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def today_overview():
         """Wat vraagt nu aandacht: in de printer, bijna op, drogen, recent verbruik."""
         with conn() as c:
-            low = today.low_stock(c, settings.low_stock, settings.dry_days)
+            low = today.low_stock(c, pref().low_stock, pref().dry_days)
             recent = today.recent_usage(c)
             open_jobs = [job_out(c, r["id"]) for r in c.execute(
                 "SELECT id FROM jobs WHERE status IN ('planned', 'printing') ORDER BY status = 'printing' DESC, created_at DESC, id DESC LIMIT 20")]
         return {"printers": printers(), "low": low, "drying": drying_list(), "recent": recent, "jobs": open_jobs,
-                "backup": backup.problem(settings.backups, settings.backup_keep > 0)}
+                "backup": backup.problem(settings.backups, pref().backup_keep > 0)}
 
     # ---------- printopdrachten uit de slicer ----------
     def job_out(c, jid: int) -> dict:
@@ -968,7 +995,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             shops = [r[0] for r in c.execute(
                 "SELECT shop FROM spools WHERE shop IS NOT NULL AND shop <> '' GROUP BY shop COLLATE NOCASE"
                 " ORDER BY MAX(updated_at) DESC LIMIT 30")]
-        return {"brand": brand.strip(), "tare_weight": row[0] if row else None, "low_stock": settings.low_stock,
+        return {"brand": brand.strip(), "tare_weight": row[0] if row else None, "low_stock": pref().low_stock,
                 "shops": shops}
 
     @app.get("/api/stats")
@@ -990,7 +1017,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def stock_csv():
         """Boodschappenlijst: per filament met voorraadgegevens het restant, laagste eerst."""
         with conn() as c:
-            stock = spools.stock_map(c, settings.low_stock, dry_days=settings.dry_days)
+            stock = spools.stock_map(c, pref().low_stock, dry_days=pref().dry_days)
             rows = c.execute("SELECT * FROM filaments WHERE archived = 0").fetchall()
             prices = spools.last_prices(c)
         items = [(Filament.from_row(r, stock.get(r["id"]))) for r in rows if r["id"] in stock]
@@ -1176,7 +1203,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
         limit = max(1, min(limit, 50))
         with conn() as c:
-            stock = spools.stock_map(c, settings.low_stock, dry_days=settings.dry_days)
+            stock = spools.stock_map(c, pref().low_stock, dry_days=pref().dry_days)
             rows = [Filament.from_row(r, stock.get(r["id"])) for r in c.execute("SELECT * FROM filaments")]
         out = []
         for f in rows:
@@ -1206,7 +1233,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         nozzle = clean_nozzle(nozzle)
         if nozzle is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nozzle ontbreekt")
-        if nozzle == settings.default_nozzle:
+        if nozzle == pref().default_nozzle:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 f"{nozzle} is de standaardnozzle: pas de waarden van het filament zelf aan")
         with conn() as c:
@@ -1302,7 +1329,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         with conn() as c:
             fid = require_filament(c, fid)
             f = fetch(c, fid).model_dump(mode="json")
-        f = slicer_mod.for_nozzle(f, nozzle, settings.default_nozzle)
+        f = slicer_mod.for_nozzle(f, nozzle, pref().default_nozzle)
         name = slicer_mod.file_name(f)
         return Response(
             slicer_mod.dumps(slicer_mod.profile(f, slicer)), media_type="application/json; charset=utf-8",
@@ -1317,7 +1344,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             vmap = variants.variant_map(c)
             rows = [Filament.from_row(r, variants=vmap.get(r["id"])).model_dump(mode="json")
                     for r in c.execute("SELECT * FROM filaments ORDER BY id")]
-        rows = [slicer_mod.for_nozzle(f, nozzle, settings.default_nozzle) for f in rows if archived or not f["archived"]]
+        rows = [slicer_mod.for_nozzle(f, nozzle, pref().default_nozzle) for f in rows if archived or not f["archived"]]
         stamp = dt.date.today().isoformat()
         return Response(
             slicer_mod.bundle(rows, slicer), media_type="application/zip",
@@ -1362,7 +1389,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             # Veiligheidskopie: een import kan veel filamenten tegelijk veranderen.
             try:
                 await asyncio.to_thread(backup.create, settings.db_path, settings.photos_dir, settings.backups,
-                                        "voor-import", keep_auto=settings.backup_keep)
+                                        "voor-import", keep_auto=pref().backup_keep)
             except Exception as exc:  # noqa: BLE001
                 log.exception("Veiligheidskopie voor import mislukt")
                 raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -1491,9 +1518,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {
             "dir": str(settings.backups),
             "same_disk": folder == data or data in folder.parents or _same_device(folder, data),
-            "auto": settings.backup_keep > 0, "keep": settings.backup_keep, "hour": settings.backup_hour,
+            "auto": pref().backup_keep > 0, "keep": pref().backup_keep, "hour": pref().backup_hour,
             "last": backup.read_status(settings.backups) or None,
-            "problem": backup.problem(settings.backups, settings.backup_keep > 0),
+            "problem": backup.problem(settings.backups, pref().backup_keep > 0),
             "backups": [{k: v for k, v in b.items() if k != "fingerprint"} for b in backup.list_backups(settings.backups)],
         }
 
@@ -1505,7 +1532,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def create_backup():
         try:
             made = await asyncio.to_thread(backup.create, settings.db_path, settings.photos_dir, settings.backups,
-                                           "handmatig", keep_auto=settings.backup_keep)
+                                           "handmatig", keep_auto=pref().backup_keep)
         except OSError as exc:
             raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Back-up mislukt: {exc}") from None
         return {k: v for k, v in made.items() if k != "fingerprint"}
@@ -1529,7 +1556,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def do_restore(path: Path) -> dict:
         try:
             result = await asyncio.to_thread(backup.restore, path, settings.db_path, settings.photos_dir,
-                                             settings.backups, settings.backup_keep)
+                                             settings.backups, pref().backup_keep)
         except backup.BackupError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
         except OSError as exc:
@@ -1594,14 +1621,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if "format" not in request.query_params:
             color = True  # eerste bezoek: kleurbolletje standaard aan
         sheet = labels.sheet_for(format, w, h)
-        fallback = settings.public_url or own_url(request)
+        fallback = pref().public_url or own_url(request)
         target = labels.clean_base(base, fallback)
         chosen = sorted({fid for fid in (normalize_id(i) for i in id) if fid})
         with conn() as c:
             rows = [dict(r) for r in c.execute(
                 "SELECT id, brand, material, color_name, color_hex, nozzle_temp_first, nozzle_temp, bed_temp, archived"
                 " FROM filaments ORDER BY id")]
-            stock = spools.stock_map(c, settings.low_stock) if which == "stock" else {}
+            stock = spools.stock_map(c, pref().low_stock) if which == "stock" else {}
         visible = [r for r in rows if archived or not r["archived"]]
         materials = sorted({r["material"] for r in visible}, key=str.casefold)
         picked = visible

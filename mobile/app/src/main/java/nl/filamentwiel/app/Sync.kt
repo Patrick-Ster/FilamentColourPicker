@@ -73,7 +73,8 @@ object Sync {
     /** Lokale modus: eerst de dagelijkse automatische back-up (als die aan de beurt is), dan /api/today. */
     fun fetchLocal(context: Context): Result = try {
         val resp = LocalEngine.run(context) { api ->
-            if (api.settings.backupKeep > 0 && api.backup.due()) api.backup.runAuto(api.settings.backupKeep)
+            val keep = api.pref().backupKeep
+            if (keep > 0 && api.backup.due()) api.backup.runAuto(keep)
             api.handle(nl.filamentwiel.core.api.ApiRequest.of("GET", "/api/today"))
         }
         if (resp.status in 200..299) Result.Ok(LocalEngine.ORIGIN, JSONObject(String(resp.body)))

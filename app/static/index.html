@@ -60,6 +60,7 @@
       <button type="button" id="new" class="btn primary new-btn" aria-label="Nieuw filament" title="Nieuw filament"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-plus"/></svg><span class="new-label">Nieuw</span></button>
       <button type="button" id="install-btn" class="btn" title="Installeren als app op dit apparaat" hidden><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-download-cloud"/></svg><span class="wide-only">Installeren</span></button>
       <button type="button" id="update-btn" class="btn" title="Nieuwe versie laden" hidden><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-refresh-cw"/></svg><span class="wide-only">Bijwerken</span></button>
+      <button type="button" id="settings-btn" class="btn ghost" aria-label="Instellingen" title="Instellingen"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-sliders-horizontal"/></svg></button>
       <button type="button" id="theme-btn" class="btn ghost" aria-label="Thema" title="Thema"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-sun-moon"/></svg></button>
       <form id="logout" method="post" action="/logout" class="logout" hidden>
         <button type="submit" class="btn ghost" aria-label="Uitloggen" title="Uitloggen"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#i-log-out"/></svg></button>
@@ -99,6 +100,7 @@
   </main>
   <footer class="app-footer"><span id="version"></span></footer>
 
+  <dialog id="settings" class="editor-dialog" aria-label="Instellingen"></dialog>
   <dialog id="transfer" class="editor-dialog" aria-label="Import / export"></dialog>
   <dialog id="spool" class="editor-dialog small-dialog" aria-label="Spool"></dialog>
   <dialog id="stock" class="editor-dialog" aria-label="Voorraad"></dialog>

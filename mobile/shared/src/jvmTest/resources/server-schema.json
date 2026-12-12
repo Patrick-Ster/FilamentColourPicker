@@ -1,5 +1,5 @@
 {
- "version": 9,
+ "version": 10,
  "objects": [
   [
    "index",
@@ -96,6 +96,12 @@
    "schema_version",
    "schema_version",
    "CREATE TABLE schema_version ( version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))"
+  ],
+  [
+   "table",
+   "settings",
+   "settings",
+   "CREATE TABLE settings (\n    key        TEXT PRIMARY KEY,\n    value      TEXT NOT NULL,\n    updated_at TEXT NOT NULL\n)"
   ],
   [
    "table",

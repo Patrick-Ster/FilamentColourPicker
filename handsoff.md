@@ -2578,3 +2578,44 @@ tekst, donker thema) en komt nu op 0 meldingen uit. Alle browsertests en pytest 
 
 ### Next step
 APK 0.3.2 op de telefoon controleren, en verder testen: wegen, NFC, back-up en terugzetten.
+
+## Onderdeel 24 — Instellingenscherm (v1.23.0)
+
+### The goal
+De zes instellingen die alleen via omgevingsvariabelen konden (bijna op, standaardnozzle, droogtermijnen,
+back-up bewaren/uur, QR-adres) in de app zelf kunnen wijzigen. Nodig voor de telefoon-modus, waar geen
+omgevingsvariabelen bestaan.
+
+### Where things stand
+Klaar, server en app (Kotlin) gelijk. Nog niet in een APK (komt mee in de eindbuild van deze ronde).
+
+### Files involved
+- `migrations/010_settings.sql`, `app/prefs.py`, `app/main.py`
+- `mobile/shared/src/jvmMain/kotlin/nl/filamentwiel/core/model/Prefs.kt`, `api/LocalApi.kt`
+- `mobile/app/src/main/java/nl/filamentwiel/app/Sync.kt`
+- `app/static/settings.js` (nieuw), `index.html`, `app.js`, `mobile.js`, `transfer.js`, `style.css`
+- `tests/test_settings.py`, `tests/e2e/settings.e2e.js`, `tests/e2e/audit.e2e.js`, `scripts/e2e.sh`, `tests/test_api.py`
+- `README.md`, `CHANGELOG.md`, schema-snapshot `mobile/shared/src/jvmTest/resources/server-schema.json`
+
+### What changed
+- Tabel `settings (key, value JSON, updated_at)`. `prefs.load()` = standaard (omgevingsvariabele) met de
+  opgeslagen waarden eroverheen; overal waar de code `settings.low_stock` enz. las, leest hij nu `pref()`.
+- Droogtermijnen: alleen afwijkingen van de standaard worden bewaard, zodat nieuwe standaardtermijnen in
+  een latere versie doorwerken. Eigen materialen kunnen erbij.
+- `PUT /api/settings` is een gedeeltelijke update; `null` zet een veld terug. Validatie met Nederlandse
+  foutmeldingen per veld (422). Standaardnozzle naar een nozzle waarvoor al varianten bestaan → 409.
+- De back-uplus draait altijd en kijkt per ronde of back-up aan staat; aan/uit werkt zonder herstart.
+  In de app leest `Sync` de bewaartermijn ook uit de instellingen.
+- Webapp: dialoog Instellingen (desktop: schuifjes-icoon naast thema; telefoon: Meer). Velden gelijk aan
+  de standaard gaan als `null` mee. Knop "Alles naar standaard" als er iets gewijzigd is.
+- Tests: 7 pytest-gevallen (ook tegen Kotlin groen), browsertest `settings.e2e.js` (13 controles, ook
+  tegen Kotlin), audit uitgebreid met het scherm (0 meldingen).
+
+### What failed + why
+- Eerste versie van de e2e-test ging uit van "bijna op" = 200 g en PA-CF als eigen materiaal; de standaard
+  is 150 g en PA-CF staat al in de tabel. Test aangepast.
+- `BACKUP_HOUR` uit Instellingen geldt op de server direct; in de app is er geen vaste klok, de back-up
+  gebeurt bij de periodieke verversing (WorkManager) zodra hij aan de beurt is. Dat staat in de dialoog.
+
+### Next step
+Onderdeel 25: ongedaan maken bij verwijderen/archiveren.

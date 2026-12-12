@@ -42,8 +42,8 @@ export class Transfer {
 
   renderBackups({ dir, same_disk, auto, keep, hour, last, problem, backups }) {
     const plan = auto
-      ? `Automatisch elke dag om ${hour}:00, alleen als er iets veranderd is. De laatste ${keep} automatische blijven bewaard; handmatige blijven staan tot je ze verwijdert.`
-      : "Automatische back-up staat uit (<code>BACKUP_KEEP=0</code>).";
+      ? `Automatisch elke dag om ${hour}:00, alleen als er iets veranderd is. De laatste ${keep} automatische blijven bewaard; handmatige blijven staan tot je ze verwijdert. Aanpassen bij Instellingen.`
+      : "Automatische back-up staat uit (zet hem aan bij Instellingen).";
     const lastLine = last ? `Laatste automatische ronde: ${stamp(last.at)} · ${RESULT[last.result] || esc(last.result)}` : auto ? "Eerste automatische back-up volgt kort na het opstarten." : "";
     const items = backups.map((b) => `<li class="backup${b.damaged ? " damaged" : ""}">
         <div class="backup-main">

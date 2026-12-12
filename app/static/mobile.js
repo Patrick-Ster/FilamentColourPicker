@@ -14,7 +14,7 @@ const THEME_CHOICES = [
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export class Mobile {
-  // actions: { wheel, search, scan, match, stock, newFilament, stats, labels, transfer, log, logout, themeChanged }
+  // actions: { wheel, search, scan, match, stock, newFilament, stats, labels, transfer, settings, log, logout, themeChanged }
   // info(): { user, version, scanning } — actuele stand voor het menu
   constructor({ pwa, actions, info }) {
     this.pwa = pwa;
@@ -120,6 +120,7 @@ export class Mobile {
           ${item("log", "history", "Logboek")}
           ${item("labels", "qr-code", "QR-labels printen", "Stickers met een QR-code per sample")}
           ${item("transfer", "arrow-down-up", "Import / export")}
+          ${item("settings", "sliders-horizontal", "Instellingen", "Bijna op, droogtermijnen, back-up, QR-adres")}
         </div>
         <div class="more-theme" role="group" aria-label="Thema">
           ${THEME_CHOICES.map((t) => `<button type="button" data-act="theme" data-theme="${t.key}" aria-pressed="${t.key === theme}">${icon(t.icon)}<span>${t.label}</span></button>`).join("")}

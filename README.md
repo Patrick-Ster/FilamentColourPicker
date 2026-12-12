@@ -86,6 +86,11 @@ Het bouwtijdstip verandert bij elke geslaagde update; wat er per versie verander
 
 ## Configuratie
 
+De zes instellingen voor voorraad, drogen, back-up en QR-labels (`LOW_STOCK_GRAMS`, `DEFAULT_NOZZLE`,
+`DRY_DAYS`, `BACKUP_KEEP`, `BACKUP_HOUR`, `PUBLIC_URL`) kun je ook in de app wijzigen: **Instellingen**
+(schuifjes-icoon rechtsboven, op de telefoon **Meer → Instellingen**). Wat je daar invult gaat vóór; de
+omgevingsvariabele is dan alleen de standaard, en **Alles naar standaard** zet hem terug.
+
 | Variabele | Standaard | Betekenis |
 |---|---|---|
 | `PORT` | `8090` | poort in de container |
