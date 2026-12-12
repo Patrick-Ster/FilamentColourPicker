@@ -2147,3 +2147,86 @@ Een ontwerp voor de geplande Android-app (Capacitor-schil om de bestaande webapp
 ### Next step
 1. Jij: het ontwerp doorlopen en per bord commentaar zetten (wat weg, wat erbij).
 2. Daarna de Capacitor-schil bouwen. Eerst het verbindscherm en de webapp erin, dan NFC, dan widget en meldingen.
+
+## Onderdeel 17 — Android-app, eerste versie (v1.20.0, app 0.1.0)
+
+### The goal
+Een installeerbare Android-app volgens het ontwerp (onderdeel 16). De belangrijkste meerwaarde boven de PWA: NFC met Bambu-spooltags, afdrukken van labels en automatisch wisselen tussen thuis- en extern adres.
+
+### Where things stand
+- APK gebouwd door GitHub Actions; run 1 geslaagd.
+  - Download: https://github.com/Patrick-Ster/FilamentColourPicker/releases/download/android-latest/filament-wiel.apk (1,6 MB).
+  - Ondertekend met de debug-sleutel uit de Actions-cache; er zijn nog geen secrets ingesteld.
+- Nog niet op een echte telefoon getest.
+- Gekozen: geen Capacitor maar een kleine native Kotlin-app met één WebView.
+  - Waarom: het serveradres wordt pas in de app ingevuld, en Capacitor is gebouwd voor een vast adres of lokale bestanden.
+  - Gevolg: geen frameworks; alleen `androidx.core` voor FileProvider.
+
+### Files involved
+- `android/`: Gradle-project (AGP 8.13.0, Kotlin 2.2.20, Gradle 8.14.3 wrapper; minSdk 26, target/compile 35).
+- Kotlin, in `android/app/src/main/java/nl/filamentwiel/app/`:
+  - `MainActivity.kt`: WebView, bruggen, uploads, downloads, afdrukken, terug, systeembalken.
+  - `ServerConfig.kt`: adressen, `/healthz`-controle, zoeken in het netwerk (/24, poort 8090).
+  - `NfcReader.kt`: reader mode; NDEF lezen en schrijven; Bambu-blokken.
+  - `BambuKeys.kt`: HKDF-sleutels, gelijk aan `app/bambu.py`.
+- Verbindscherm: `android/app/src/main/assets/setup/` (HTML/CSS/JS).
+- Kotlin-tests: `android/app/src/test/…`: `BambuKeysTest`, `ServerConfigTest`.
+- `.github/workflows/android.yml`: tests, lint, APK, artefact en release `android-latest`.
+- Webapp:
+  - `app/static/android.js` (nieuw);
+  - `index.html` en `labels.py` laden het;
+  - `mobile.js`: Meer → Serveradres van de app.
+- `tests/e2e/android.e2e.js` (toegevoegd aan `scripts/e2e.sh`), `README.md`, `android/README.md`, `CHANGELOG.md`.
+
+### What changed
+- **Verbinden:**
+  - thuisadres en extern adres, met controle via `/healthz`;
+  - zoekt servers op het eigen wifi;
+  - bij openen eerst het thuisadres (1,5 s), anders het externe adres;
+  - offline-scherm met de reden per adres.
+- **NFC:** reader mode zolang de app open is.
+  - `android.js` bootst `NDEFReader` na, dus `tags.js` werkt ongewijzigd.
+  - Tag tegen de telefoon terwijl er niet gescand wordt:
+    - een link `/f/…` of `/t/…` opent het filament;
+    - anders gaat de tag via `POST /api/scan` (bron `android-app`), net als bij de ESP32-lezer.
+  - Bambu-tag: de blokken gaan altijd via `/api/scan`, zodat de server de kaart en de suggesties maakt.
+- **Overige webfuncties:**
+  - `window.print()` opent het Android-printmenu;
+  - uploads bieden camera en galerij;
+  - downloads gaan via DownloadManager, met de cookie;
+  - externe links openen in de browser of de bijbehorende app;
+  - de terugknop sluit eerst een open `<dialog>`.
+- **Thema:** de systeembalken volgen het thema van de webapp (`setDark`).
+- **Pagina's buiten de app:** geen gedragswijziging in een gewone browser; door de test gecontroleerd.
+
+### What failed + why
+- **Lokaal geen Android-build mogelijk:** dl.google.com, en daarmee Google Maven, is in deze omgeving geblokkeerd.
+  - Oplossing: bouwen in GitHub Actions.
+  - Lokaal wel gecontroleerd: Kotlin gecompileerd tegen `android-all` (Robolectric, Maven Central), met stubs voor BuildConfig en FileProvider. Dit vond twee echte fouten (nullable `getSystemService`), die zijn hersteld.
+- **Verbindscherm toonde alle drie de schermdelen tegelijk:** `section { display:flex }` overschreef `hidden`. Gevonden met een screenshot en hersteld met `[hidden]{display:none!important}`.
+- **Fout in de e2e-test zelf:** de koppeldialoog van een opwarm-scan blokkeerde een klik.
+- **Waarschuwingen in CI** (geen fouten): Node 20-acties zijn verouderd; setup-java v4 krijgt geen updates meer.
+- **Niet getest, alleen op een echte telefoon te doen:**
+  - NFC en MIFARE Classic op de OnePlus 12;
+  - de WebView met login via cloudflared;
+  - downloads, camera en afdrukken;
+  - het zoeken in het netwerk.
+
+### Checks
+- pytest: 289 geslaagd.
+- e2e: 21 suites, 410 OK, 0 FAIL; `android.e2e.js` heeft 23 checks.
+- Kotlin: 9 unittests.
+- Verbindscherm in Chromium: 11 checks, licht en donker.
+- CI: tests, lint en assemble geslaagd.
+
+### Next step
+1. **Jij:**
+   - APK installeren;
+   - verbinden thuis en via 4G;
+   - een gewone tag en een Bambu-spool scannen;
+   - een label afdrukken of als pdf opslaan;
+   - een export downloaden;
+   - een foto maken bij een filament.
+   Meld wat niet werkt.
+2. **Vaste sleutel:** keystore maken en de vier secrets zetten (zie `android/README.md`). Daarna één keer opnieuw installeren.
+3. **Daarna (ontwerpbord 7):** widget, snelkoppelingen bij het app-icoon en meldingen.
