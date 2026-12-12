@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { LANGS, lang, setLang } from "./i18n.js";
 // Instellingen (Meer → Instellingen): waarden die eerst alleen via omgevingsvariabelen konden.
 // GET/PUT /api/settings. Een veld dat gelijk is aan de standaard gaat als null mee, zodat de server
 // het terugzet en een latere andere standaard (nieuwe versie, andere omgevingsvariabele) doorwerkt.
@@ -8,9 +9,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const SCALAR = ["low_stock", "default_nozzle", "backup_keep", "backup_hour", "public_url"];
 
 export class SettingsView {
-  constructor({ toast, onSaved }) {
+  constructor({ toast, onSaved, onTour }) {
     this.toast = toast;
     this.onSaved = onSaved;
+    this.onTour = onTour;
     this.dialog = document.getElementById("settings");
     this.dialog.addEventListener("click", (e) => {
       if (e.target === this.dialog) return this.dialog.close();
@@ -19,6 +21,7 @@ export class SettingsView {
       else if (act === "dry-add") this.addDry();
       else if (act === "dry-del") e.target.closest(".dry-row").remove();
       else if (act === "reset") this.reset();
+      else if (act === "tour") { this.dialog.close(); this.onTour?.(); }
     });
     this.dialog.addEventListener("submit", (e) => { e.preventDefault(); this.save(); });
   }
@@ -53,6 +56,15 @@ export class SettingsView {
           <button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">${icon("x")}</button>
         </header>
         <div class="editor-body">
+          <fieldset>
+            <legend>Weergave</legend>
+            <div class="grid">
+              ${field("lang", "Taal / Language",
+                `<select name="lang" data-no-i18n>${LANGS.map(([k, l]) => `<option value="${k}"${k === lang() ? " selected" : ""}>${l}</option>`).join("")}</select>`,
+                `<span class="hint-text">Alleen op dit apparaat.</span>`)}
+              ${this.onTour ? `<div class="field"><span>Rondleiding</span><button type="button" class="btn" data-act="tour">${icon("info")}Rondleiding opnieuw</button></div>` : ""}
+            </div>
+          </fieldset>
           <fieldset>
             <legend>Voorraad</legend>
             <div class="grid">
@@ -168,6 +180,8 @@ export class SettingsView {
     try {
       const data = await this.put(this.collect());
       if (!data) return;
+      const wanted = this.dialog.querySelector('[name="lang"]').value;
+      if (wanted !== lang()) return setLang(wanted);
       this.dialog.close();
       this.toast("Instellingen opgeslagen");
       this.onSaved?.(data);

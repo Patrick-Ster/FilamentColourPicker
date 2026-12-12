@@ -2777,3 +2777,44 @@ bij de eerste installatie van 0.4.0.
 
 ### Next step
 Onderdeel 29: Engelse vertaling, rondleiding bij de eerste start, automatische back-up naar een map naar keuze (app).
+
+## Onderdeel 29 — Engelse vertaling en rondleiding bij de eerste start (v1.23.0)
+
+### The goal
+De webapp ook in het Engels, en nieuwe gebruikers in een minuut laten zien waar alles zit.
+
+### Where things stand
+Klaar en getest in de browser (desktop en telefoon). Werkt ook in de Android-app (zelfde webapp);
+de native teksten van de app (widget, meldingen, scanner) blijven Nederlands.
+
+### Files involved
+- `app/static/i18n.js` (nieuw: motor), `app/static/i18n-en.js` (nieuw: ~740 teksten en patronen)
+- `app/static/tour.js` (nieuw), `app/static/settings.js` (Weergave: taal, rondleiding opnieuw), `app/static/app.js`,
+  `app/static/index.html` (geen Nederlandse flits bij Engels), `app/static/style.css`, `app/static/tags.js` (legend "Koppelen aan")
+- `app/labels.py`, `mobile/shared/.../model/Labels.kt` (labelpagina laadt de vertaling)
+- `tests/e2e/i18n.e2e.js` (nieuw, 29 controles), `tests/e2e/stock.e2e.js`, `scripts/e2e.sh`, `README.md`, `CHANGELOG.md`
+
+### What changed
+- Vertalen gebeurt na het tekenen: een MutationObserver vertaalt tekstknopen en de attributen placeholder/title/
+  aria-label/alt, plus `alert`/`confirm`/`prompt`. Opzoeken: exacte tekst → patroon (`{n}` getal, `{m}` maand,
+  `{s}` vrije tekst die zelf weer vertaald wordt) → per stuk tussen " · " → "Kop: melding". Wat niet bekend is
+  (filamentnamen, notities) blijft staan. Zo hoefde geen van de ~5000 regels schermcode te veranderen.
+- De vertaallijst is gemaakt door alle browsertests te draaien met een haak die elke getoonde tekst opslaat
+  (1238 unieke teksten). Daarvan blijven er na vertaling 412 gelijk: allemaal eigen namen, getallen, tag-ID's,
+  codevoorbeelden of woorden die in het Engels hetzelfde zijn (Filter, Status, Slicer…).
+- Rondleiding: schermvullend `<dialog>` met een spotlight (box-shadow) op het doel en een kaartje dat onder,
+  boven, rechts of links past. Stap 1 heeft de taalkeuze; Engels kiezen vertaalt direct, zonder herladen.
+  Start niet als je via een link/scan binnenkomt, en niet in automatische tests (`navigator.webdriver`),
+  behalve met `tour-force` in localStorage.
+- Legend "Op" in het tag-venster heet nu "Koppelen aan" ("Op" betekent elders "leeg").
+- stock.e2e: de lege-spoolwaarde mag nu uit de filamentdatabase komen (gedrag sinds onderdeel 27).
+
+### What failed + why
+- Extra vertalingen werden eerst niet weggeschreven: een Python-vervanging zocht een regel die net anders was.
+  Gevonden met de dekkingsmeting (aantal onvertaalde teksten bleef gelijk).
+- De testserver houdt statische bestanden vast tot herstart; na wijzigen van JS de server opnieuw starten.
+- Eerste versie zette het uitlegkaartje over het wiel heen (te groot voor boven/onder); nu ook links/rechts.
+- Icoon "compass" bestond niet in de sprite (test_icon_sprite faalde) → "info".
+
+### Next step
+Onderdeel 30: automatische back-up ook naar een map naar keuze in de Android-app.

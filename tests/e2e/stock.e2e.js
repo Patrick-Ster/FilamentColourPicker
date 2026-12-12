@@ -25,7 +25,9 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   // ---- spool toevoegen ----
   await page.click('[data-sp="add"]');
   await page.waitForSelector('#spool[open]');
-  check('nieuw: lege spool nog onbekend', (await page.inputValue('#spool [name=tare_weight]')) === '');
+  // Nog geen eigen weging: leeg, of voorgevuld uit de filamentdatabase (SpoolmanDB) met die uitleg erbij.
+  const tare0 = await page.inputValue('#spool [name=tare_weight]');
+  check('nieuw: lege spool onbekend of uit de database', tare0 === '' || (await page.locator('#spool').textContent()).includes('filamentdatabase'), tare0);
   check('nieuw: netto 1000', (await page.inputValue('#spool [name=net_weight]')) === '1000');
   await page.fill('#spool [name=net_weight]', 'abc');
   await page.click('#spool button[type=submit]');

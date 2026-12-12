@@ -231,6 +231,7 @@ def render_page(*, filaments: list[dict], all_filaments: list[dict], materials: 
 <title>Labels · Filament-wiel</title>
 <link rel="icon" href="/static/icons/favicon.png">
 <script src="/static/android.js"></script>
+<script type="module">import("/static/i18n.js").then((m) => m.startI18n());</script>
 <style>{SCREEN_CSS}{page_css(sheet)}</style>
 </head>
 <body>

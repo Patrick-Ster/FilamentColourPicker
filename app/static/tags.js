@@ -218,7 +218,7 @@ export class Tags {
           <label class="field"><span>Filament</span>
             <input name="filament" autocomplete="off" spellcheck="false" placeholder="F012" value="${esc(f?.id || "")}">
             <small class="err" data-for="filament"></small></label>
-          <fieldset class="target"><legend>Op</legend><div class="target-list"></div></fieldset>
+          <fieldset class="target"><legend>Koppelen aan</legend><div class="target-list"></div></fieldset>
           <label class="check bambu-new-spool" ${b?.weight ? "" : "hidden"}><input type="checkbox" name="newspool" ${b?.weight ? "checked" : ""}>
             <span>Nieuwe spool toevoegen (<span class="ns-weight">${b?.weight ? grams(b.weight) : ""}</span>, dicht) en de tag daaraan koppelen</span></label>
           ${this.nfc ? `<label class="check"><input type="checkbox" name="write"> Link op de tag schrijven

@@ -26,6 +26,8 @@
         apply();
       };
       window.getTheme = function () { return pref || "auto"; };
+      // Engels: pagina even verbergen tot de vertaling er is (i18n.js haalt de klasse weg; uiterlijk na 1,5 s).
+      try { if (localStorage.getItem("lang") === "en") { root.classList.add("i18n-wait"); setTimeout(function () { root.classList.remove("i18n-wait"); }, 1500); } } catch (e) {}
     })();
   </script>
   <link rel="manifest" href="/static/manifest.webmanifest" crossorigin="use-credentials">

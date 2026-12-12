@@ -1118,3 +1118,29 @@ details > summary { padding-block: .55rem; }
 /* ---------- print uit bestand ---------- */
 .today-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: .7rem 0 .2rem; }
 .today-actions .hint-text { margin: 0; }
+
+/* ---- taal (i18n.js) en rondleiding (tour.js) ---- */
+.i18n-wait body { visibility: hidden; }
+dialog.tour {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; color: var(--fg);
+}
+dialog.tour::backdrop { background: transparent; }
+.tour-spot {
+  position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--focus), 0 0 0 100vmax rgb(0 0 0 / .55);
+  transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease;
+}
+dialog.tour:has(.tour-spot[hidden]) { background: rgb(0 0 0 / .55); }
+.tour-card {
+  position: fixed; width: min(22rem, calc(100vw - 1rem)); padding: 1rem 1.1rem .9rem;
+  background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-lg, 0 12px 40px rgb(0 0 0 / .35));
+}
+.tour-card.center { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.tour-card h2 { margin: .1rem 0 .4rem; font-size: 1.15rem; }
+.tour-card p { margin: 0 0 .6rem; line-height: 1.45; }
+.tour-step { color: var(--muted); font-size: .8rem; margin: 0 !important; }
+.tour-lang { margin: .2rem 0 .8rem; }
+.tour-foot { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.tour-foot .spacer { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }

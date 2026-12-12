@@ -23,6 +23,10 @@ De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in 
   materiaal, kleurnaam, kleurcode, temperaturen en afwerking (ook multicolor) in. Bij de eerste spool van
   een merk vult **+ Spool** en **Gewogen** het gewicht van de lege spool uit de database in. Werkt
   offline en in de app: het bestand zit in de app en de zoekfunctie draait in de browser.
+- **Engels**: de hele webapp (en de labelpagina) in het Engels, te kiezen bij Instellingen → Weergave of in de
+  rondleiding; per apparaat onthouden. Vertaling in de browser (`i18n.js` + `i18n-en.js`), Nederlands blijft
+  de brontaal.
+- **Rondleiding bij de eerste start** (wiel, zoeken, Nieuw, menu), met taalkeuze; opnieuw via Instellingen.
 - **Print uit bestand** (Vandaag of Meer): G-code of gesliced 3MF (Bambu Studio/OrcaSlicer, ook met
   meerdere platen) kiezen → geplande print, zonder nabewerkingsscript. Bambu Studio-kop
   `; total filament weight [g]` wordt nu ook herkend. **Android-app:** G-code/3MF delen met de app of

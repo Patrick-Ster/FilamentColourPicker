@@ -4,6 +4,8 @@ import { Transfer } from "./transfer.js";
 import { SettingsView } from "./settings.js";
 import { Pending, UNDO_MS } from "./undo.js";
 import { PrintFile } from "./printfile.js";
+import { startI18n } from "./i18n.js";
+import { Tour } from "./tour.js";
 import { Stock, STOCK_LABEL, euro } from "./stock.js";
 import { Stats } from "./stats.js";
 import { Tags } from "./tags.js";
@@ -61,7 +63,8 @@ const pending = new Pending({
 });
 
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport, onLog: () => historyView.open() });
-const settingsView = new SettingsView({ toast: (m) => toast(m), onSaved: afterSettings });
+const tour = new Tour({ isEmpty: () => !state.all.length });
+const settingsView = new SettingsView({ toast: (m) => toast(m), onSaved: afterSettings, onTour: () => tour.start() });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
 const stock = new Stock({ api, toast: (m, o) => toast(m, o), pending, onChanged: afterStockChange, onStats: () => statsView.open() });
 const statsView = new Stats({
@@ -907,6 +910,8 @@ function openFromShortcut(what) {
 
 // ---------- start ----------
 async function start() {
+  // Engels: vertaalt de pagina vanaf nu mee (eerst laden, anders flitst het Nederlands).
+  await startI18n().catch((e) => console.warn("i18n", e));
   showVersion();
   initTheme();
   showSession();
@@ -957,6 +962,8 @@ async function start() {
     history.replaceState(null, "", location.pathname);
     tags.openLink({ uid: unknownTag.toUpperCase() });
   }
+  // Eerste keer: rondleiding, behalve als je via een link/scan direct ergens heen gaat.
+  if (!m && !shortcut && !unknownTag) tour.maybeStart();
 }
 
 start();

@@ -181,6 +181,7 @@ $grid
 <title>Labels · Filament-wiel</title>
 <link rel="icon" href="/static/icons/favicon.png">
 <script src="/static/android.js"></script>
+<script type="module">import("/static/i18n.js").then((m) => m.startI18n());</script>
 <style>${LabelAssets.SCREEN_CSS}${pageCss(sheet)}</style>
 </head>
 <body>
