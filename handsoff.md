@@ -2237,7 +2237,8 @@ Een installeerbare Android-app volgens het ontwerp (onderdeel 16). De belangrijk
 Ontwerpbord 7 bouwen in de Android-app: widget 4×2, snelkoppelingen bij het app-icoon en meldingen in drie kanalen.
 
 ### Where things stand
-- Code staat op main (commit 2382ce3). CI bouwt de APK naar release `android-latest`.
+- Code staat op main (2382ce3 plus de fixes 43b502f en 7b24e55).
+- CI-run 48963535350 geslaagd. APK 0.2.0 (1.619.786 bytes) staat bij release `android-latest`.
 - Lokaal geslaagd: Kotlin-typecheck, 17 unittests, pytest en de volledige e2e-suite.
 - Nog niet op een echte telefoon getest.
 
@@ -2286,6 +2287,8 @@ Ontwerpbord 7 bouwen in de Android-app: widget 4×2, snelkoppelingen bij het app
 - **"Genoeg voor ~2 kleine prints" (ontwerpbord) niet gebouwd:** de server heeft geen gegevens om dit te berekenen. De melding toont alleen de resterende grammen.
 - **Voortgang is een schatting:** verstreken tijd gedeeld door `est_seconds`. De server kent de echte printerstatus niet.
 - **Achter Cloudflare Access haalt de widget onderweg niets op:** `/healthz` stuurt daar door naar een inlogpagina. Thuis werkt het wel.
+- **Eerste CI-build mislukt:** mijn kleurvervanging maakte van `#00000000` in `ic_notification.xml` de ongeldige kleur `#FFFFFFFF00` (aapt: "incompatible with attribute strokeColor"). Hersteld.
+- **De foutmelding was eerst onzichtbaar:** het filter in de workflow ving ook `> Task`-regels, en GitHub toont maar 10 meldingen per stap. Het filter slaat die regels nu over en toont alleen de echte fout met context.
 - **Nog niet geverifieerd:**
   - hoe de widget eruitziet op een echt startscherm (er is lokaal geen Android SDK om een layout te renderen);
   - de werking van de jobs op een OnePlus, waar de accubesparing achtergrondtaken kan uitstellen.
@@ -2295,6 +2298,8 @@ Ontwerpbord 7 bouwen in de Android-app: widget 4×2, snelkoppelingen bij het app
 - pytest: 289 geslaagd.
 - e2e: 412 OK, "Alle browsertests geslaagd".
 - Alle XML-resources zijn well-formed.
+- CI: tests, lint en assemble geslaagd.
+- In de APK: versionName 0.2.0, POST_NOTIFICATIONS, de widgetprovider en de snelkoppelingen in het manifest.
 
 ### Next step
 1. **Jij:** APK 0.2.0 installeren en de widget plaatsen. Daarna testen:
