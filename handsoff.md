@@ -2230,3 +2230,76 @@ Een installeerbare Android-app volgens het ontwerp (onderdeel 16). De belangrijk
    Meld wat niet werkt.
 2. **Vaste sleutel:** keystore maken en de vier secrets zetten (zie `android/README.md`). Daarna één keer opnieuw installeren.
 3. **Daarna (ontwerpbord 7):** widget, snelkoppelingen bij het app-icoon en meldingen.
+
+## Onderdeel 18 — Widget, snelkoppelingen en meldingen (v1.21.0, app 0.2.0)
+
+### The goal
+Ontwerpbord 7 bouwen in de Android-app: widget 4×2, snelkoppelingen bij het app-icoon en meldingen in drie kanalen.
+
+### Where things stand
+- Code staat op main (commit 2382ce3). CI bouwt de APK naar release `android-latest`.
+- Lokaal geslaagd: Kotlin-typecheck, 17 unittests, pytest en de volledige e2e-suite.
+- Nog niet op een echte telefoon getest.
+
+### Files involved
+- `android/app/src/main/java/nl/filamentwiel/app/`:
+  - `Today.kt` (nieuw);
+  - `Sync.kt` (nieuw: `Sync` + `SyncJob`);
+  - `Notifier.kt` (nieuw);
+  - `FilamentWidget.kt` (nieuw);
+  - `ActionReceiver.kt` (nieuw);
+  - `MainActivity.kt`.
+- `android/app/src/main/res/`:
+  - `layout/widget.xml`;
+  - `xml/widget_info.xml` en `xml/shortcuts.xml`;
+  - `drawable/`: `widget_*`, `ic_notification`, `ic_sc_*`;
+  - `values/colors.xml`, `values-night/colors.xml`, `values/strings.xml`.
+- `android/app/src/main/AndroidManifest.xml`, `android/app/build.gradle.kts`.
+- `android/app/src/test/java/nl/filamentwiel/app/TodayTest.kt`.
+- Webapp: `app/static/app.js`, `tests/e2e/android.e2e.js`, `app/__init__.py`.
+- Docs: `CHANGELOG.md`, `README.md`, `android/README.md`.
+
+### What changed
+- **Widget** (4×2, licht en donker):
+  - de print die loopt: printer, %, resterende tijd (h:mm) en kleurbolletje van het filament, met voortgangsbalk;
+  - "N bijna op of op" met tot 5 kleurbolletjes;
+  - knop Spoel scannen, plus tijdstip van de laatste ophaling of de foutmelding;
+  - klikdoelen: de widget opent Vandaag, de voorraadregel Voorraad, de knop het scannen.
+- **Snelkoppelingen:** Spoel scannen, Zoek F-nummer en Vandaag.
+  - Ze geven de extra `open` mee; MainActivity laadt dan `<server>/?open=…`.
+  - Dat werkt ook als de app al open is (`onNewIntent`) en als hij nog moet verbinden (`pendingOpen`).
+  - Alleen bekende waarden en eenvoudige paden worden geaccepteerd, omdat de activity exported is.
+- **Meldingen** (drie kanalen):
+  - *Print loopt nu:* blijvende melding met voortgang en een aftellende chronometer naar de geschatte eindtijd, plus één keer "zou klaar moeten zijn".
+  - *Voorraad:* een filament dat nieuw bijna op is, of van bijna op naar op gaat. Knoppen Voorraad en Openen (`/f/F014`). Bij meer dan 3 tegelijk komt er één samenvatting.
+  - *Server en back-up:* bij een nieuw of veranderd `backup`-probleem, met knop Nu back-uppen (`POST /api/backups` via ActionReceiver). De melding verdwijnt als het probleem opgelost is.
+- **Achtergrond:** JobScheduler.
+  - Elke 15 minuten, blijft gepland na een herstart.
+  - Extra rondes: bij het sluiten van de app, bij het toevoegen van de widget en rond de geschatte eindtijd van een print.
+  - Haalt `GET /api/today` op met de cookie van de WebView. Eerst wordt het laatst werkende adres geprobeerd, daarna `pick()`.
+- **Eerste ronde na installeren:** geen voorraadmeldingen (alleen de basislijn opslaan); een back-upprobleem wordt wel gemeld.
+- **Toestemming:** Android 13+ vraagt één keer om toestemming voor meldingen, na de eerste geslaagde verbinding.
+- **Webapp:** `/?open=search` zet de cursor in het zoekveld. Twee e2e-checks toegevoegd.
+
+### What failed + why
+- **"Op lijst zetten" (ontwerpbord) niet gebouwd:** de server heeft geen boodschappenlijst om iets op te zetten. In de plaats daarvan staat de knop **Voorraad**.
+- **"Genoeg voor ~2 kleine prints" (ontwerpbord) niet gebouwd:** de server heeft geen gegevens om dit te berekenen. De melding toont alleen de resterende grammen.
+- **Voortgang is een schatting:** verstreken tijd gedeeld door `est_seconds`. De server kent de echte printerstatus niet.
+- **Achter Cloudflare Access haalt de widget onderweg niets op:** `/healthz` stuurt daar door naar een inlogpagina. Thuis werkt het wel.
+- **Nog niet geverifieerd:**
+  - hoe de widget eruitziet op een echt startscherm (er is lokaal geen Android SDK om een layout te renderen);
+  - de werking van de jobs op een OnePlus, waar de accubesparing achtergrondtaken kan uitstellen.
+
+### Checks
+- Kotlin (ktcheck): compileert. 17 unittests geslaagd (TodayTest 8, ServerConfigTest 6, BambuKeysTest 3).
+- pytest: 289 geslaagd.
+- e2e: 412 OK, "Alle browsertests geslaagd".
+- Alle XML-resources zijn well-formed.
+
+### Next step
+1. **Jij:** APK 0.2.0 installeren en de widget plaatsen. Daarna testen:
+   - een print op "printing" zetten (via de slicer of handmatig) en de widget en de melding bekijken;
+   - de snelkoppelingen proberen;
+   - een filament onder de drempel laten zakken en binnen 15 minuten een melding verwachten.
+2. **OnePlus:** zet de accu-optimalisatie voor Filament-wiel uit als meldingen uitblijven.
+3. **Daarna:** vaste keystore-secrets zetten; mogelijk echte printerstatus via Home Assistant (alleen met jouw toestemming).
