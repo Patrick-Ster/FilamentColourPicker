@@ -10,6 +10,12 @@ const FAKE_NATIVE = () => {
   window.FilamentAndroid = {
     version: () => '0.3.0', nfcState: () => 'none', openNfcSettings() {}, writeUrl() {}, cancelWrite() {},
     print() {}, setDark() {}, openSettings() { window.__settings = true; },
+    // Back-up naar map: het systeemvenster "kiest" meteen Documents/Filament, kopiëren duurt even.
+    backupFolder: () => JSON.stringify(window.__bf || { folder: null, last: null, copied: 0, error: null }),
+    chooseBackupFolder() { window.__bfCalls = (window.__bfCalls || 0) + 1;
+      setTimeout(() => { window.__bf = { folder: 'Filament', last: null, copied: 0, error: null }; window.__backupFolder(window.__bf); }, 50); },
+    syncBackupFolder() { setTimeout(() => { window.__bf = { ...window.__bf, last: Date.now(), copied: 2 }; window.__backupFolder(window.__bf); }, 300); },
+    clearBackupFolder() { window.__bf = null; setTimeout(() => window.__backupFolder({ folder: null, last: null, copied: 0, error: null }), 0); },
   };
   window.FilamentLocal = {
     call: (id, method, url, type, body) => {
@@ -106,6 +112,24 @@ const FAKE_NATIVE = () => {
   check('menu: opslag van de app', (await page.textContent('#more')).includes('Opslag van de app'));
   await page.click('#more [data-act="appServer"]');
   check('menu → keuzescherm van de app', await page.evaluate(() => window.__settings === true));
+
+  // Instellingen: back-up naar een map (alleen in de app zonder server).
+  await page.reload(); await page.waitForSelector('#wheel .seg');
+  await page.click('[data-nav="more"]'); await page.waitForSelector('#more[open]');
+  await page.click('#more [data-act="settings"]');
+  await page.waitForSelector('#settings .backup-folder');
+  check('map: nog niet gekozen', (await page.textContent('.backup-folder')).includes('Nog geen map gekozen'));
+  await page.click('.backup-folder [data-act="bf-choose"]');
+  await page.waitForFunction(() => document.querySelector('.backup-folder').textContent.includes('Map: Filament'));
+  check('map gekozen via systeemvenster', await page.evaluate(() => window.__bfCalls === 1));
+  await page.click('.backup-folder [data-act="bf-sync"]');
+  check('nu kopiëren: bezig', (await page.textContent('.backup-folder')).includes('bezig'));
+  await page.waitForFunction(() => document.querySelector('.backup-folder').textContent.includes('laatst gekopieerd'));
+  check('nu kopiëren: klaar', true);
+  await page.screenshot({ path: (process.env.SHOTS_DIR || 'shots/') + 'local-backup-folder.png' });
+  await page.click('.backup-folder [data-act="bf-clear"]');
+  await page.waitForFunction(() => document.querySelector('.backup-folder').textContent.includes('Nog geen map'));
+  check('stoppen', true);
 
   check('geen JS-fouten', errors.length === 0, errors.join(' | '));
   await browser.close();

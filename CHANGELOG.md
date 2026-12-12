@@ -2,7 +2,7 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
-## 1.23.0 — 2026-12-13
+## 1.23.0 — 2026-12-12
 - **Instellingen** (schuifjes rechtsboven, op de telefoon Meer → Instellingen): grens "bijna op",
   standaardnozzle, droogtermijn per materiaal (ook eigen materialen), automatische back-up (aantal en
   uur) en het adres in de QR-labels. Eerst alleen via omgevingsvariabelen; die zijn nu de standaard.
@@ -23,6 +23,9 @@ De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in 
   materiaal, kleurnaam, kleurcode, temperaturen en afwerking (ook multicolor) in. Bij de eerste spool van
   een merk vult **+ Spool** en **Gewogen** het gewicht van de lege spool uit de database in. Werkt
   offline en in de app: het bestand zit in de app en de zoekfunctie draait in de browser.
+- **Android-app: back-up naar een map naar keuze** (Instellingen → Back-up, alleen zonder server): back-ups
+  gaan elk kwartier ook naar een zelfgekozen map (Google Drive/Nextcloud/Syncthing-map, SD-kaart);
+  opgeruimde automatische back-ups verdwijnen daar ook. App-versie 0.4.0.
 - **Engels**: de hele webapp (en de labelpagina) in het Engels, te kiezen bij Instellingen → Weergave of in de
   rondleiding; per apparaat onthouden. Vertaling in de browser (`i18n.js` + `i18n-en.js`), Nederlands blijft
   de brontaal.

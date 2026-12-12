@@ -466,6 +466,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_SAVE) { saveLocal(resultCode, data?.data); return }
+        if (requestCode == REQ_FOLDER) { folderChosen(resultCode, data?.data); return }
         if (requestCode != REQ_FILE) return
         val cb = fileCallback ?: return
         fileCallback = null
@@ -546,6 +547,26 @@ class MainActivity : Activity() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
+    // ---------- back-up naar een map naar keuze (telefoon-modus) ----------
+
+    private fun folderChosen(resultCode: Int, tree: Uri?) {
+        if (resultCode != RESULT_OK || tree == null) { backupFolderChanged(); return }
+        try { BackupFolder.set(this, tree) } catch (e: Exception) { toast("Map niet te gebruiken: ${e.message}"); return }
+        syncBackupFolder()
+    }
+
+    private fun syncBackupFolder() {
+        val app = applicationContext
+        backupFolderChanged()
+        kotlin.concurrent.thread(name = "backup-folder") {
+            BackupFolder.sync(app)
+            runOnUiThread { backupFolderChanged() }
+        }
+    }
+
+    private fun backupFolderChanged() =
+        js("window.__backupFolder && window.__backupFolder(${BackupFolder.status(this)})", localOnly = true)
+
     // ---------- bruggen naar JavaScript ----------
 
     /** window.FilamentAndroid: alleen op pagina's van de eigen server (zie app/static/android.js). */
@@ -591,6 +612,23 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun openSettings() {
             if (allowed()) runOnUiThread { showSetup("form") }
+        }
+
+        /** Back-up naar map (alleen telefoon-modus). Toestand als JSON; wijzigingen via window.__backupFolder. */
+        @JavascriptInterface fun backupFolder(): String = if (isLocalPage()) BackupFolder.status(this@MainActivity) else "null"
+
+        @JavascriptInterface fun chooseBackupFolder() {
+            if (isLocalPage()) runOnUiThread {
+                try { startActivityForResult(BackupFolder.intent(), REQ_FOLDER) } catch (e: Exception) { toast("Geen bestandskiezer gevonden") }
+            }
+        }
+
+        @JavascriptInterface fun syncBackupFolder() {
+            if (isLocalPage()) runOnUiThread { this@MainActivity.syncBackupFolder() }
+        }
+
+        @JavascriptInterface fun clearBackupFolder() {
+            if (isLocalPage()) runOnUiThread { BackupFolder.clear(this@MainActivity); backupFolderChanged() }
         }
     }
 
@@ -672,6 +710,7 @@ class MainActivity : Activity() {
         private const val REQ_FILE = 1
         private const val REQ_NOTIFY = 2
         private const val REQ_SAVE = 3
+        private const val REQ_FOLDER = 4
 
         /** Onderdelen die de webapp opent met ?open=… (zie openFromShortcut in app/static/app.js). */
         private val OPEN = setOf("today", "stock", "match", "scan", "search", "new")

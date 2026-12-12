@@ -386,6 +386,15 @@ export const EN = {
   "Filament voor {s}": "Filament for {s}", "Koppelen aan": "Link to", ", dicht) en de tag daaraan koppelen": ", sealed) and link the tag to it",
   "{m} {n}": "{m} {n}", "{m}": "{m}", "{n} {m} {n}": "{n} {m} {n}", "{n} {m} {n}, {n}:{n}": "{n} {m} {n}, {n}:{n}",
 
+  "In de app: de back-up gebeurt bij het verversen van de widget en melding, rond dit uur.": "In the app: the backup runs when the widget and notification refresh, around this hour.",
+  "Ook naar een map kopiëren": "Also copy to a folder",
+  "Bijvoorbeeld een map die Google Drive, Nextcloud of Syncthing bijhoudt, of een SD-kaart. Nieuwe back-ups gaan er vanzelf heen (elk kwartier); opgeruimde automatische back-ups verdwijnen er ook.":
+    "For example a folder kept in sync by Google Drive, Nextcloud or Syncthing, or an SD card. New backups go there automatically (every 15 minutes); automatic backups that were cleaned up disappear there too.",
+  "Nog geen map gekozen.": "No folder chosen yet.", "Map: {s} · bezig met kopiëren…": "Folder: {s} · copying…",
+  "Map: {s} · laatst gekopieerd {s}": "Folder: {s} · last copied {s}", "Map: {s}": "Folder: {s}",
+  "Map kiezen…": "Choose folder…", "Andere map…": "Other folder…", "Nu kopiëren": "Copy now", "Stoppen": "Stop",
+  "Geen toegang meer tot de map; kies hem opnieuw": "No access to the folder anymore; choose it again",
+
   // ---- rondleiding ----
   "Welkom bij Filament-wiel": "Welcome to Filament wheel",
   "Een kleurenwiel van je filamentsamples, met voorraad, kalibratie en verbruik. In een minuut zie je waar alles zit.":

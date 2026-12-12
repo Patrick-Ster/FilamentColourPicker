@@ -22,8 +22,41 @@ export class SettingsView {
       else if (act === "dry-del") e.target.closest(".dry-row").remove();
       else if (act === "reset") this.reset();
       else if (act === "tour") { this.dialog.close(); this.onTour?.(); }
+      else if (act === "bf-choose") window.FilamentAndroid?.chooseBackupFolder?.();
+      else if (act === "bf-sync") { window.FilamentAndroid?.syncBackupFolder?.(); this.folderBusy = true; this.updateFolder(); }
+      else if (act === "bf-clear") window.FilamentAndroid?.clearBackupFolder?.();
     });
     this.dialog.addEventListener("submit", (e) => { e.preventDefault(); this.save(); });
+    // Android (telefoon-modus) meldt een gekozen map en elke kopieerronde.
+    window.__backupFolder = (st) => { this.folder = st; this.folderBusy = false; this.updateFolder(); };
+  }
+
+  // ---- back-up naar map (alleen Android-app zonder server) ----
+  folderStatus() {
+    try { return this.folder ?? JSON.parse(window.FilamentAndroid?.backupFolder?.() || "null"); } catch { return null; }
+  }
+
+  folderHtml() {
+    const st = this.folderStatus() || {};
+    const when = st.last ? new Date(st.last).toLocaleString(lang() === "en" ? "en-GB" : "nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
+    const state = !st.folder ? "Nog geen map gekozen."
+      : this.folderBusy ? `Map: ${esc(st.folder)} · bezig met kopiëren…`
+      : `Map: ${esc(st.folder)}${when ? ` · laatst gekopieerd ${esc(when)}` : ""}`;
+    return `
+      <p class="field-title">Ook naar een map kopiëren</p>
+      <p class="hint-text">Bijvoorbeeld een map die Google Drive, Nextcloud of Syncthing bijhoudt, of een SD-kaart. Nieuwe back-ups gaan er vanzelf heen (elk kwartier); opgeruimde automatische back-ups verdwijnen er ook.</p>
+      <p class="bf-state">${state}</p>
+      ${st.error ? `<p class="form-error">${esc(st.error)}</p>` : ""}
+      <div class="bf-actions">
+        <button type="button" class="btn small" data-act="bf-choose">${icon("download")}${st.folder ? "Andere map…" : "Map kiezen…"}</button>
+        ${st.folder ? `<button type="button" class="btn small" data-act="bf-sync"${this.folderBusy ? " disabled" : ""}>${icon("refresh-cw")}Nu kopiëren</button>
+          <button type="button" class="btn small ghost" data-act="bf-clear">Stoppen</button>` : ""}
+      </div>`;
+  }
+
+  updateFolder() {
+    const box = this.dialog.querySelector(".backup-folder");
+    if (box) box.innerHTML = this.folderHtml();
   }
 
   async open() {
@@ -91,6 +124,7 @@ export class SettingsView {
               ${field("backup_hour", 'Elke dag om <span class="unit">(uur, 0–23)</span>', num("backup_hour", 0, 23), std(d.backup_hour, ":00"))}
             </div>
             ${local ? `<p class="hint-text">In de app: de back-up gebeurt bij het verversen van de widget en melding, rond dit uur.</p>` : ""}
+            ${local && window.FilamentAndroid?.backupFolder ? `<div class="backup-folder" aria-live="polite">${this.folderHtml()}</div>` : ""}
           </fieldset>
           <fieldset>
             <legend>QR-labels</legend>

@@ -591,6 +591,13 @@ eerst als veiligheidskopie bewaard, dus terugzetten is zelf ook terug te draaien
 andere apparaten laden vanzelf opnieuw. Een back-up uit een oudere versie wordt na het terugzetten
 bijgewerkt naar het huidige schema; een back-up uit een nieuwere versie wordt geweigerd (werk de app eerst bij).
 
+**Android-app zonder server:** de back-ups staan in de app. Kies bij **Instellingen → Back-up → Ook naar
+een map kopiëren** een map (bv. een map die Google Drive, Nextcloud of Syncthing synchroniseert, of een
+SD-kaart). Nieuwe back-ups worden er elk kwartier heen gekopieerd (en meteen na het kiezen, of met
+**Nu kopiëren**); automatische back-ups die in de app zijn opgeruimd, verdwijnen ook uit de map.
+Handmatige back-ups en andere bestanden in die map blijven staan. Terugzetten: **Terugzetten uit
+bestand…** en de zip uit die map kiezen.
+
 Een zip is ook zonder de app bruikbaar: `filaments.db` is een gewone SQLite-database en `photos/` de foto's.
 Met de hand terugzetten: container stoppen, beide in de datamap zetten, container starten.
 

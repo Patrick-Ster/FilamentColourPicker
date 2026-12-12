@@ -60,6 +60,8 @@ object Sync {
             }
             is Result.Failed -> prefs(context).edit().putString("error", r.error).apply()
         }
+        // Back-ups ook naar de gekozen map (Instellingen → Back-up naar map), als die er is.
+        if (config.useLocal) BackupFolder.sync(context)
         FilamentWidget.refresh(context)
     }
 

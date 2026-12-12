@@ -1144,3 +1144,9 @@ dialog.tour:has(.tour-spot[hidden]) { background: rgb(0 0 0 / .55); }
 .tour-foot { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .tour-foot .spacer { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
+
+/* back-up naar map (Instellingen, Android-app) */
+.backup-folder { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.backup-folder .field-title { font-weight: 600; margin: 0 0 .2rem; }
+.backup-folder .bf-state { margin: .4rem 0; font-size: .95rem; }
+.bf-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

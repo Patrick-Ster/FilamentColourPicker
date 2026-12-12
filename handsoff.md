@@ -2818,3 +2818,42 @@ de native teksten van de app (widget, meldingen, scanner) blijven Nederlands.
 
 ### Next step
 Onderdeel 30: automatische back-up ook naar een map naar keuze in de Android-app.
+
+## Onderdeel 30 — Android: automatische back-up naar een map naar keuze (app 0.4.0, server 1.23.0)
+
+### The goal
+In de app zonder server staan de back-ups op dezelfde telefoon als de gegevens. Ze moeten ook naar een
+plek die een kapotte of kwijtgeraakte telefoon overleeft.
+
+### Where things stand
+Klaar. Logica getest (unittest), instellingenscherm getest in de browser met een nagebootste app-brug.
+Het echte systeemvenster en het schrijven naar Drive/SD-kaart zijn niet op een toestel getest.
+Versies opgehoogd: server 1.23.0, app 0.4.0.
+
+### Files involved
+- `mobile/app/.../BackupFolder.kt` (nieuw), `MainActivity.kt` (brug + resultaat systeemvenster), `Sync.kt`
+- `mobile/app/src/test/.../BackupFolderTest.kt` (nieuw, 2 tests)
+- `app/static/settings.js`, `app/static/style.css`, `app/static/i18n-en.js`
+- `tests/e2e/local.e2e.js` (5 nieuwe controles), `README.md` (Back-up), `CHANGELOG.md`
+- `app/__init__.py` (1.23.0), `mobile/app/build.gradle.kts` (0.4.0)
+
+### What changed
+- Map kiezen via `ACTION_OPEN_DOCUMENT_TREE` met blijvende toestemming (`takePersistableUriPermission`);
+  een eerdere map wordt losgelaten. Opgeslagen in SharedPreferences `backup_folder`.
+- `BackupFolder.sync` (gesynchroniseerd, dus nooit twee tegelijk): kopieert back-ups die nog niet in de map
+  staan, verwijdert daar alleen eigen `…-auto.zip` die in de app al zijn opgeruimd. Een bestand met een
+  andere grootte dan het origineel (onderbroken kopie) wordt weggegooid en opnieuw gekopieerd.
+  Draait na elke achtergrondronde van `Sync` (elk kwartier), direct na het kiezen en met "Nu kopiëren".
+- Fouten (bv. toestemming kwijt) komen in het instellingenscherm: "Geen toegang meer tot de map; kies hem opnieuw".
+- Brug `FilamentAndroid.backupFolder/chooseBackupFolder/syncBackupFolder/clearBackupFolder`, alleen op de lokale
+  pagina; terugmelding via `window.__backupFolder(status)`.
+
+### What failed + why
+- Eerste ontwerp schreef naar `naam.part` en hernoemde daarna. Niet elke opslagdienst ondersteunt hernoemen
+  (`renameDocument`), dus vervangen door de groottecontrole hierboven.
+- Unittest verwachtte de verkeerde volgorde (namen sorteren op datum: handmatige van 30 nov vóór auto van 3 dec).
+
+### Next step
+Alles uit het advies is gebouwd. Eerst op de telefoon controleren: delen van een G-code/3MF met de app,
+QR scannen (Meer → QR-code scannen), een map kiezen voor de back-up, Engels en de rondleiding. Daarna
+eventueel: de Android-teksten zelf (widget, meldingen) ook in het Engels.
