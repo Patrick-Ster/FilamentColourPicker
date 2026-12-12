@@ -2,6 +2,23 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.22.2 — 2026-12-12
+- **Ontwerp-audit telefoon** (alle schermen, 360 en 412 px breed, normale en grote systeemletters):
+  - Formulieren (filament, spool, nozzle, import/export): label, vak, hint en foutmelding staan per rij
+    gelijk (CSS subgrid), zodat vakken naast elkaar altijd op één lijn staan. Twee kolommen alleen als ze
+    passen, anders één. Datumvelden krijgen op de telefoon een eigen rij. Lange woorden breken af in
+    plaats van over het vak ernaast te lopen. Kleurcode en profielnaam krijgen meer ruimte.
+  - Filamentkaart: tabbladen passen altijd (iconen weg als het krap is); de kaart schoof bij het
+    tabblad Notities opzij, dat is opgelost. Naam over twee regels, statistiektegels breken af in plaats
+    van af te kappen, slicerprofiel boven de knoppen op een smalle kaart, lange tag-UID's binnen beeld.
+  - Voetbalk van dialogen: knoppen gaan naar een tweede regel in plaats van buiten beeld.
+  - Grotere tikdoelen: nozzlechips, Ringen/Filter, uitklappers, links in het logboek, tag ontkoppelen.
+  - Bovenbalk: bij krappe ruimte toont Nieuw alleen het plusteken, zodat het zoekveld breed blijft.
+  - QR-labelpagina: geen horizontaal scrollen meer op de telefoon.
+- Nieuwe browsertest `audit.e2e.js`: opent elk scherm in vier combinaties en meldt afgekapte waarden,
+  te smalle datumvakken, scheve rijen, overlap, te kleine knoppen en alles wat buiten beeld valt.
+- Android-app 0.3.2.
+
 ## 1.22.1 — 2026-12-12
 - **Telefoon:** knop **Nieuw** staat weer op de hoofdpagina (rechts naast het zoekveld), niet alleen in Meer.
 - **Formulier:** invoervakken naast elkaar staan op één lijn, ook als een label over twee regels loopt

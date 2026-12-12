@@ -2523,3 +2523,58 @@ gebruiker in 0.3.0: filament aanmaken en foto maken werken. Wegen, NFC, back-up 
 
 ### Next step
 Verder testen op de telefoon: spool wegen, NFC-scan, back-up maken en opslaan, server-back-up terugzetten.
+
+## Onderdeel 23 — Ontwerp-audit alle schermen (v1.22.2, app 0.3.2)
+
+### The goal
+Alle schermen en dialogen controleren op de telefoon, ook met grote systeemletters (zoals de telefoon
+van de gebruiker), en het ontwerp verbeteren waar het nodig is.
+
+### Where things stand
+Klaar. De audit (`tests/e2e/audit.e2e.js`) opent 23 schermen in 4 combinaties (360/412 px, 100/135%
+tekst, donker thema) en komt nu op 0 meldingen uit. Alle browsertests en pytest (290) slagen.
+
+### Files involved
+- `app/static/style.css` (alle ontwerpwijzigingen), `app/labels.py` en
+  `mobile/shared/.../model/LabelAssets.kt` (zelfde CSS voor de labelpagina, server en app)
+- `tests/e2e/audit.e2e.js` (nieuw), `tests/e2e/mobile.e2e.js`, `scripts/e2e.sh`
+- `app/__init__.py`, `mobile/app/build.gradle.kts`, `CHANGELOG.md`
+
+### What changed
+- **Eerste ronde: 18 van 23 schermen met meldingen.** De belangrijkste problemen:
+  - Formulieren: vakken naast elkaar stonden scheef, zodra een label of hint (bv. onder ID) een andere
+    hoogte had. De oplossing uit onderdeel 22 (`margin-top: auto`) maakte dat bij hints zelfs erger.
+    Nu staan label, vak, hint en fout elk in een eigen rij van het raster (subgrid). Op de telefoon kiest
+    het raster `auto-fit` met minimaal 8rem per kolom. Met grote letters op een smal scherm wordt dat één
+    kolom. Datumvelden krijgen altijd een eigen rij (`:has(input[type=date])`).
+  - Variant-dialoog: "Retractiesnelheid" liep over het label ernaast. Lange woorden breken nu af
+    (`overflow-wrap: anywhere`, `hyphens: auto`).
+  - Kaart: het derde tabblad viel buiten beeld. Bij het kiezen ervan schoof de hele kaart opzij, want
+    `overflow-y: auto` maakte de kaart ook horizontaal scrollbaar. Nu `overflow-x: hidden` en een
+    container query die de tab-iconen weghaalt als het krap is.
+  - Statistiektegels kapten labels af met "…": ze breken nu af. Het slicerprofiel brak per letter af
+    (te smal naast de knoppen) en staat nu erboven.
+  - Voetbalk (Voorraad: "Lijst als CSV", Spool wijzigen: "Verwijderen") viel links buiten beeld. Nu
+    `flex-wrap`.
+  - Tikdoelen onder 32 px: nozzlechips, segmentknoppen, `summary`, logboeklinks, tag-kruisje.
+  - Labelpagina: het adresveld (19rem) liet de pagina horizontaal scrollen.
+- **Audit-regels**, zodat een melding iets betekent:
+  - Vrije tekst (naam, winkel) mag in het vak scrollen. Korte waarden (getal, datum, kleurcode, ID)
+    moeten passen.
+  - De datumbreedte wordt gemeten in het lettertype van het vak.
+  - Een keuzelijst over de volle breedte met een lange optie is toegestaan.
+  - Vaste balken (onderbalk, voetbalk) over gescrolde inhoud tellen niet als overlap.
+- Desktop gecontroleerd met screenshots: gelijk, en de hint onder ID duwt Merk niet meer omlaag.
+
+### What failed + why
+- `mobile.e2e.js` verwachtte bij 135% twee kolommen. Op 412 px wordt dat nu bewust één kolom. De test
+  accepteert nu "op één lijn" of "netjes onder elkaar".
+- De audit opende eerst "Nieuw" en "In printer" niet:
+  - Nieuw: de knop lag onder het open kaartblad, nu wordt hij via JS aangeklikt.
+  - In printer: de eerste spool zat al in een printer, nu gebruikt de audit de tweede spool.
+- Grote systeemletters van Android (WebView-tekstzoom) zijn in Playwright niet exact na te bootsen.
+  `font-size` op `<html>` (135%) benadert het, omdat alle tekst in rem staat. Alleen de SVG-teksten
+  van wiel en grafieken staan in px.
+
+### Next step
+APK 0.3.2 op de telefoon controleren, en verder testen: wegen, NFC, back-up en terugzetten.

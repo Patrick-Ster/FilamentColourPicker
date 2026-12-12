@@ -24,9 +24,11 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   check('Nieuw opent het formulier', await visible('#editor[open]'));
   // Grote systeemletters (Android): labels lopen over twee regels, invoervakken blijven op één lijn.
   await page.evaluate(() => { document.documentElement.style.fontSize = '135%'; });
-  const tops = await page.evaluate(() => ['retraction_length', 'retraction_speed', 'dry_temp', 'dry_hours']
-    .map((n) => Math.round(document.querySelector(`#editor [name=${n}]`).getBoundingClientRect().top)));
-  check('formulier: vakken naast elkaar op één lijn', tops[0] === tops[1] && tops[2] === tops[3], tops.join(','));
+  // Naast elkaar op één lijn, of (als twee kolommen niet passen) netjes onder elkaar op dezelfde breedte.
+  const boxes = await page.evaluate(() => ['retraction_length', 'retraction_speed', 'dry_temp', 'dry_hours']
+    .map((n) => { const r = document.querySelector(`#editor [name=${n}]`).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left), Math.round(r.width)]; }));
+  const pairOk = (a, b) => a[0] === b[0] || (a[1] === b[1] && a[2] === b[2] && b[0] > a[0]);
+  check('formulier: vakken naast elkaar op één lijn of onder elkaar', pairOk(boxes[0], boxes[1]) && pairOk(boxes[2], boxes[3]), JSON.stringify(boxes));
   const cal = await page.evaluate(() => {
     const i = document.querySelector('#editor [name=calibrated_at]').getBoundingClientRect();
     const b = document.querySelector('#editor [data-act=today]').getBoundingClientRect();

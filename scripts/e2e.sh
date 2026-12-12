@@ -55,6 +55,7 @@ start; seed; run backup.e2e.js; stop
 start; seed; run labels.e2e.js; stop
 start; seed; run android.e2e.js; stop
 start; seed; run local.e2e.js; stop      # lokale modus van de app (FilamentLocal-brug)
+start; seed; run audit.e2e.js; stop      # ontwerp-audit telefoon (360/412 px, 100/135% tekst)
 
 echo "Screenshots: $SHOTS_DIR"
 [ "$FAILED" = 0 ] && echo "Alle browsertests geslaagd" || { echo "Er zijn browsertests mislukt"; exit 1; }

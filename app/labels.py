@@ -155,6 +155,12 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 /* Telefoon/tablet: voorbeeld verkleind zodat een heel vel past (afdrukken blijft op ware grootte). */
 @media screen and (max-width: 860px) { .sheets { zoom: .7; } }
 @media screen and (max-width: 600px) { .sheets { zoom: .42; padding: .5rem; } }
+@media screen and (max-width: 600px) {
+  .controls form > label:not(.check) { flex: 1 1 100%; }
+  .controls form > label:not(.check) :is(select, input[type=url]) { width: 100%; }
+  .controls details summary { padding: .55rem 0; }
+  .controls button { min-height: 2.5rem; }
+}
 @media print {
   body { background: #fff; }
   .controls { display: none; }
