@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thuis draait de server meestal op http (http://192.168.x.x:8090). Android kan dat niet per
+     IP-bereik toestaan, dus onversleuteld verkeer mag; het externe adres hoort https te zijn. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

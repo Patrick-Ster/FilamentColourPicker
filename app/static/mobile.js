@@ -51,6 +51,7 @@ export class Mobile {
       this.sheet.close();
       if (act === "install") this.pwa.install();
       else if (act === "update") this.pwa.update();
+      else if (act === "appServer") window.FilamentAndroid?.openSettings();
       else this.actions[act]?.();
     });
     this.hideOnScroll();
@@ -97,7 +98,12 @@ export class Mobile {
     const item = (act, ic, label, sub = "") =>
       `<button type="button" class="more-item" data-act="${act}">${icon(ic)}<span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`;
     let app = "";
-    if (this.pwa.waiting) app = item("update", "refresh-cw", "Bijwerken", "Er staat een nieuwe versie klaar");
+    // In de Android-app: geen installeeradvies, wel het serveradres van de app.
+    if (window.FilamentAndroid) {
+      app = (this.pwa.waiting ? item("update", "refresh-cw", "Bijwerken", "Er staat een nieuwe versie klaar") : "") +
+        item("appServer", "smartphone", "Serveradres van de app", "Thuis- en extern adres wijzigen");
+    }
+    else if (this.pwa.waiting) app = item("update", "refresh-cw", "Bijwerken", "Er staat een nieuwe versie klaar");
     else if (this.pwa.canInstall) app = item("install", "download-cloud", "App installeren", "Op je beginscherm, zonder adresbalk");
     else if (this.pwa.iosHint) app = `<p class="more-hint">${icon("smartphone")}<span>Installeren op iPhone/iPad: tik in Safari op <strong>Deel</strong> en kies <strong>Zet op beginscherm</strong>.</span></p>`;
     else if (!this.pwa.supported && !this.pwa.standalone) app = `<p class="more-hint">${icon("smartphone")}<span>Installeren en offline werken kan alleen via <strong>https</strong> (bv. je cloudflared-adres) of localhost.</span></p>`;

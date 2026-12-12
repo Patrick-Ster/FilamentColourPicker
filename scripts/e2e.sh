@@ -48,6 +48,7 @@ start; seed; run today.e2e.js; stop
 start; seed; run jobs.e2e.js; stop
 start; seed; run backup.e2e.js; stop
 start; seed; run labels.e2e.js; stop
+start; seed; run android.e2e.js; stop
 
 echo "Screenshots: $SHOTS_DIR"
 [ "$FAILED" = 0 ] && echo "Alle browsertests geslaagd" || { echo "Er zijn browsertests mislukt"; exit 1; }

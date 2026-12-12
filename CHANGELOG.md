@@ -2,6 +2,14 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.20.0 — 2026-12-12
+- **Android-app (eerste versie, map `android/`):** native schil om de webapp met een eigen verbindscherm
+  (thuisadres + extern adres, zoeken in het wifi-netwerk), NFC via de telefoon (ook Bambu-spooltags,
+  als de telefoon MIFARE Classic kan lezen), afdrukken via het Android-printmenu, foto's maken of kiezen
+  voor uploads en downloads naar de map Downloads. De APK bouwt in GitHub Actions (release `android-latest`).
+- Webapp: `static/android.js` vult in de app Web NFC (`NDEFReader`) en `window.print()` aan met de native
+  app; in een gewone browser doet het niets. Menu Meer toont in de app "Serveradres van de app".
+
 ## 1.19.0 — 2026-12-11
 - **QR-labels:** printbare pagina (`/labels`) met per sample een QR-code naar `/f/F012`, ID, merk, type,
   kleur en optioneel kleurbolletje en temperaturen. A4-stickervellen met 24, 14 of 40 per vel (met "begin

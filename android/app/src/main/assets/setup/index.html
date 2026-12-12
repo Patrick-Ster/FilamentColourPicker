@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Verbinden · Filament-wiel</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<main>
+  <div class="logo" aria-hidden="true">
+    <span style="--x:26px;--y:0;--c:#d7263d"></span><span style="--x:48px;--y:10px;--c:#f2b632"></span>
+    <span style="--x:52px;--y:34px;--c:#3fa34d"></span><span style="--x:36px;--y:52px;--c:#1aa6a6"></span>
+    <span style="--x:12px;--y:50px;--c:#2f6fd1"></span><span style="--x:0;--y:28px;--c:#7a3fb0"></span>
+    <span style="--x:6px;--y:6px;--c:#cf3a8a"></span>
+  </div>
+
+  <section id="connecting" hidden>
+    <h1>Verbinden…</h1>
+    <p class="lead" id="connecting-text">Even kijken of je server thuis of via internet bereikbaar is.</p>
+    <div class="spinner" role="status" aria-label="Bezig met verbinden"></div>
+  </section>
+
+  <section id="offline" hidden>
+    <h1>Server niet bereikbaar</h1>
+    <p class="lead">Thuis en via internet kwam er geen antwoord.</p>
+    <pre class="error" id="offline-why"></pre>
+    <div class="row">
+      <button type="button" class="primary" id="retry">Opnieuw proberen</button>
+      <button type="button" id="edit">Adressen wijzigen</button>
+    </div>
+  </section>
+
+  <section id="form-view" hidden>
+    <h1>Verbind met je Filament-wiel</h1>
+    <p class="lead">De app praat met je eigen server. Thuis gaat dat direct via het netwerk, onderweg via je externe adres (cloudflared).</p>
+
+    <div class="card" id="found-card">
+      <div class="card-title">Gevonden op dit netwerk</div>
+      <div id="found"><p class="muted" id="found-state">Zoeken…</p></div>
+    </div>
+
+    <form id="form" novalidate>
+      <label for="local">Thuisadres</label>
+      <input id="local" name="local" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.20:8090">
+      <p class="hint">Het adres in je eigen netwerk. Zonder poort neemt de app 8090.</p>
+      <p class="result" id="local-result" aria-live="polite"></p>
+
+      <label for="remote">Extern adres</label>
+      <input id="remote" name="remote" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://filament.voorbeeld.nl">
+      <p class="hint">PUBLIC_URL of je cloudflared-adres. Onderweg log je daar één keer in.</p>
+      <p class="result" id="remote-result" aria-live="polite"></p>
+
+      <p class="error" id="form-error" aria-live="assertive"></p>
+      <button type="submit" class="primary" id="save">Verbinden</button>
+      <button type="button" id="cancel" hidden>Annuleren</button>
+    </form>
+  </section>
+
+  <p class="version" id="version"></p>
+</main>
+<script src="setup.js"></script>
+</body>
+</html>

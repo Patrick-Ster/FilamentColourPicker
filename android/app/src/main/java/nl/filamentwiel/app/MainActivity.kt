@@ -1,0 +1,425 @@
+package nl.filamentwiel.app
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
+import androidx.core.content.FileProvider
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.concurrent.thread
+
+/**
+ * Eén scherm: een WebView met de webapp van de eigen server. Het verbindscherm (assets/setup)
+ * draait in dezelfde WebView. Wat een WebView zelf niet kan, doet deze activity:
+ * NFC (via app/static/android.js), afdrukken, foto's kiezen of maken, downloads en de terugknop.
+ */
+class MainActivity : Activity() {
+    private lateinit var root: FrameLayout
+    private lateinit var web: WebView
+    private lateinit var config: ServerConfig
+    private lateinit var nfc: NfcReader
+
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var cameraUri: Uri? = null
+    private var dark = false
+
+    /** Origin van de pagina die nu open is; de bruggen werken alleen voor de eigen server of het verbindscherm. */
+    @Volatile private var pageUrl: String = ""
+
+    private val setupUrl = "file:///android_asset/setup/index.html"
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        config = ServerConfig(this)
+        dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+        web = WebView(this)
+        root = FrameLayout(this).apply { addView(web, FrameLayout.LayoutParams(-1, -1)) }
+        setContentView(root)
+        edgeToEdge()
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false) // target=_blank en window.open openen in dezelfde WebView
+            allowFileAccess = false
+            allowContentAccess = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            mediaPlaybackRequiresUserGesture = true
+            userAgentString = "$userAgentString FilamentWielApp/${BuildConfig.VERSION_NAME}"
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+
+        web.addJavascriptInterface(AppBridge(), "FilamentAndroid")
+        web.addJavascriptInterface(SetupBridge(), "FilamentSetup")
+        web.webViewClient = Client()
+        web.webChromeClient = Chrome()
+        web.setDownloadListener { url, userAgent, disposition, mime, _ -> download(url, userAgent, disposition, mime) }
+
+        nfc = NfcReader(this,
+            onTag = { tag -> runOnUiThread { js("window.__filamentNfcTag && window.__filamentNfcTag($tag)", serverOnly = true) } },
+            onWritten = { id, err -> runOnUiThread { js("window.__filamentNfcWritten && window.__filamentNfcWritten($id, ${JSONObject.quote(err ?: "")} || null)", serverOnly = true) } },
+        )
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
+        }
+
+        if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) return
+        if (config.isEmpty) showSetup() else connect()
+    }
+
+    // ---------- verbinden ----------
+
+    private fun showSetup(mode: String = "form", error: String? = null) {
+        val q = StringBuilder("?mode=").append(Uri.encode(mode))
+        if (error != null) q.append("&error=").append(Uri.encode(error))
+        web.loadUrl(setupUrl + q)
+    }
+
+    private fun connect() {
+        showSetup("connecting")
+        thread(name = "connect") {
+            val (ok, tried) = config.pick()
+            runOnUiThread {
+                if (ok != null) {
+                    config.last = ok.url
+                    web.clearHistory()
+                    web.loadUrl(ok.url + "/")
+                } else {
+                    val why = tried.joinToString("\n") { "${it.url}: ${it.error}" }.ifEmpty { "Geen adres ingesteld" }
+                    showSetup("offline", why)
+                }
+            }
+        }
+    }
+
+    private fun isServerPage(url: String = pageUrl): Boolean = ServerConfig.originOf(url)?.let { it in config.origins() } == true
+    private fun isSetupPage(url: String = pageUrl): Boolean = url.startsWith(setupUrl)
+
+    private fun js(code: String, serverOnly: Boolean = false, setupOnly: Boolean = false) {
+        if (serverOnly && !isServerPage()) return
+        if (setupOnly && !isSetupPage()) return
+        web.evaluateJavascript(code, null)
+    }
+
+    // ---------- systeembalken ----------
+
+    private fun edgeToEdge() {
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val ime = insets.getInsets(WindowInsets.Type.ime())
+                v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            insets
+        }
+        applyTheme(dark)
+    }
+
+    /** Kleur achter de systeembalken en lichte/donkere iconen, gelijk aan het thema van de webapp. */
+    private fun applyTheme(isDark: Boolean) {
+        dark = isDark
+        root.setBackgroundColor(if (isDark) 0xFF0E0E10.toInt() else 0xFFF3F2EE.toInt())
+        web.setBackgroundColor(if (isDark) 0xFF0E0E10.toInt() else 0xFFF3F2EE.toInt())
+        if (Build.VERSION.SDK_INT >= 30) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (isDark) 0 else mask, mask)
+        } else {
+            @Suppress("DEPRECATION")
+            var flags = window.decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            flags = if (isDark) flags and light.inv() else flags or light
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = flags
+        }
+    }
+
+    // ---------- levenscyclus ----------
+
+    override fun onResume() {
+        super.onResume()
+        web.onResume()
+        nfc.enable()
+    }
+
+    override fun onPause() {
+        nfc.disable()
+        web.onPause()
+        CookieManager.getInstance().flush()
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
+    }
+
+    // ---------- terug ----------
+
+    @Deprecated("Alleen voor Android 12 en ouder; nieuwer gaat via OnBackInvokedDispatcher")
+    override fun onBackPressed() = goBack()
+
+    /** Eerst een open dialoog of menu van de webapp sluiten, dan een pagina terug, dan de app uit. */
+    private fun goBack() {
+        if (!isServerPage()) {
+            if (isSetupPage() && !config.isEmpty && web.canGoBack()) web.goBack() else finish()
+            return
+        }
+        web.evaluateJavascript(
+            "(function(){var d=document.querySelectorAll('dialog[open]');if(d.length){d[d.length-1].close();return 1}return 0})()"
+        ) { closed ->
+            if (closed == "1") return@evaluateJavascript
+            if (web.canGoBack()) web.goBack() else finish()
+        }
+    }
+
+    // ---------- WebView ----------
+
+    private inner class Client : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val uri = request.url
+            val url = uri.toString()
+            return when (uri.scheme) {
+                "http", "https" -> {
+                    if (isServerPage(url)) false
+                    else { openExternal(Intent(Intent.ACTION_VIEW, uri)); true }
+                }
+                "file" -> !url.startsWith(setupUrl)
+                "intent" -> {
+                    try { openExternal(Intent.parseUri(url, Intent.URI_INTENT_SCHEME).addCategory(Intent.CATEGORY_BROWSABLE)) } catch (e: Exception) { toast("Deze link kan niet worden geopend") }
+                    true
+                }
+                else -> { openExternal(Intent(Intent.ACTION_VIEW, uri)); true } // slicer://, mailto:, tel: …
+            }
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+            pageUrl = url
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame || !isServerPage(request.url.toString())) return
+            showSetup("offline", "${ServerConfig.originOf(request.url.toString())}: ${error.description}")
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            fileCallback?.onReceiveValue(null)
+            fileCallback = callback
+            val accept = params.acceptTypes.filter { it.isNotBlank() }
+            val images = accept.isNotEmpty() && accept.all { it.startsWith("image/") }
+            val camera = if (images) cameraIntent() else null
+            val intent = if (params.isCaptureEnabled && camera != null) {
+                camera
+            } else {
+                val pick = params.createIntent().addCategory(Intent.CATEGORY_OPENABLE)
+                if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                Intent.createChooser(pick, params.title ?: "Bestand kiezen").apply {
+                    if (camera != null) putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
+                }
+            }
+            return try {
+                startActivityForResult(intent, REQ_FILE)
+                true
+            } catch (e: ActivityNotFoundException) {
+                fileCallback = null
+                toast("Geen app gevonden om een bestand te kiezen")
+                false
+            }
+        }
+
+        override fun onPermissionRequest(request: PermissionRequest) = request.deny() // camera/microfoon: niet gebruikt
+    }
+
+    private fun cameraIntent(): Intent? {
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if (intent.resolveActivity(packageManager) == null) return null
+        val dir = File(cacheDir, "camera").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // vorige foto's: al geüpload of afgebroken
+        val file = File(dir, "foto-${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        cameraUri = uri
+        return intent.putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    @Deprecated("startActivityForResult is genoeg: de app heeft geen androidx.activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_FILE) return
+        val cb = fileCallback ?: return
+        fileCallback = null
+        if (resultCode != RESULT_OK) { cb.onReceiveValue(null); return }
+        val picked = mutableListOf<Uri>()
+        data?.clipData?.let { clip -> for (i in 0 until clip.itemCount) picked += clip.getItemAt(i).uri }
+        data?.data?.let { if (it !in picked) picked += it }
+        if (picked.isEmpty()) cameraUri?.let { picked += it } // foto gemaakt: staat in het EXTRA_OUTPUT-bestand
+        cb.onReceiveValue(if (picked.isEmpty()) null else picked.toTypedArray())
+    }
+
+    private fun download(url: String, userAgent: String, disposition: String?, mime: String?) {
+        if (!url.startsWith("http")) { toast("Dit bestand kan de app niet downloaden"); return }
+        val name = URLUtil.guessFileName(url, disposition, mime)
+        try {
+            val req = DownloadManager.Request(Uri.parse(url))
+                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
+                .addRequestHeader("User-Agent", userAgent)
+                .setMimeType(mime)
+                .setTitle(name)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            if (Build.VERSION.SDK_INT >= 29) req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            else req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
+            getSystemService(DownloadManager::class.java)?.enqueue(req) ?: throw IllegalStateException("geen downloadbeheer")
+            toast("Downloaden: $name")
+        } catch (e: Exception) {
+            toast("Downloaden mislukt: ${e.message}")
+        }
+    }
+
+    private fun openExternal(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            toast("Geen app gevonden die deze link opent")
+        }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+
+    // ---------- bruggen naar JavaScript ----------
+
+    /** window.FilamentAndroid: alleen op pagina's van de eigen server (zie app/static/android.js). */
+    private inner class AppBridge {
+        private fun allowed() = isServerPage()
+
+        @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface fun nfcState(): String = if (allowed()) nfc.state() else "none"
+
+        @JavascriptInterface fun openNfcSettings() {
+            if (allowed()) runOnUiThread { openExternal(Intent(Settings.ACTION_NFC_SETTINGS)) }
+        }
+
+        @JavascriptInterface fun writeUrl(id: Int, url: String) {
+            if (allowed()) nfc.requestWrite(id, url)
+        }
+
+        @JavascriptInterface fun cancelWrite(id: Int) = nfc.cancelWrite(id)
+
+        @JavascriptInterface fun print(title: String) {
+            if (!allowed()) return
+            runOnUiThread {
+                val pm = getSystemService(PrintManager::class.java) ?: return@runOnUiThread
+                pm.print(title, web.createPrintDocumentAdapter(title), PrintAttributes.Builder().build())
+            }
+        }
+
+        @JavascriptInterface fun setDark(isDark: Boolean) {
+            if (allowed()) runOnUiThread { applyTheme(isDark) }
+        }
+
+        @JavascriptInterface fun openSettings() {
+            if (allowed()) runOnUiThread { showSetup("form") }
+        }
+    }
+
+    /** window.FilamentSetup: alleen op het verbindscherm uit de app zelf (assets/setup). */
+    private inner class SetupBridge {
+        private fun allowed() = isSetupPage()
+
+        @JavascriptInterface fun config(): String {
+            if (!allowed()) return "{}"
+            return JSONObject().put("local", config.local).put("remote", config.remote).put("last", config.last)
+                .put("app", BuildConfig.VERSION_NAME).toString()
+        }
+
+        @JavascriptInterface fun normalize(raw: String): String = ServerConfig.normalize(raw) ?: ""
+
+        @JavascriptInterface fun test(id: Int, url: String) {
+            if (!allowed()) return
+            thread(name = "test") {
+                val h = ServerConfig.health(url, 4000, 8000)
+                runOnUiThread { js("window.__setupTested($id, ${h.toJson()})", setupOnly = true) }
+            }
+        }
+
+        @JavascriptInterface fun discover(id: Int) {
+            if (!allowed()) return
+            thread(name = "discover") {
+                val found = ServerConfig.discover(this@MainActivity)
+                val list = JSONArray(found.map { it.toJson() })
+                runOnUiThread { js("window.__setupFound($id, $list)", setupOnly = true) }
+            }
+        }
+
+        @JavascriptInterface fun save(local: String, remote: String) {
+            if (!allowed()) return
+            config.local = ServerConfig.normalize(local)
+            config.remote = ServerConfig.normalize(remote)
+            runOnUiThread { if (config.isEmpty) showSetup("form", "Vul minstens één adres in") else connect() }
+        }
+
+        @JavascriptInterface fun retry() {
+            if (allowed()) runOnUiThread { if (config.isEmpty) showSetup("form") else connect() }
+        }
+
+        @JavascriptInterface fun hasConfig(): Boolean = allowed() && !config.isEmpty
+    }
+
+    companion object {
+        private const val REQ_FILE = 1
+    }
+}
