@@ -118,7 +118,8 @@ object Filaments {
 /** Samenvatting van de voorraad per filament (spools.Stock). */
 object Stock {
     fun of(state: String = "unknown", spools: Long = 0, remaining: Long = 0, dry: Long = 0, value: Double? = null) =
-        linkedMapOf<String, Any?>("state" to state, "spools" to spools, "remaining" to remaining, "dry" to dry, "value" to value)
+        linkedMapOf<String, Any?>("state" to state, "spools" to spools, "remaining" to remaining, "dry" to dry, "value" to value,
+            "days_left" to null, "per_week" to null)
 
     fun empty() = of()
 }

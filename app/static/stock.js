@@ -15,6 +15,16 @@ export function parseEuro(v) {
   return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
 }
 const STATUS = { sealed: "dicht", open: "open", empty: "op" };
+// Voorspelling uit de API (stock.days_left): "op over ~5 weken". short: "~5 wk" voor smalle lijsten.
+export function leftText(days, { short = false } = {}) {
+  if (days == null) return "";
+  if (days < 1) return short ? "< 1 dag" : "binnen een dag op";
+  if (days < 14) return short ? `~${days} d` : `op over ~${days} dag${days === 1 ? "" : "en"}`;
+  if (days < 61) { const w = Math.round(days / 7); return short ? `~${w} wk` : `op over ~${w} weken`; }
+  if (days < 365) { const m = Math.round(days / 30.4); return short ? `~${m} mnd` : `op over ~${m} maanden`; }
+  return short ? "> 1 jaar" : "voorraad voor meer dan een jaar";
+}
+
 export const STOCK_LABEL = { ok: "op voorraad", low: "bijna op", empty: "op", unknown: "" };
 
 function shortDate(iso) {
@@ -87,6 +97,7 @@ export class Stock {
         ${f.stock.dry ? `<span class="badge dry-badge" title="Open spool ligt langer dan de droogtermijn voor dit materiaal">${icon("droplets")}moet drogen</span>` : ""}
         <button type="button" class="btn small" data-sp="add">${icon("plus")}Spool</button>
       </div>
+      ${f.stock.days_left != null ? `<p class="forecast${f.stock.days_left <= 14 ? " soon" : ""}" title="Gemiddeld verbruik van de laatste 90 dagen">${icon("hourglass")}<span>${leftText(f.stock.days_left)[0].toUpperCase() + leftText(f.stock.days_left).slice(1)} · ~${grams(f.stock.per_week)} per week</span></p>` : ""}
       ${list.length ? "" : `<p class="hint-text">Nog niet bijgehouden. Voeg een spool toe en weeg hem af en toe.</p>`}
       ${active.length ? `<ul class="spools">${active.map((s) => this.spoolItem(s)).join("")}</ul>` : ""}
       ${!active.length && empty.length ? `<p class="hint-text">Alle spools zijn op.</p>` : ""}
@@ -449,7 +460,7 @@ export class Stock {
               <span class="swatch" style="${esc(ballStyle(f))}"></span>
               <span class="rid">${f.id}</span>
               <span class="rname">${esc(f.brand)} ${esc(f.material)} ${esc(f.color_name)}</span>
-              <span class="stock-g ${f.stock.state}">${f.stock.state === "empty" ? "op" : grams(f.stock.remaining)}${f.stock.spools > 1 ? ` <small>(${f.stock.spools})</small>` : ""}</span>
+              <span class="stock-g ${f.stock.state}">${f.stock.state === "empty" ? "op" : grams(f.stock.remaining)}${f.stock.spools > 1 ? ` <small>(${f.stock.spools})</small>` : ""}${f.stock.days_left != null ? `<small class="stock-left${f.stock.days_left <= 14 ? " soon" : ""}" title="${leftText(f.stock.days_left)} (verbruik laatste 90 dagen)">${leftText(f.stock.days_left, { short: true })}</small>` : ""}</span>
               <span class="bar ${f.stock.state === "ok" ? "" : f.stock.state}"><span style="width:${Math.min(100, Math.round(f.stock.remaining / 10))}%"></span></span>
             </button></li>`).join("")}</ul>` : `<p>Nog geen voorraad bijgehouden. Kies een filament en klik bij Voorraad op <strong>+ Spool</strong>.</p>`}
         </div>

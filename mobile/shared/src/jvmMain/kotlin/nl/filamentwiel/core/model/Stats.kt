@@ -97,11 +97,16 @@ object Stats {
         val out = mutableListOf<LinkedHashMap<String, Any?>>()
         for (r in db.query("SELECT id, brand, material, color_name, color_hex FROM filaments WHERE archived = 0")) {
             val st = stock[r.string("id")] ?: continue
-            if (st["state"] == "low" || st["state"] == "empty") out += linkedMapOf(
+            var state = st["state"] as String
+            val days = st["days_left"] as Long?
+            if (state == "ok" && days != null && days <= Forecast.SOON_DAYS) state = "soon"
+            if (state == "low" || state == "empty" || state == "soon") out += linkedMapOf(
                 "filament_id" to r.string("id"), "name" to "${r.string("brand")} ${r.string("material")} ${r.string("color_name")}",
-                "color_hex" to r.string("color_hex"), "state" to st["state"], "remaining" to st["remaining"], "spools" to st["spools"])
+                "color_hex" to r.string("color_hex"), "state" to state, "remaining" to st["remaining"], "spools" to st["spools"],
+                "days_left" to days)
         }
-        return out.sortedWith(compareBy({ it["state"] != "empty" }, { it["remaining"] as Long }, { it["filament_id"] as String }))
+        val rank = mapOf("empty" to 0, "low" to 1, "soon" to 2)
+        return out.sortedWith(compareBy({ rank[it["state"]] }, { it["remaining"] as Long }, { it["filament_id"] as String }))
     }
 
     fun recentUsage(db: Sql, nowUtc: java.time.OffsetDateTime): List<Map<String, Any?>> {

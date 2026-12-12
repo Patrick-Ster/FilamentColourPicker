@@ -1086,3 +1086,10 @@ details > summary { padding-block: .55rem; }
 @media (max-width: 600px) {
   .dry-table { grid-template-columns: minmax(4.5rem, 1fr) minmax(4.5rem, 5.5rem) auto auto; }
 }
+
+/* ---------- voorspelling (op over ~N weken) ---------- */
+.forecast { display: flex; align-items: center; gap: .4rem; margin: .1rem 0 .6rem; font-size: .84rem; color: var(--fg-2); }
+.forecast .i { flex: none; color: var(--muted); }
+.forecast.soon, .forecast.soon .i { color: var(--warn-fg); font-weight: 550; }
+.stock-left { display: block; font-size: .72rem; font-weight: 500; color: var(--muted); }
+.stock-left.soon { color: var(--warn-fg); }

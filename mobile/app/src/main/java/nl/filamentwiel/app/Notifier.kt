@@ -105,8 +105,16 @@ object Notifier {
         val req = l.id.hashCode() and 0xFFFF
         val b = base(context, CH_STOCK)
             .setSubText("Voorraad")
-            .setContentTitle("${l.id} ${l.name} ${if (l.empty) "is op" else "is bijna op"}")
-            .setContentText(if (l.empty) "Geen voorraad meer." else "Nog ${Today.grams(l.remaining)}.")
+            .setContentTitle("${l.id} ${l.name} ${when {
+                l.empty -> "is op"
+                l.state == "soon" -> "is binnenkort op"
+                else -> "is bijna op"
+            }}")
+            .setContentText(when {
+                l.empty -> "Geen voorraad meer."
+                l.daysLeft != null -> "Nog ${Today.grams(l.remaining)}, bij je huidige verbruik ${Today.leftText(l.daysLeft)} op."
+                else -> "Nog ${Today.grams(l.remaining)}."
+            })
             .setAutoCancel(true)
             .setGroup(CH_STOCK)
             .setContentIntent(open(context, null, "/f/${android.net.Uri.encode(l.id)}", 20000 + req))

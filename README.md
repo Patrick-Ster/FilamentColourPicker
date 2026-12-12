@@ -196,6 +196,11 @@ Per filament houd je één of meer spools bij. Het restant bepaal je met een keu
 - **▤ Voorraad** (topbalk): lijst van alle bijgehouden filamenten, op en bijna op bovenaan. Klik om te
   openen; **Lijst als CSV** geeft een boodschappenlijst voor Excel.
 - Filamenten zonder spools tellen als "niet bijgehouden": niet gedimd, niet in de lijst.
+- **Voorspelling**: na minstens twee keer verbruik (samen 20 g of meer) staat op de kaart *Op over ~5
+  weken · ~70 g per week*. Gerekend met het verbruik van de laatste 90 dagen, verdeeld over de dagen
+  sinds het eerste verbruik in die periode (minstens 14). Is een filament bij dat tempo binnen twee weken
+  op, dan staat het bij **Vandaag** al als *binnenkort op*, ook als het nog niet onder de grens "bijna op" zit.
+- Verwijderen van een spool of filament kun je 7 seconden lang **ongedaan maken** via de melding onderin.
 
 ### Vandaag
 Knop **Vandaag** in de topbalk (telefoon: **Meer → Vandaag**, of lang drukken op het app-icoon). Eén

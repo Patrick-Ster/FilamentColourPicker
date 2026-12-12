@@ -13,13 +13,14 @@ from __future__ import annotations
 import datetime as dt
 from typing import Optional
 
-from . import spools
+from . import forecast, spools
 
 RECENT_HOURS = 48
 RECENT_MAX = 50
 
 
 def low_stock(conn, low: int, dry_days: Optional[dict] = None) -> list[dict]:
+    """Op, bijna op, en (state "soon") genoeg voorraad maar bij dit verbruik binnen SOON_DAYS dagen op."""
     stock = spools.stock_map(conn, low, dry_days=dry_days)
     rows = conn.execute(
         "SELECT id, brand, material, color_name, color_hex FROM filaments WHERE archived = 0"
@@ -27,13 +28,20 @@ def low_stock(conn, low: int, dry_days: Optional[dict] = None) -> list[dict]:
     out = []
     for r in rows:
         st = stock.get(r["id"])
-        if st and st.state in ("low", "empty"):
+        if not st:
+            continue
+        state = st.state
+        if state == "ok" and st.days_left is not None and st.days_left <= forecast.SOON_DAYS:
+            state = "soon"
+        if state in ("low", "empty", "soon"):
             out.append({
                 "filament_id": r["id"], "name": f'{r["brand"]} {r["material"]} {r["color_name"]}',
-                "color_hex": r["color_hex"], "state": st.state, "remaining": st.remaining, "spools": st.spools,
+                "color_hex": r["color_hex"], "state": state, "remaining": st.remaining, "spools": st.spools,
+                "days_left": st.days_left,
             })
-    # op eerst, dan minst over; gelijke stand op ID
-    out.sort(key=lambda x: (x["state"] != "empty", x["remaining"], x["filament_id"]))
+    # op eerst, dan bijna op, dan binnenkort op; daarbinnen minst over; gelijke stand op ID
+    rank = {"empty": 0, "low": 1, "soon": 2}
+    out.sort(key=lambda x: (rank[x["state"]], x["remaining"], x["filament_id"]))
     return out
 
 

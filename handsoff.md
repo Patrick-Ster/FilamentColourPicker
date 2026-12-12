@@ -2654,3 +2654,42 @@ variant verwijderen, printopdracht verwijderen en back-up verwijderen houden hun
 
 ### Next step
 Onderdeel 26: voorspelling "op over ~N weken".
+
+## Onderdeel 26 — Voorspelling "op over ~N weken" (v1.23.0)
+
+### The goal
+Zien wanneer een filament op is, zodat je op tijd bestelt, in plaats van pas bij "bijna op".
+
+### Where things stand
+Klaar in server, Kotlin-API, webapp en Android-melding. In de widget alleen indirect (een filament dat
+binnenkort op is telt mee in "N bijna op of op").
+
+### Files involved
+- `app/forecast.py` (nieuw), `app/spools.py`, `app/today.py`
+- `mobile/shared/.../model/Forecast.kt` (nieuw), `model/Filaments.kt`, `model/Spools.kt`, `model/Stats.kt`
+- `mobile/app/.../Today.kt`, `Notifier.kt`, `mobile/app/src/test/.../TodayTest.kt`
+- `app/static/stock.js`, `today.js`, `style.css`, `icons.svg` (zandloper)
+- `tests/test_forecast.py` (nieuw), `tests/test_spools.py`, `tests/e2e/forecast.e2e.js` (nieuw), `scripts/e2e.sh`
+- `README.md`, `CHANGELOG.md`
+
+### What changed
+- Tempo = gram (grams > 0) in de laatste 90 dagen / max(14, dagen sinds het eerste verbruik in die 90 dagen).
+  Alleen met ≥ 2 regels en ≥ 20 g. Weging-verschillen tellen mee (die staan ook in `usage`).
+- `Stock` heeft `days_left` (max 3650) en `per_week`, alleen bij state ok/low.
+- `/api/today` → `low`: ook state `soon` (ok, maar `days_left` ≤ 14), volgorde op → bijna op → binnenkort op;
+  elk item heeft `days_left`.
+- Webapp: regel met zandloper op de kaart (oranje bij ≤ 14 dagen), korte notatie (`~6 wk`) in het
+  voorraadoverzicht, "binnenkort op" bij Vandaag.
+- Android: `Today.Low.daysLeft`, melding "is binnenkort op · bij je huidige verbruik over ~10 dagen op";
+  van binnenkort op naar bijna op geeft een nieuwe melding.
+- Tests: 6 pytest-gevallen (ook tegen Kotlin groen), 1 Kotlin-unittest, browsertest 7 controles (Python en Kotlin).
+
+### What failed + why
+- Bestaande tests vergeleken de stock-dict exact; aangevuld met de twee nieuwe velden.
+- Kotlin-pariteit leek eerst te falen: `pkill -f "a\|b"` doodde de oude testserver niet (in ERE is `\|`
+  geen "of"), dus de tests liepen tegen de oude build. Na `pkill -f DevServer` groen.
+- Datumgrens: `created_at` is UTC, "vandaag" is lokale tijd. Rond middernacht kan de spanne één dag
+  verschillen; dat maakt de voorspelling hooguit een paar procent anders.
+
+### Next step
+Onderdeel 27: SpoolmanDB (merk/materiaal/kleur invullen, leeg spoolgewicht).

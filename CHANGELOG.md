@@ -13,6 +13,11 @@ De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in 
   een knop *Ongedaan maken* (7 seconden). Daardoor geen bevestigingsvraag meer bij verwijderen. Het
   echte verwijderen gebeurt na die 7 seconden, of direct als je de pagina sluit of de app naar de
   achtergrond gaat; lukt dat laatste niet, dan bij de volgende start.
+- **Voorspelling "op over ~N weken"** op basis van het verbruik van de laatste 90 dagen (minstens twee
+  keer verbruik en 20 g; gerekend over minimaal 14 dagen). Op de filamentkaart (met gram per week), in
+  het voorraadoverzicht en bij Vandaag: filamenten die bij dit tempo binnen twee weken op zijn staan bij
+  *Bijna op of op* als *binnenkort op*. In de Android-app ook in de melding. API: `stock.days_left` en
+  `stock.per_week`; `/api/today` → `low[].days_left` en state `soon`.
 
 ## 1.22.2 — 2026-12-12
 - **Ontwerp-audit telefoon** (alle schermen, 360 en 412 px breed, normale en grote systeemletters):

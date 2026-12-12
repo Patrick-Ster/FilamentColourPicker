@@ -133,6 +133,14 @@ object Spools {
             out[r.string("filament_id")!!] = st
         }
         for ((f, n) in dueCounts(db, dryDays, fid, today)) out[f]?.set("dry", n)
+        for ((f, rate) in Forecast.rates(db, today, fid)) {
+            val st = out[f] ?: continue
+            if (st["state"] == "ok" || st["state"] == "low") {
+                val (days, perWeek) = Forecast.estimate(st["remaining"] as Long, rate)
+                st["days_left"] = days
+                st["per_week"] = perWeek
+            }
+        }
         return out
     }
 

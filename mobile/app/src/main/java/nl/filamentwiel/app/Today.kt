@@ -36,8 +36,9 @@ object Today {
         val id: String,
         val name: String,
         val color: String?,
-        val state: String,      // low | empty
+        val state: String,      // low | empty | soon (genoeg, maar bij dit verbruik binnen twee weken op)
         val remaining: Double,  // gram
+        val daysLeft: Long? = null,  // voorspelling uit /api/today
     ) {
         val empty get() = state == "empty"
     }
@@ -90,6 +91,7 @@ object Today {
                 color = l.str("color_hex"),
                 state = l.str("state") ?: "low",
                 remaining = l.optDouble("remaining", 0.0).let { if (it.isNaN()) 0.0 else it },
+                daysLeft = if (l.has("days_left") && !l.isNull("days_left")) l.optLong("days_left") else null,
             )
         }
         return Snapshot(now, job, low, json.str("backup"))
@@ -104,7 +106,7 @@ object Today {
             val before = prev.low.associateBy { it.id }
             cur.low.filter { l ->
                 val b = before[l.id]
-                b == null || (l.empty && !b.empty)
+                b == null || (l.empty && !b.empty) || (l.state == "low" && b.state == "soon")
             }
         }
         val problem = cur.backup?.takeIf { it != prev?.backup }
@@ -119,6 +121,14 @@ object Today {
         cur.copy(doneJob = events.jobDone?.id ?: prev?.doneJob?.takeIf { it == cur.job?.id })
 
     // ---------- tekst ----------
+
+    /** "over ~10 dagen", "over ~3 weken" (zelfde afronding als leftText in stock.js). */
+    fun leftText(days: Long): String = when {
+        days < 1 -> "binnen een dag"
+        days < 14 -> "over ~$days dag${if (days == 1L) "" else "en"}"
+        days < 61 -> "over ~${Math.round(days / 7.0)} weken"
+        else -> "over ~${Math.round(days / 30.4)} maanden"
+    }
 
     /** "nog 1 u 12 min", "nog 8 min". */
     fun remainingText(ms: Long): String {
@@ -170,7 +180,7 @@ object Today {
         } ?: JSONObject.NULL)
         .put("low", JSONArray(s.low.map {
             JSONObject().put("id", it.id).put("name", it.name).put("color", it.color ?: JSONObject.NULL)
-                .put("state", it.state).put("remaining", it.remaining)
+                .put("state", it.state).put("remaining", it.remaining).put("daysLeft", it.daysLeft ?: JSONObject.NULL)
         }))
         .toString()
 
@@ -189,7 +199,8 @@ object Today {
                 },
                 low = (0 until low.length()).map { i ->
                     val l = low.getJSONObject(i)
-                    Low(l.optString("id"), l.optString("name"), l.str("color"), l.optString("state"), l.optDouble("remaining", 0.0))
+                    Low(l.optString("id"), l.optString("name"), l.str("color"), l.optString("state"), l.optDouble("remaining", 0.0),
+                        if (l.has("daysLeft") && !l.isNull("daysLeft")) l.optLong("daysLeft") else null)
                 },
                 backup = o.str("backup"),
                 doneJob = if (o.isNull("doneJob")) null else o.optLong("doneJob"),

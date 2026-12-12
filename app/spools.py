@@ -16,7 +16,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import drying
+from . import drying, forecast
 from .drying import DryState
 
 SpoolStatus = Literal["sealed", "open", "empty"]
@@ -193,6 +193,8 @@ class Stock(BaseModel):
     remaining: int = 0   # gram, opgeteld over die spools
     dry: int = 0         # open spools die gedroogd moeten worden
     value: Optional[float] = None  # € waarde van het restant (alleen spools met prijs); None = geen prijzen
+    days_left: Optional[int] = None  # voorspelling: dagen tot op bij het huidige verbruik (forecast.py)
+    per_week: Optional[int] = None   # gemiddeld verbruik in gram per week
 
 
 def today() -> str:
@@ -256,6 +258,10 @@ def stock_map(conn, low: int, fid: Optional[str] = None, dry_days: Optional[dict
     for fid_, n in due_counts(conn, dry_days, fid).items():
         if fid_ in out:
             out[fid_].dry = n
+    for fid_, rate in forecast.rates(conn, fid=fid).items():
+        st = out.get(fid_)
+        if st and st.state in ("ok", "low"):
+            st.days_left, st.per_week = forecast.estimate(st.remaining, rate)
     return out
 
 

@@ -93,4 +93,16 @@ class TodayTest {
         assertEquals("nog 8 min", Today.remainingText(7 * 60_000L + 1))
         assertEquals(Today.parseTime("2026-12-12T10:00:00+00:00"), Today.parseTime("2026-12-12T10:00:00"))
     }
+
+    @Test fun soonEmptyWithForecast() {
+        val soon = """{"filament_id":"F004","name":"eSun PLA Rood","color_hex":"#cc0000","state":"soon","remaining":300,"spools":1,"days_left":10}"""
+        val prev = Today.parse(api(low = "[$soon]"), start)
+        assertEquals(10L, prev.low[0].daysLeft)
+        assertEquals(10L, Today.fromJson(Today.toJson(prev))!!.low[0].daysLeft)
+        // van "binnenkort op" naar "bijna op" is een nieuwe melding
+        val cur = Today.parse(api(low = "[${low("F004")}]"), start)
+        assertEquals(listOf("F004"), Today.diff(prev, cur, start).newLow.map { it.id })
+        assertEquals("over ~10 dagen", Today.leftText(10))
+        assertEquals("over ~3 weken", Today.leftText(20))
+    }
 }

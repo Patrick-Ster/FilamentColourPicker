@@ -6,6 +6,7 @@
 //   • het verbruik van de laatste 48 uur.
 // Tik op een regel → dat filament in het wiel en de kaart open.
 import { icon } from "./icons.js";
+import { leftText } from "./stock.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nf = new Intl.NumberFormat("nl-NL");
@@ -210,8 +211,8 @@ export class Today {
     ));
     const short = low.map((f) => this.row(
       f.filament_id, f.color_hex, f.name,
-      f.state === "empty" ? "op" : `${f.spools} spool${f.spools === 1 ? "" : "s"}`,
-      f.state === "empty" ? `<span class="badge warn">op</span>` : grams(f.remaining),
+      f.state === "empty" ? "op" : `${f.spools} spool${f.spools === 1 ? "" : "s"}${f.days_left != null ? ` · ${leftText(f.days_left)}` : ""}`,
+      f.state === "empty" ? `<span class="badge warn">op</span>` : f.state === "soon" ? `${grams(f.remaining)}<small>binnenkort op</small>` : grams(f.remaining),
     ));
     const used = recent.slice(0, 12).map((u) => this.row(
       u.filament_id, u.color_hex, u.name,
@@ -226,7 +227,7 @@ export class Today {
     return warn + tiles + prints +
       this.section("In de printer", "printer", inPrinter, "Geen spool in een printer. Zet er een in via de spool: ⋯ → In printer zetten.") +
       this.section("Moet drogen", "droplets", dry, "Geen open spools over hun droogtermijn.") +
-      this.section("Bijna op of op", "package", short, "Niets bijna op.") +
+      this.section("Bijna op of op", "package", short, "Niets bijna op, en bij het huidige verbruik ook niet binnen twee weken.") +
       this.section("Laatste verbruik", "history", used, "Geen verbruik in de laatste 48 uur.");
   }
 
