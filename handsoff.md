@@ -2308,3 +2308,79 @@ Ontwerpbord 7 bouwen in de Android-app: widget 4×2, snelkoppelingen bij het app
    - een filament onder de drempel laten zakken en binnen 15 minuten een melding verwachten.
 2. **OnePlus:** zet de accu-optimalisatie voor Filament-wiel uit als meldingen uitblijven.
 3. **Daarna:** vaste keystore-secrets zetten; mogelijk echte printerstatus via Home Assistant (alleen met jouw toestemming).
+
+## Onderdeel 19 — Zelfstandige app, stap 1: ontwerp en gedeelde module
+
+### The goal
+De app laten werken zonder eigen server: alle gegevens op de telefoon, en de server als optie.
+Gekozen route: B, native met Kotlin Multiplatform, zodat iOS later dezelfde logica kan gebruiken.
+Deze stap: het ontwerp vastleggen en de basis neerzetten.
+
+### Where things stand
+- Het ontwerp staat in `mobile/ONTWERP.md`.
+- Gemaakt en getest:
+  - de module `mobile/shared` met de database-laag en de migraties van de server;
+  - de eerste `LocalApi`-endpoints;
+  - een Android-implementatie van de database.
+- In de app is nog niets zichtbaar veranderd: de lokale modus wordt in stap 6 aangesloten.
+- CI-run 48992703152 is geslaagd. APK 1.821.150 bytes; de shared-klassen zitten erin, sqlite-jdbc niet.
+
+### Files involved
+- `android/` → `mobile/` (git mv).
+- Nieuw:
+  - `mobile/ONTWERP.md`;
+  - `mobile/shared/build.gradle.kts`;
+  - `mobile/shared/src/commonMain/kotlin/nl/filamentwiel/core/`: `db/Sql.kt`, `db/Migrator.kt`, `api/Http.kt`, `api/Router.kt`, `api/LocalApi.kt`, `model/Ids.kt`;
+  - `mobile/shared/src/jvmMain/.../db/JdbcSql.kt`;
+  - `mobile/shared/src/jvmTest/`: `MigratorTest.kt`, `LocalApiTest.kt`, `resources/server-schema.json`;
+  - `mobile/app/src/main/java/nl/filamentwiel/app/AndroidSql.kt`;
+  - `tests/test_mobile_schema.py`.
+- Gewijzigd:
+  - `mobile/settings.gradle.kts`, `mobile/build.gradle.kts`, `mobile/app/build.gradle.kts`;
+  - `.github/workflows/android.yml`;
+  - `README.md`, `mobile/README.md`.
+
+### What changed
+- **Ontwerpkeuzes** (onderbouwing in `ONTWERP.md`):
+  - **De bestaande webapp blijft de interface.** Hij komt in de app te zitten. Een fetch-shim stuurt `/api/…` naar `LocalApi` in Kotlin, met dezelfde paden, JSON en foutteksten als FastAPI. De reden voor de shim: de WebView geeft bij `shouldInterceptRequest` de body van een POST niet mee.
+  - **Hetzelfde databasebestand en back-upformaat als de server** (zip met `manifest.json`, `filaments.db`, `photos/`). Import van server naar app en terugzetten van app naar server werken daardoor zonder omzetting.
+  - **Migraties:** `migrations/*.sql` blijft de enige bron. Een Gradle-taak zet ze om naar `Migrations.kt`.
+  - **Geen SQLDelight:** de `SqlCursor` daarvan geeft geen kolomnamen. Er is een eigen klein `Sql`-interface met per platform een implementatie.
+  - **Instellingen** staan in de app-instellingen, niet in de database, zodat het schema gelijk blijft aan dat van de server.
+  - **`shared` heeft alleen een JVM-target.** Android gebruikt de jar direct, en zo bouwt en test de module zonder Android SDK. iOS-targets volgen later.
+- **`Migrator`:** dezelfde logica als `app/db.py`:
+  - tabel `schema_version`;
+  - één transactie per migratie;
+  - splitsen per regel zoals `_split_sql`;
+  - weigert een database van een nieuwere versie.
+- **Schemabewaking:**
+  - pytest maakt en bewaakt de momentopname van het serverschema;
+  - de Kotlin-test controleert dat de app exact hetzelfde schema maakt (inclusief de SQL-tekst per tabel en index).
+- **`LocalApi`:**
+  - router met `{param}`-paden;
+  - 404 "Not Found" en 405 "Method Not Allowed" zoals Starlette;
+  - elke aanroep is één transactie;
+  - endpoints: `/api/session` (met `mode: "local"`), `/healthz`, `/api/next-id`.
+- **`AndroidSql`:**
+  - bindt parameters met hun echte type (`rawQuery` zou alles als tekst binden);
+  - foreign keys aan, WAL;
+  - past bij het openen de migraties toe.
+- **CI** draait nu ook `:shared:jvmTest` en reageert op wijzigingen in `migrations/`.
+
+### What failed + why
+- **StackOverflow in alle tests:** mijn private hulpfunctie `CharSequence.indexOf` riep zichzelf aan, omdat `toString()` weer een CharSequence is. Verwijderd; de functie werkt nu op een String.
+- **Compileerfout in `AndroidSql`:** `rawQueryWithFactory` accepteert in API 35 geen `null` als editTable. Er wordt nu `""` meegegeven.
+- **Lokaal geen volledige Android-build:** Google Maven is hier geblokkeerd. De app-code wordt lokaal getypecheckt tegen `android-all`; de echte build draait in CI.
+
+### Checks
+- `:shared:jvmTest`: 10/10 (MigratorTest 5, LocalApiTest 5), lokaal en in CI.
+- App-unittests: 17/17. Typecheck van de app tegen `android-all` plus de shared-jar: OK.
+- pytest: 290 geslaagd (+1 schematest).
+- CI: tests, lint en assemble geslaagd.
+
+### Next step
+Stap 2, de kern van de lokale modus:
+- filamenten: lijst, zoeken, ophalen, aanmaken, wijzigen, archiveren en verwijderen;
+- varianten per nozzle, historie met terugzetten, foto's, kleur matchen.
+
+Dat is de port van `models.py`, `colors.py`, `variants.py`, `history.py` en `photos.py`, met de bijbehorende pytest-gevallen als Kotlin-tests.
