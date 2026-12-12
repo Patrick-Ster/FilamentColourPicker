@@ -17,6 +17,6 @@
         <path android:fillColor="#FFFFFFFF" android:pathData="M28.18,38.73 A30,30 0 0,1 38.73,28.18 L46.36,41.09 A15,15 0 0,0 41.09,46.36 Z" />
         <path android:fillColor="#FFFFFFFF" android:pathData="M39.27,27.86 A30,30 0 0,1 53.69,24.00 L53.84,39.00 A15,15 0 0,0 46.64,40.93 Z" />
     </group>
-    <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF00" android:strokeWidth="1.2" android:pathData="M54,29.0 L49,19.0 L59,19.0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:strokeColor="#00000000" android:strokeWidth="1.2" android:pathData="M54,29.0 L49,19.0 L59,19.0 Z" />
     </group>
 </vector>
