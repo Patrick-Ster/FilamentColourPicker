@@ -71,9 +71,10 @@ jobs:
       - name: Bouwfouten als meldingen tonen
         if: failure()
         run: |
-          grep -E "^e: |error:|What went wrong|^> |FAILED" "$RUNNER_TEMP/build.log" | head -40 | while IFS= read -r line; do
-            echo "::error::${line}"
-          done
+          # GitHub toont maar 10 meldingen per stap: eerst de echte fouten, zonder de "> Task"-regels.
+          grep -vE "^> Task" "$RUNNER_TEMP/build.log" \
+            | grep -E -A4 "^e: |ERROR:|error:|What went wrong" | grep -vE "^--$|^\s*$" | head -10 \
+            | while IFS= read -r line; do echo "::error::${line}"; done
 
       - name: APK een vaste naam geven
         run: |
