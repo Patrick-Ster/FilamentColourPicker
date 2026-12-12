@@ -2125,7 +2125,12 @@ Een ontwerp voor de geplande Android-app (Capacitor-schil om de bestaande webapp
 ### What changed
 - **Huisstijl:** die van de webapp (crème/zwart, Inter, Space Grotesk, JetBrains Mono voor F-nummers, radii 8/14/22). Android-patronen: onderbalk met 5 tabs, actieve tab als pil, tabbladen, meldingen.
 - **1 Verbinden:** server op het thuisnetwerk vinden, of het `PUBLIC_URL`/Cloudflare-adres invullen. Inloggen alleen van buitenaf. Optie: thuis automatisch het lokale adres gebruiken.
-- **2 Wiel:** kleurwiel met tikbare stalen (≥44 px), filterchips (materiaal, op voorraad) en een kaart met temperaturen, gewicht en voorraadstatus.
+- **2 Wiel:** nagebouwd op het echte wiel uit `app/static/wheel.js`:
+  - donut van segmenten, één ring per materiaal (buiten → binnen), elke ring draait apart;
+  - vaste pijl op 12 uur, witte naaf met ID en materiaal, gekleurde ring in de filamentkleur;
+  - silk-glans, oranje boog bij bijna op, blauwe stip bij moet drogen, lege filamenten vervaagd, aparte sector voor neutralen;
+  - Ringen/Filter-schakelaar met materiaalchips en legenda zoals op de site.
+  - Eerste versie had losse bolletjes op een cirkel; aangepast na opmerking van de gebruiker.
 - **3 Filament:** kopbalk in de filamentkleur; tabbladen Instellingen (per printer), Voorraad (spoelen, ±50 g) en Notities; knoppen Naar slicer / Print starten.
 - **4 Voorraad:** zoeken, filter Alles / Bijna op / Op, lijst met balk en gewicht.
 - **5 Vandaag:** lopende print, back-upwaarschuwing met "Nu back-uppen", bijna-op-lijst.
