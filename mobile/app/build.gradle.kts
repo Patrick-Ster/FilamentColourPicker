@@ -81,6 +81,7 @@ kotlin {
 dependencies {
     implementation(project(":shared")) // logica en database van de lokale modus (zie mobile/ONTWERP.md)
     implementation("androidx.core:core:1.13.1") // alleen voor FileProvider (foto maken voor een upload)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0") // QR-labels scannen in de app
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // org.json uit android.jar werkt niet in unit-tests
 }

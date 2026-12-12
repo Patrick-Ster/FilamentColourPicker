@@ -2732,3 +2732,48 @@ Klaar in de webapp (en daarmee in de Android-app). Geen server- of Kotlin-wijzig
 
 ### Next step
 Onderdeel 28: print registreren uit G-code/3MF (delen naar de app) en QR-labels die buiten de app werken.
+
+## Onderdeel 28 — Print uit bestand (G-code/3MF, delen met de app) en QR-labels buiten de app (v1.23.0)
+
+### The goal
+Een print registreren zonder het nabewerkingsscript in de slicer, ook door een bestand met de Android-app
+te delen; en QR-labels uit de app zonder server die echt iets openen.
+
+### Where things stand
+Klaar en getest (webapp + Kotlin), Android-code typecheckt en heeft unittests. Delen, de scanner en de
+`filamentwiel://`-link zijn niet op een echt toestel getest (geen emulator in deze omgeving); dat moet
+bij de eerste installatie van 0.4.0.
+
+### Files involved
+- `app/static/printfile.js` (nieuw), `app/static/app.js`, `today.js`, `mobile.js`, `index.html`, `style.css`
+- `app/jobs.py`, `mobile/shared/.../model/Jobs.kt` (Bambu-kop), `app/labels.py`, `model/Labels.kt`, `api/LocalApi.kt`
+- `mobile/app/.../Links.kt`, `QrScanner.kt` (nieuw), `MainActivity.kt`, `AndroidManifest.xml`, `build.gradle.kts`
+- Tests: `tests/test_jobs.py`, `tests/e2e/printfile.e2e.js` (nieuw), `tests/e2e/android.e2e.js`,
+  `mobile/app/src/test/.../LinksTest.kt` (nieuw), `mobile/shared/src/jvmTest/.../LocalApiTest.kt`
+- `README.md`, `CHANGELOG.md`, `scripts/e2e.sh`
+
+### What changed
+- Webapp leest het bestand zelf (geen nieuwe API): G-code begin en eind (512 kB), 3MF via de centrale map
+  van de zip en `DecompressionStream("deflate-raw")`, alleen `Metadata/plate_N.gcode`, met begin/eind
+  bewaard tijdens het uitpakken. Commentaarregels gaan naar het bestaande `POST /api/jobs` (`lines`).
+  Dialoog met plaatkeuze, naam en printer (onthouden).
+- Android: intent-filters SEND/VIEW voor G-code/3MF (`text/x-gcode`, `model/3mf`, 3MF-xml-type,
+  `application/octet-stream` bij delen). Het bestand gaat naar de cache (max 500 MB, token van 128 bit,
+  na 1 uur opgeruimd) en de webapp haalt het op via `https://appassets.androidplatform.net/__shared/<token>`
+  (onderschept, met CORS zodat het ook werkt als de app met een server verbonden is) → `window.__sharedPrint`.
+- QR: in de app zonder server is het label-adres `filamentwiel:/` → QR `filamentwiel://f/F012`, met uitleg
+  op de labelpagina. Intent-filter voor die link. Scanner: `play-services-code-scanner` 16.1.0
+  (geen camerarechten), brug `FilamentAndroid.scanQr()` → `window.__qrResult(tekst, fout)`; de webapp
+  herkent `…/f/F012`, `filamentwiel://f/F012` en `F012`.
+
+### What failed + why
+- Kotlin-labeltest faalde: `cleanBase` haalt de afsluitende `/` weg, waardoor de QR `filamentwiel:/f/F012`
+  werd. Na `cleanBase` weer op `filamentwiel:/` gezet.
+- `test_auto_skips_unchanged_and_prunes` faalde één keer tegen de Kotlin-testserver (Python-backuptool
+  leest het databasebestand terwijl de JVM-server het open heeft); drie keer opnieuw: groen. Bestaand,
+  geen gevolg van deze wijziging.
+- ML Kit-klassen zitten in een AAR; voor de lokale typecheck zijn kleine stubs gemaakt (alleen in de
+  scratchpad, niet in de repo). CI bouwt met de echte bibliotheek.
+
+### Next step
+Onderdeel 29: Engelse vertaling, rondleiding bij de eerste start, automatische back-up naar een map naar keuze (app).

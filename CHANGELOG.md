@@ -23,6 +23,13 @@ De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in 
   materiaal, kleurnaam, kleurcode, temperaturen en afwerking (ook multicolor) in. Bij de eerste spool van
   een merk vult **+ Spool** en **Gewogen** het gewicht van de lege spool uit de database in. Werkt
   offline en in de app: het bestand zit in de app en de zoekfunctie draait in de browser.
+- **Print uit bestand** (Vandaag of Meer): G-code of gesliced 3MF (Bambu Studio/OrcaSlicer, ook met
+  meerdere platen) kiezen → geplande print, zonder nabewerkingsscript. Bambu Studio-kop
+  `; total filament weight [g]` wordt nu ook herkend. **Android-app:** G-code/3MF delen met de app of
+  ermee openen doet hetzelfde.
+- **QR-labels in de app zonder server** bevatten `filamentwiel://f/F012` in plaats van een adres dat
+  buiten de app niet bestaat. **Meer → QR-code scannen** (Android-app) scant labels met de scanner van
+  Google Play-services en opent het filament; ook labels van de server (`https://…/f/F012`).
 
 ## 1.22.2 — 2026-12-12
 - **Ontwerp-audit telefoon** (alle schermen, 360 en 412 px breed, normale en grote systeemletters):

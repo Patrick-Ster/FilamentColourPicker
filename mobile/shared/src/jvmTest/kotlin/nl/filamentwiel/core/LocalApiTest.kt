@@ -63,4 +63,15 @@ class LocalApiTest {
         assertNull(Ids.normalize("G12"))
         assertNull(Ids.normalize("F1000"))
     }
+
+    @Test fun labelsInAppUseAppLink() = api { api, db ->
+        addFilament(db, "F001")
+        val req = ApiRequest.of("GET", "/labels").also { it.origin = "https://appassets.androidplatform.net" }
+        val page = api.handle(req).text
+        kotlin.test.assertTrue("filamentwiel://f/F012" in page && "value=\"filamentwiel:/\"" in page, "app-link in de labelpagina")
+        // met een eigen openbaar adres (Instellingen) geldt dat adres
+        api.handle(ApiRequest.of("PUT", "/api/settings", body = "{\"public_url\":\"https://filament.voorbeeld.nl\"}".toByteArray(), contentType = "application/json"))
+        val page2 = api.handle(ApiRequest.of("GET", "/labels").also { it.origin = "https://appassets.androidplatform.net" }).text
+        kotlin.test.assertTrue("value=\"https://filament.voorbeeld.nl\"" in page2 && "filamentwiel://" !in page2)
+    }
 }

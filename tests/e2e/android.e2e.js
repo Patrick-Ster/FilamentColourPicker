@@ -28,6 +28,7 @@ const FAKE_NATIVE = () => {
     print: (title) => log('print', title),
     setDark: (dark) => log('setDark', dark),
     openSettings: () => log('openSettings'),
+    scanQr: () => log('scanQr'),
   };
 };
 
@@ -150,12 +151,29 @@ const FAKE_NATIVE = () => {
   check('snelkoppeling Zoek F-nummer zet de cursor in het zoekveld', await page.evaluate(() => document.activeElement?.id === 'search'));
   check('snelkoppeling haalt ?open= uit de adresbalk', await page.evaluate(() => !location.search.includes('open=')));
 
+  // ---- QR-code scannen (scanner van Play-services) ----
+  await page.goto(B + '/'); await page.waitForSelector('#wheel .seg');
+  await page.click('[data-nav="more"]');
+  await page.click('#more [data-act="qrScan"]');
+  check('Meer → QR-code scannen roept de scanner aan', (await calls('scanQr')).length === 1);
+  await page.evaluate(() => window.__qrResult('filamentwiel://f/F003', null));
+  await page.waitForFunction(() => document.querySelector('.hub-id')?.textContent === 'F003');
+  check('QR filamentwiel://f/F003 opent F003', true);
+  await page.evaluate(() => window.__qrResult('https://filament.voorbeeld.nl/f/F005', null));
+  await page.waitForFunction(() => document.querySelector('.hub-id')?.textContent === 'F005');
+  check('QR met serveradres opent F005', true);
+  await page.evaluate(() => window.__qrResult('iets anders', null));
+  await page.waitForFunction(() => /niet herkend/.test(document.querySelector('#toast')?.textContent || ''));
+  check('onbekende QR-code: melding', true);
+
   // ---- gewone browser: niets veranderd ----
   const plain = await browser.newContext({ ...devices['Pixel 7'] });
   const pp = await plain.newPage();
   await pp.goto(B + '/'); await pp.waitForSelector('#wheel .seg');
   check('gewone browser: geen NDEFReader-nabootsing', await pp.evaluate(() => !('NDEFReader' in window) && !document.documentElement.classList.contains('in-app')));
   check('gewone browser: geen app-menu-item', await pp.evaluate(() => !document.querySelector('[data-act="appServer"]')));
+  await pp.click('[data-nav="more"]');
+  check('gewone browser: geen QR-scanner in Meer', await pp.locator('#more [data-act="qrScan"]').count() === 0);
 
   check('geen JS-fouten', errors.length === 0, errors.join(' | '));
   await browser.close();

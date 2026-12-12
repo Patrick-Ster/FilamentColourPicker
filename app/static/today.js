@@ -52,7 +52,8 @@ export function finishText({ job, used, missing }) {
 }
 
 export class Today {
-  constructor({ api, toast, onOpen, onChanged, filaments }) {
+  constructor({ api, toast, onOpen, onChanged, filaments, onPrintFile }) {
+    this.onPrintFile = onPrintFile; // knop "Print uit bestand" (G-code/3MF)
     this.api = api;
     this.filaments = filaments || (() => []); // voor het kiezen bij een profiel zonder sample-ID
     this.toast = toast;
@@ -224,7 +225,9 @@ export class Today {
       <ul class="job-list">${jobs.map((j) => this.jobCard(j)).join("")}</ul>
     </section>` : "";
     const warn = backup ? `<p class="job-warn today-backup">${icon("info")}<span>${esc(backup)}. Zie <em>Import/export → Back-up</em>.</span></p>` : "";
-    return warn + tiles + prints +
+    const fileBtn = this.onPrintFile ? `<div class="today-actions"><button type="button" class="btn small" data-act="printfile">${icon("upload")}Print uit bestand…</button>
+      <span class="hint-text">G-code of gesliced 3MF: filament en gewicht komen bij Prints.</span></div>` : "";
+    return warn + tiles + fileBtn + prints +
       this.section("In de printer", "printer", inPrinter, "Geen spool in een printer. Zet er een in via de spool: ⋯ → In printer zetten.") +
       this.section("Moet drogen", "droplets", dry, "Geen open spools over hun droogtermijn.") +
       this.section("Bijna op of op", "package", short, "Niets bijna op, en bij het huidige verbruik ook niet binnen twee weken.") +
@@ -233,6 +236,7 @@ export class Today {
 
   async click(e) {
     if (e.target === this.dialog || e.target.closest('[data-act="close"]')) { this.dialog.close(); return; }
+    if (e.target.closest('[data-act="printfile"]')) { this.onPrintFile?.(); return; }
     const jb = e.target.closest("[data-job-act]");
     if (jb) { await this.jobAction(jb.closest("[data-job]"), jb.dataset.jobAct); return; }
     const dried = e.target.closest("[data-dried]");

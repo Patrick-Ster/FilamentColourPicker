@@ -70,6 +70,9 @@ class MainActivity : Activity() {
     /** Pad dat na het verbinden geopend moet worden (snelkoppeling, widget of melding), bijv. "/?open=scan". */
     private var pendingOpen: String? = null
 
+    /** Gedeeld G-code/3MF-bestand (adres, naam) dat de webapp nog moet openen. */
+    private var pendingShared: Pair<String, String>? = null
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,6 +119,7 @@ class MainActivity : Activity() {
         SyncJob.schedule(this)
 
         pendingOpen = targetOf(intent)
+        receiveShared(intent)
         if (savedInstanceState != null && pendingOpen == null && web.restoreState(savedInstanceState) != null) {
             if (config.useLocal) subscribeLocal()
             return
@@ -132,10 +136,52 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- gedeelde bestanden (G-code/3MF) ----------
+
+    /** Bestand gedeeld of geopend met de app: in de cache zetten en aan de webapp geven. */
+    private fun receiveShared(intent: Intent?): Boolean {
+        if (intent == null) return false
+        val uri: Uri = when (intent.action) {
+            Intent.ACTION_SEND -> (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM))
+            Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "content" }
+            else -> null
+        } ?: return false
+        val name = displayName(uri) ?: uri.lastPathSegment ?: "print.gcode"
+        val app = applicationContext
+        thread(name = "shared-file") {
+            val result = try {
+                val input = contentResolver.openInputStream(uri) ?: throw java.io.IOException("niet te openen")
+                Result.success(SharedFiles.store(app.cacheDir, input))
+            } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread {
+                result.onSuccess { token -> deliverShared("${LocalEngine.ORIGIN}/__shared/$token", name) }
+                result.onFailure { e -> android.widget.Toast.makeText(this, "Bestand niet te lezen: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+        return true
+    }
+
+    private fun displayName(uri: Uri): String? = try {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (e: Exception) { null }
+
+    private fun deliverShared(url: String, name: String) {
+        if (isServerPage() && web.progress == 100) {
+            js("window.__sharedPrint && window.__sharedPrint(${JSONObject.quote(url)}, ${JSONObject.quote(name)})", serverOnly = true)
+        } else {
+            pendingShared = url to name
+            if (!isServerPage() && !config.needsSetup && !isSetupPage()) start()
+        }
+    }
+
     /** Snelkoppeling, widget of melding terwijl de app al open is (singleTask). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (receiveShared(intent)) return
         val target = targetOf(intent) ?: return
         val origin = ServerConfig.originOf(pageUrl)
         if (origin != null && isServerPage()) {
@@ -347,12 +393,26 @@ class MainActivity : Activity() {
         /** De lokale modus: alles op [LocalEngine.ORIGIN] komt uit de app (POST e.d. gaan via [LocalBridge]). */
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.url.host != LocalEngine.HOST || request.url.scheme != "https") return null
+            // Gedeeld bestand: ook voor een pagina van de eigen server (daarom CORS).
+            if (request.url.path?.startsWith("/__shared/") == true) {
+                val file = SharedFiles.open(cacheDir, request.url.lastPathSegment.orEmpty())
+                    ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", mapOf("Access-Control-Allow-Origin" to "*"), "".byteInputStream())
+                return WebResourceResponse("application/octet-stream", null, 200, "OK",
+                    mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"), file.inputStream())
+            }
             if (!config.useLocal) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
             return LocalEngine.intercept(this@MainActivity, request.url.toString())
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             pageUrl = url
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            val shared = pendingShared ?: return
+            if (!isServerPage(url)) return
+            pendingShared = null
+            js("window.__sharedPrint && window.__sharedPrint(${JSONObject.quote(shared.first)}, ${JSONObject.quote(shared.second)})", serverOnly = true)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -494,6 +554,17 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
 
+        /** QR-code scannen; resultaat via window.__qrResult(tekst, fout). */
+        @JavascriptInterface fun scanQr() {
+            if (!allowed()) return
+            runOnUiThread {
+                QrScanner.scan(this@MainActivity) { text, error ->
+                    if (text == null && error == null) return@scan
+                    js("window.__qrResult && window.__qrResult(${if (text != null) JSONObject.quote(text) else "null"}, ${if (error != null) JSONObject.quote(error) else "null"})", serverOnly = true)
+                }
+            }
+        }
+
         @JavascriptInterface fun nfcState(): String = if (allowed()) nfc.state() else "none"
 
         @JavascriptInterface fun openNfcSettings() {
@@ -623,6 +694,8 @@ class MainActivity : Activity() {
             if (intent == null) return null
             intent.getStringExtra("open")?.let { return if (it in OPEN) "/?open=$it" else null }
             intent.getStringExtra("path")?.let { p -> return p.takeIf { PATH.matches(it) && ".." !in it } }
+            // QR-label uit de app zonder server: filamentwiel://f/F012
+            intent.data?.takeIf { it.scheme == "filamentwiel" }?.let { uri -> Links.idFrom(uri.toString())?.let { return "/f/$it" } }
             return null
         }
     }

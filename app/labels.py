@@ -1,6 +1,7 @@
 """QR-labels per sample: een printbare pagina (A4-stickervellen of een labelprinter).
 
 Elke QR-code bevat ``<adres>/f/F012``: scannen met de telefooncamera opent dat filament in de app
+(in de Android-app zonder server: ``filamentwiel://f/F012``, zie Labels.APP_LINK_BASE in mobile/shared)
 (van buitenaf eerst de login). Het adres is standaard ``PUBLIC_URL`` of het adres waarop je de app
 nu gebruikt; op de pagina zelf aan te passen (bv. het cloudflared-adres, dat ook buiten huis werkt).
 """
@@ -209,6 +210,10 @@ def render_page(*, filaments: list[dict], all_filaments: list[dict], materials: 
     if re.match(r"^https?://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", base):
         host_warn = ('<p class="summary warn">Het adres in de QR-code is een thuisnetwerkadres: scannen werkt dan alleen thuis. '
                      "Vul je cloudflared-adres in om ook onderweg te scannen.</p>")
+    elif base.startswith("filamentwiel:"):
+        host_warn = ('<p class="summary">De QR-codes openen de Android-app (<code>filamentwiel://f/F012</code>): scan ze in de app '
+                     "met <strong>Meer → QR-code scannen</strong>, of met de camera als die de app aanbiedt. Heb je een eigen server "
+                     "met een openbaar adres, vul dat dan hier in.</p>")
     # Beide sets velden staan altijd in het formulier (verborgen wat niet geldt), zodat ze bewaard
     # blijven bij wisselen van formaat en bij het onthouden van keuzes.
     roll_dims = f"{sheet.w:g}" if sheet.roll else str(int(FORMATS["roll"].w)), f"{sheet.h:g}" if sheet.roll else str(int(FORMATS["roll"].h))

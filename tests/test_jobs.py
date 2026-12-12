@@ -99,6 +99,17 @@ def test_total_only_fallback():
     assert m.grams == [21.4]
 
 
+def test_bambu_total_weight_fallback(client):
+    """Bambu Studio zet alleen '; total filament weight [g] : …' in de kop (gesliced 3MF)."""
+    make(client)
+    r = client.post("/api/jobs", json={"name": "bak", "lines": [
+        "; total filament weight [g] : 9.87",
+        '; filament_settings_id = "F001 eSun PETG Zwart"',
+    ]})
+    assert r.status_code == 201, r.text
+    assert [(f["filament_id"], f["grams"]) for f in r.json()["filaments"]] == [("F001", 9.87)]
+
+
 def test_clean_name():
     assert jobs.clean_name(r"C:\Users\x\AppData\Local\Temp\houder_PETG_1h2m.gcode") == "houder_PETG_1h2m"
     assert jobs.clean_name("/tmp/a b.3mf") == "a b"

@@ -79,7 +79,7 @@ object Jobs {
             when (key) {
                 "filament_settings_id" -> meta.profiles = unescapeList(value)
                 "filament used [g]" -> meta.grams = numbers(value)
-                "total filament used [g]" -> total = numbers(value).firstOrNull()
+                "total filament used [g]", "total filament weight [g]" -> total = numbers(value).firstOrNull() // weight: Bambu Studio
                 "estimated printing time (normal mode)" -> meta.estSeconds = parseDuration(value)
             }
         }

@@ -1114,3 +1114,7 @@ details > summary { padding-block: .55rem; }
   .smdb-results li { grid-template-columns: 1.4rem minmax(0, 1fr); }
   .smdb-meta { grid-column: 2; white-space: normal; }
 }
+
+/* ---------- print uit bestand ---------- */
+.today-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: .7rem 0 .2rem; }
+.today-actions .hint-text { margin: 0; }

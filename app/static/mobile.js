@@ -115,8 +115,10 @@ export class Mobile {
         <div class="more-list">
           ${item("today", "calendar-check", "Vandaag", "Printer, drogen, bijna op, laatste verbruik")}
           ${item("newFilament", "plus", "Nieuw filament")}
+          ${window.FilamentAndroid?.scanQr ? item("qrScan", "qr-code", "QR-code scannen", "Label van een sample of spool") : ""}
           ${this.nfc ? item("match", "palette", "Kleur zoeken", "Welk filament komt het dichtst bij?") : ""}
           ${item("stats", "chart-column", "Statistieken")}
+          ${item("printFile", "printer", "Print uit bestand", "G-code of gesliced 3MF registreren")}
           ${item("log", "history", "Logboek")}
           ${item("labels", "qr-code", "QR-labels printen", "Stickers met een QR-code per sample")}
           ${item("transfer", "arrow-down-up", "Import / export")}

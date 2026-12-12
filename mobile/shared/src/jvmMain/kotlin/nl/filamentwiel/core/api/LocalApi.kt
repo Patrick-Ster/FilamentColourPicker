@@ -1079,7 +1079,10 @@ class LocalApi(
         val w = qFloat(req, "w"); val h = qFloat(req, "h")
         if (!req.query.containsKey("format")) color = true
         val sheet = Labels.sheetFor(format, w, h)
-        val target = Labels.cleanBase(req.q("base"), pref().publicUrl ?: ownUrl(req))
+        // In de app (WebView-adres appassets…) is er geen adres dat buiten de app werkt: dan een app-link.
+        val own = ownUrl(req)
+        val target = Labels.cleanBase(req.q("base"), pref().publicUrl ?: if ("appassets.androidplatform.net" in own) Labels.APP_LINK_BASE else own)
+            .let { if (it == Labels.APP_LINK_BASE.trimEnd('/')) Labels.APP_LINK_BASE else it } // cleanBase haalt de "/" weg
         val chosen = (req.query["id"] ?: emptyList()).mapNotNull { Ids.normalize(it) }.toSortedSet().toList()
         val rows = db.query("SELECT id, brand, material, color_name, color_hex, nozzle_temp_first, nozzle_temp, bed_temp, archived FROM filaments ORDER BY id").map { it.toMap() }
         val stock = if (which == "stock") Spools.stockMap(db, pref().lowStock, null, pref().dryDays, today()) else emptyMap()

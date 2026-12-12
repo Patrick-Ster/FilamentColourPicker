@@ -3,6 +3,7 @@ import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
 import { SettingsView } from "./settings.js";
 import { Pending, UNDO_MS } from "./undo.js";
+import { PrintFile } from "./printfile.js";
 import { Stock, STOCK_LABEL, euro } from "./stock.js";
 import { Stats } from "./stats.js";
 import { Tags } from "./tags.js";
@@ -78,7 +79,35 @@ const todayView = new Today({
   onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
   onChanged: () => afterStockChange(null, { quiet: true }),
   filaments: () => state.all.filter((f) => !f.archived),
+  onPrintFile: () => printFile.pick(),
 });
+const printFile = new PrintFile({
+  api, toast: (m) => toast(m, { ms: 5000 }),
+  printers: async () => (await api("/api/printers")).map((p) => p.printer),
+  onPlanned: () => todayView.refresh(),
+});
+// QR-code gescand met de scanner van de Android-app (Meer → QR-code scannen).
+export function idFromQr(text) {
+  const t = String(text || "").trim();
+  const m = /\/f\/(F?\s*\d{1,3})(?:[/?#]|$)/i.exec(t);
+  return normalizeId(m ? m[1] : t);
+}
+window.__qrResult = (text, error) => {
+  if (error) return toast(error, { ms: 5000 });
+  const id = idFromQr(text);
+  const f = id && state.all.find((x) => x.id === id);
+  if (f) { selectFilament(f, { animate: true }); reveal(); toast(`${f.id} ${f.brand} ${f.material} ${f.color_name}`); }
+  else toast(id ? `${id} bestaat (nog) niet` : `QR-code niet herkend: ${String(text).slice(0, 60)}`, { ms: 4000 });
+};
+
+// Bestand gedeeld met de Android-app (G-code/3MF): de app zet het klaar op een eigen adres.
+window.__sharedPrint = async (url, name) => {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`fout ${r.status}`);
+    printFile.open(await r.blob(), name);
+  } catch (e) { toast(`Gedeeld bestand niet te lezen: ${e.message}`); }
+};
 const nozzles = new Nozzles({ api, toast: (m) => toast(m), onChanged: (f) => variantSaved(f) });
 const tags = new Tags({
   api, toast: (m) => toast(m), onFound: (...a) => showScanned(...a), current: () => state.selected,
@@ -839,6 +868,8 @@ const mobile = new Mobile({
     log: () => historyView.open(),
     transfer: () => transfer.open(),
     settings: () => settingsView.open(),
+    printFile: () => printFile.pick(),
+    qrScan: () => window.FilamentAndroid?.scanQr?.(),
     labels: () => window.open("/labels", "_blank", "noopener"),
     logout: () => logout(),
     themeChanged: () => showTheme(),

@@ -7,6 +7,9 @@ import java.net.URLEncoder
 
 /** Port van app/labels.py: printbare pagina met een QR-label per filament. */
 object Labels {
+    /** Adres in de QR-codes als de app zonder server draait: filamentwiel://f/F012 opent de Android-app. */
+    const val APP_LINK_BASE = "filamentwiel:/"
+
     val URL_RE = Regex("""^https?://[A-Za-z0-9.\-:\[\]]+(/[\w.\-/]*)?$""")
     const val MAX_LABELS = 1000
 
@@ -155,7 +158,12 @@ $grid
         summary += " Afdrukken op 100 % (werkelijke grootte), zonder marges en zonder kop- en voetteksten."
         val hostWarn = if (Regex("""^https?://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)""").containsMatchIn(base))
             "<p class=\"summary warn\">Het adres in de QR-code is een thuisnetwerkadres: scannen werkt dan alleen thuis. " +
-                "Vul je cloudflared-adres in om ook onderweg te scannen.</p>" else ""
+                "Vul je cloudflared-adres in om ook onderweg te scannen.</p>"
+            else if (base.startsWith("filamentwiel:"))
+                "<p class=\"summary\">De QR-codes openen de Android-app (<code>filamentwiel://f/F012</code>): scan ze in de app " +
+                    "met <strong>Meer → QR-code scannen</strong>, of met de camera als die de app aanbiedt. Heb je een eigen server " +
+                    "met een openbaar adres, vul dat dan hier in.</p>"
+            else ""
         val rollW = if (sheet.roll) g(sheet.w) else FORMATS["roll"]!!.w.toInt().toString()
         val rollH = if (sheet.roll) g(sheet.h) else FORMATS["roll"]!!.h.toInt().toString()
         val rollFields =

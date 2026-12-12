@@ -342,6 +342,11 @@ bij **Vandaag**. Is de print klaar, dan boekt de app per filament het gewicht af
 via Home Assistant of met de knop **Klaar**. Werkt met **OrcaSlicer** en **Anycubic Slicer Next** (en andere
 Orca-varianten). De G-code wordt alleen gelezen, nooit veranderd.
 
+**Zonder script:** **Vandaag → Print uit bestand…** (telefoon: **Meer → Print uit bestand**) leest een
+G-codebestand of een **gesliced 3MF** (Bambu Studio / OrcaSlicer, `.gcode.3mf`; bij meerdere platen kies je
+de plaat) en maakt dezelfde geplande print. In de Android-app kun je het bestand ook vanuit een andere app
+**delen** met Filament-wiel (of ermee openen). Een niet-gesliced 3MF of STL geeft een duidelijke melding.
+
 **Koppeling filament ↔ profiel:** het filamentprofiel in de slicer begint met het sample-ID (`F012 eSun
 PETG Zwart`, zoals de [profielen uit de app](#slicerprofielen)) of heet precies zoals het veld
 *Slicerprofiel* van een filament (hoofdletterongevoelig; een nozzle-achtervoegsel als ` 0.6` mag).
@@ -418,6 +423,12 @@ API: `GET /api/filaments/F012/profile.json?slicer=orca|bambu|anycubic`, `GET /ap
 
 Stickers met per sample een QR-code, het ID, merk, type en kleur (optioneel een kleurbolletje en de
 temperaturen). Scannen met de gewone camera-app van je telefoon opent dat filament in de app.
+
+In de Android-app zonder server (gegevens op de telefoon) bevat de QR-code `filamentwiel://f/F012`.
+Scan die in de app met **Meer → QR-code scannen** (scanner van Google Play-services, geen camerarechten
+nodig); camera-apps die zo'n link herkennen openen de app direct. Heb je een openbaar adres, vul dat dan in
+bij **Instellingen → Adres in de QR-code**: dan werkt scannen ook met elke camera. QR-codes van de server
+(`https://…/f/F012`) scant de app ook.
 
 - **Alle labels:** **Import/export → QR-labels → Labels printen** (telefoon: **Meer → QR-labels printen**).
 - **Eén label:** de QR-knop op de filamentkaart.
