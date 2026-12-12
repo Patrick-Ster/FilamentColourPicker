@@ -42,7 +42,8 @@ function bar(spool, low) {
 }
 
 export class Stock {
-  constructor({ api, toast, onChanged, onStats }) {
+  constructor({ api, toast, pending, onChanged, onStats }) {
+    this.pending = pending;
     this.onStats = onStats;
     this.api = api;
     this.toast = toast;
@@ -67,6 +68,8 @@ export class Stock {
     let list;
     try {
       list = await this.api(`/api/filaments/${f.id}/spools`);
+      const gone = this.pending?.hidden("spool:");
+      if (gone?.size) list = list.filter((s) => !gone.has(String(s.id)));
     } catch (e) {
       if (token === this.token) el.innerHTML = `<p class="hint-text">Voorraad laden mislukt: ${esc(e.message)}</p>`;
       return;
@@ -374,13 +377,20 @@ export class Stock {
     statusEl.addEventListener("change", syncStatus);
     syncStatus();
     form.querySelector('[data-act="delete"]')?.addEventListener("click", async () => {
-      if (!confirm("Deze spool verwijderen? Gebruik liever status Op als je de historie wilt houden.")) return;
-      try {
-        await this.api(`/api/spools/${s.id}`, { method: "DELETE" });
-        this.dialog.close();
-        await this.onChanged(this.filament.id);
-        this.toast("Spool verwijderd");
-      } catch (e) { form.querySelector(".form-error").textContent = e.message; }
+      // Uitgesteld (ongedaan maken); de voorraadstand telt pas na het echte verwijderen mee.
+      const fid = this.filament.id;
+      const key = `spool:${s.id}`;
+      this.pending.add(key, `/api/spools/${s.id}`);
+      this.dialog.close();
+      await this.onChanged(fid);
+      this.toast("Spool verwijderd", {
+        action: "Ongedaan maken",
+        onAction: async () => {
+          if (!this.pending.cancel(key)) return this.toast("Al verwijderd");
+          await this.onChanged(fid);
+          this.toast("Spool is terug");
+        },
+      });
     });
     form.addEventListener("submit", (e) => {
       e.preventDefault();

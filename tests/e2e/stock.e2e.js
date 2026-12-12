@@ -123,6 +123,8 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   await page.click('#spool [data-act="delete"]');
   await waitClosed();
   check('spool verwijderd → weer onbekend', await waitStock('Nog niet bijgehouden'));
+  // Verwijderen gebeurt na de wachttijd voor ongedaan maken (7 s); daarna is de voorraadstand bijgewerkt.
+  await page.waitForFunction(() => document.querySelectorAll('.seg.out').length === 0, null, { timeout: 12000 }).catch(() => {});
   check('F001 niet meer gedimd', await page.locator('.seg.out').count() === 0);
 
   // ---- mobiel ----

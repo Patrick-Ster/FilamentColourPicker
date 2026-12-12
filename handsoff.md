@@ -2619,3 +2619,38 @@ Klaar, server en app (Kotlin) gelijk. Nog niet in een APK (komt mee in de eindbu
 
 ### Next step
 Onderdeel 25: ongedaan maken bij verwijderen/archiveren.
+
+## Onderdeel 25 — Ongedaan maken (v1.23.0)
+
+### The goal
+Verwijderen en archiveren terug kunnen draaien, in plaats van een bevestigingsvraag vooraf.
+
+### Where things stand
+Klaar voor filament verwijderen, spool verwijderen en archiveren/terugzetten. Tag ontkoppelen, nozzle-
+variant verwijderen, printopdracht verwijderen en back-up verwijderen houden hun bevestigingsvraag.
+
+### Files involved
+- `app/static/undo.js` (nieuw), `app/static/app.js`, `app/static/stock.js`, `app/static/style.css`
+- `tests/e2e/undo.e2e.js` (nieuw), `tests/e2e/stock.e2e.js`, `scripts/e2e.sh`, `CHANGELOG.md`
+
+### What changed
+- Uitgesteld verwijderen in de browser (geen serverwijziging, dus geen Kotlin-werk): het item verdwijnt
+  meteen uit beeld, het DELETE-verzoek gaat na 7 s. `toast()` kan nu een knop tonen.
+- Elk wachtend verzoek staat ook in `localStorage` (`pending-deletes`). Bij `pagehide` of
+  `visibilitychange → hidden` wordt alles direct verstuurd (`keepalive`); valt dat verzoek weg, dan voert
+  de volgende start het alsnog uit (`pending.resume()` vóór het eerste laden).
+- Fout van de server bij het uitgestelde verwijderen → melding en het item komt terug. Netwerkfout →
+  opnieuw bij de volgende start.
+- Archiveren: de melding heeft *Ongedaan maken* dat meteen terugzet (archiveren was al omkeerbaar).
+
+### What failed + why
+- Eerste versie: `pending` werd gebruikt in de constructor van `Stock` vóór de definitie (TDZ-fout,
+  lege pagina). Definitie naar boven verplaatst.
+- Verzoek tijdens het verlaten van de pagina: Chromium liet het in de test soms vallen (wel in een los
+  script, niet in de testreeks met service worker). Opgelost met de opslag in `localStorage` en
+  `resume()`; de test controleert dat het filament na de navigatie weg is.
+- `stock.e2e`: de voorraadstand in het wiel wordt nu pas na het echte verwijderen (7 s) bijgewerkt;
+  test wacht daarop.
+
+### Next step
+Onderdeel 26: voorspelling "op over ~N weken".

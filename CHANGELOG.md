@@ -9,6 +9,10 @@ De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in 
   Opgeslagen in de nieuwe tabel `settings` (migratie 010), dus ook in back-ups. API: `GET/PUT /api/settings`.
   Standaardnozzle wijzigen kan niet zolang er filamenten met eigen waarden voor die nozzle zijn (409).
   Automatische back-up uit/aan werkt nu zonder herstart.
+- **Ongedaan maken** bij filament verwijderen, spool verwijderen en archiveren: de melding onderin heeft
+  een knop *Ongedaan maken* (7 seconden). Daardoor geen bevestigingsvraag meer bij verwijderen. Het
+  echte verwijderen gebeurt na die 7 seconden, of direct als je de pagina sluit of de app naar de
+  achtergrond gaat; lukt dat laatste niet, dan bij de volgende start.
 
 ## 1.22.2 — 2026-12-12
 - **Ontwerp-audit telefoon** (alle schermen, 360 en 412 px breed, normale en grote systeemletters):

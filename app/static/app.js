@@ -2,6 +2,7 @@ import { Wheel } from "./wheel.js";
 import { Editor } from "./form.js";
 import { Transfer } from "./transfer.js";
 import { SettingsView } from "./settings.js";
+import { Pending, UNDO_MS } from "./undo.js";
 import { Stock, STOCK_LABEL, euro } from "./stock.js";
 import { Stats } from "./stats.js";
 import { Tags } from "./tags.js";
@@ -34,10 +35,34 @@ const sheet = new CardSheet(document.getElementById("card"));
 // Kaart naar voren halen na een bewuste keuze (zoeken, scannen, uit een lijst); draaien aan het wiel niet.
 const reveal = (tab) => sheet.open(tab);
 const wheel = new Wheel($("#wheel"), { onSelect: (f) => showFilament(f) });
+// Verwijderen met uitstel (ongedaan maken), zie undo.js.
+// keepalive: het verzoek gaat ook door als de pagina net wordt gesloten.
+const sendDelete = (path) => fetch(path, { method: "DELETE", keepalive: true }).then(async (r) => {
+  if (!r.ok && r.status !== 404) {
+    let d = r.statusText;
+    try { d = (await r.json()).detail || d; } catch {}
+    throw Object.assign(new Error(typeof d === "string" ? d : `fout ${r.status}`), { status: r.status });
+  }
+});
+const pending = new Pending({
+  send: sendDelete,
+  onDone: (key) => {
+    if (document.visibilityState === "hidden") return;
+    if (key.startsWith("spool:")) afterStockChange(null, { quiet: true });
+    else load().then(render);
+  },
+  onError: async (key, e) => {
+    if (document.visibilityState === "hidden") return;
+    toast(`Verwijderen mislukt: ${e.message}`);
+    await load();
+    render();
+  },
+});
+
 const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport, onLog: () => historyView.open() });
 const settingsView = new SettingsView({ toast: (m) => toast(m), onSaved: afterSettings });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
-const stock = new Stock({ api, toast: (m) => toast(m), onChanged: afterStockChange, onStats: () => statsView.open() });
+const stock = new Stock({ api, toast: (m, o) => toast(m, o), pending, onChanged: afterStockChange, onStats: () => statsView.open() });
 const statsView = new Stats({
   api, onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
 });
@@ -100,12 +125,23 @@ export function normalizeId(raw) {
   return m ? "F" + m[1].padStart(3, "0") : null;
 }
 
-function toast(msg) {
+// Melding onderin. Met action/onAction staat er een knop in (bv. "Ongedaan maken") en blijft hij langer.
+function toast(msg, { action, onAction, ms } = {}) {
   const t = $("#toast");
-  t.textContent = msg;
+  const text = document.createElement("span");
+  text.textContent = msg;
+  t.replaceChildren(text);
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "toast-act";
+    b.textContent = action;
+    b.addEventListener("click", () => { t.hidden = true; clearTimeout(toast.timer); onAction?.(); }, { once: true });
+    t.append(b);
+  }
   t.hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), 2200);
+  toast.timer = setTimeout(() => (t.hidden = true), ms ?? (action ? UNDO_MS : 2200));
 }
 
 async function api(path, opts = {}) {
@@ -147,7 +183,8 @@ async function copyText(text) {
 
 // ---------- data & wiel ----------
 async function load() {
-  state.all = await api("/api/filaments?archived=all&sort=hue");
+  const gone = pending.hidden("filament:");
+  state.all = (await api("/api/filaments?archived=all&sort=hue")).filter((f) => !gone.has(f.id));
 }
 
 function tracksStock() {
@@ -535,6 +572,8 @@ async function toggleArchive(f) {
       method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
     await afterSave(saved, "archive");
+    toast(saved.archived ? `${saved.id} gearchiveerd (niet meer in het wiel)` : `${saved.id} staat weer in het wiel`,
+      { action: "Ongedaan maken", onAction: () => toggleArchive(saved) });
   } catch (e) {
     toast(`Mislukt: ${e.message}`);
   }
@@ -554,21 +593,28 @@ async function afterSave(saved, mode) {
   toast(msg || "Opgeslagen");
 }
 
+// Geen bevestigingsvraag meer: het filament verdwijnt meteen, het echte verwijderen volgt na
+// UNDO_MS (of bij weggaan van de pagina). Tot dan zet "Ongedaan maken" alles terug.
 async function deleteFilament(f) {
-  if (!confirm(`${f.id} ${f.brand} ${f.material} ${f.color_name} definitief verwijderen?`)) return;
   // Buur in het wiel onthouden zodat er na verwijderen iets geselecteerd blijft.
   const hit = wheel.locate(f.id);
   const neighbour = hit && hit.ring.n > 1 ? hit.ring.items[(hit.i + 1) % hit.ring.n].id : null;
-  try {
-    await api(`/api/filaments/${f.id}`, { method: "DELETE" });
-  } catch (e) {
-    toast(`Verwijderen mislukt: ${e.message}`);
-    return;
-  }
+  const key = `filament:${f.id}`;
+  pending.add(key, `/api/filaments/${encodeURIComponent(f.id)}`);
+  state.all = state.all.filter((x) => x.id !== f.id);
   state.selected = null;
-  await load();
   render();
-  toast(`${f.id} verwijderd`);
+  toast(`${f.id} verwijderd`, {
+    action: "Ongedaan maken",
+    onAction: async () => {
+      if (!pending.cancel(key)) return toast("Al verwijderd");
+      await load();
+      render();
+      const back = state.all.find((x) => x.id === f.id);
+      if (back) selectFilament(back, { animate: true });
+      toast(`${f.id} is terug`);
+    },
+  });
   const next = neighbour && state.all.find((x) => x.id === neighbour);
   if (next) selectFilament(next, { animate: false });
   else {
@@ -842,6 +888,8 @@ async function start() {
   new MutationObserver(() => mobile.sync()).observe($("#nfc-btn"), { attributes: true, attributeFilter: ["class"] });
   pwa.init().then(updateChrome);
   updateChrome();
+  // Verwijderingen die nog wachtten toen de pagina vorige keer sloot (hooguit enkele ms extra).
+  await pending.resume().catch(() => {});
   try {
     await load();
   } catch (e) {
