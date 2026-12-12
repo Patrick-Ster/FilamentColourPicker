@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { search as smdbSearch, colorNameNl } from "./spoolmandb.js";
 // Beheerformulier: toevoegen, bewerken en dupliceren (spec §3.4), met foto en kleur pikken.
 
 const MATERIALS = ["PLA", "PLA+", "PLA silk", "PETG", "ASA", "ABS", "TPU", "PA", "PC"];
@@ -92,7 +93,7 @@ export class Editor {
     this.dialog.showModal();
     // Op een touchscreen geen autofocus: het toetsenbord zou het formulier meteen bedekken.
     if (!matchMedia("(pointer: coarse)").matches) {
-      (mode === "duplicate" ? this.f("color_name") : this.f("brand")).focus();
+      (mode === "duplicate" ? this.f("color_name") : this.f("smdb") || this.f("brand")).focus();
     }
   }
 
@@ -118,6 +119,14 @@ export class Editor {
         </header>
         <div class="editor-body">
           <p class="form-error" role="alert"></p>
+          ${this.mode === "new" ? `<div class="smdb">
+            <label class="field"><span>${icon("search")}Zoeken in de filamentdatabase <span class="unit">(optioneel)</span></span>
+              <input name="smdb" type="search" autocomplete="off" spellcheck="false" placeholder="bv. eSun PLA+ rood" enterkeyhint="search"
+                role="combobox" aria-expanded="false" aria-controls="smdb-results" aria-autocomplete="list"></label>
+            <ul id="smdb-results" class="smdb-results" role="listbox" aria-label="Gevonden filamenten" hidden></ul>
+            <p class="hint-text smdb-note">Vult merk, materiaal, kleur, temperaturen en het gewicht van de lege spool in.
+              Bron: SpoolmanDB (open database, 6.600+ kleuren).</p>
+          </div>` : ""}
           <fieldset>
             <legend>Filament</legend>
             <div class="grid">
@@ -274,6 +283,91 @@ export class Editor {
       if (act === "remove-photo") this.clearPhoto();
     });
     form.addEventListener("submit", (e) => { e.preventDefault(); this.save(); });
+    if (this.f("smdb")) this.wireSmdb();
+  }
+
+  // ---------- filamentdatabase (SpoolmanDB) ----------
+  wireSmdb() {
+    const input = this.f("smdb");
+    const list = this.form.querySelector(".smdb-results");
+    let hits = [], active = -1, token = 0, timer = 0;
+    const show = () => {
+      list.hidden = !hits.length && !input.value.trim();
+      input.setAttribute("aria-expanded", String(!list.hidden));
+      list.innerHTML = hits.length ? hits.map((h, i) => `<li role="option" id="smdb-${i}" data-i="${i}" aria-selected="${i === active}">
+          <span class="swatch" style="background:${esc(h.hex)}"></span>
+          <span class="smdb-name"><strong>${esc(h.brand)}</strong> ${esc(h.material)} · ${esc(colorNameNl(h.name))}</span>
+          <span class="smdb-meta">${[h.nozzle_temp && `${h.nozzle_temp} °C`, h.tare_weight && `spool ${h.tare_weight} g`].filter(Boolean).join(" · ")}</span>
+        </li>`).join("") : `<li class="smdb-empty" role="presentation">${this.smdbError ? esc(this.smdbError) : "Niets gevonden. Probeer alleen merk en kleur."}</li>`;
+      if (active >= 0) input.setAttribute("aria-activedescendant", `smdb-${active}`); else input.removeAttribute("aria-activedescendant");
+    };
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      const q = input.value;
+      timer = setTimeout(async () => {
+        const my = ++token;
+        try { hits = await smdbSearch(q, 8); this.smdbError = ""; } catch (e) { hits = []; this.smdbError = `Database niet te laden: ${e.message}`; }
+        if (my !== token) return;
+        active = hits.length ? 0 : -1;
+        if (!q.trim()) { hits = []; list.hidden = true; input.setAttribute("aria-expanded", "false"); return; }
+        show();
+      }, 120);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!hits.length) return;
+        active = (active + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
+        show();
+        e.preventDefault();
+      } else if (e.key === "Enter") {
+        e.preventDefault(); // niet het formulier versturen
+        if (hits[active]) this.applySmdb(hits[active]);
+      } else if (e.key === "Escape" && !list.hidden) {
+        list.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
+    list.addEventListener("mousedown", (e) => e.preventDefault()); // focus blijft in het zoekveld
+    list.addEventListener("click", (e) => {
+      const li = e.target.closest("[data-i]");
+      if (li) this.applySmdb(hits[Number(li.dataset.i)]);
+    });
+  }
+
+  applySmdb(h) {
+    const set = (name, value) => {
+      if (value == null || value === "") return;
+      this.f(name).value = value;
+      this.clearError(name);
+    };
+    set("brand", h.brand);
+    set("material", h.material);
+    set("color_name", colorNameNl(h.name));
+    set("color_hex", h.hex.toUpperCase());
+    this.f("color_picker").value = h.hex.toUpperCase();
+    set("nozzle_temp", h.nozzle_temp);
+    set("bed_temp", h.bed_temp);
+    const fin = this.f("finish");
+    fin.value = h.finish || "";
+    const box = this.form.querySelector(".extra-colors");
+    box.querySelectorAll(".extra").forEach((x) => x.remove());
+    box.hidden = fin.value !== "multicolor";
+    if (fin.value === "multicolor") {
+      const btn = box.querySelector('[data-act="add-color"]');
+      for (const c of (h.extra_colors.length ? h.extra_colors : ["#FFFFFF"])) btn.insertAdjacentHTML("beforebegin", this.extraSwatch(c.toUpperCase()));
+    }
+    this.dirty = true;
+    this.updateProfilePreview();
+    const input = this.f("smdb");
+    input.value = "";
+    const list = this.form.querySelector(".smdb-results");
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    this.form.querySelector(".smdb-note").innerHTML = `${icon("check")}Ingevuld: ${esc(h.brand)} ${esc(h.material)} ${esc(h.name)}` +
+      `${h.tare_weight ? ` · lege spool ${h.tare_weight} g (komt bij + Spool)` : ""}. Controleer de waarden en vul je eigen kalibratie aan.`;
+    this.f("color_name").focus();
   }
 
   addColor() {

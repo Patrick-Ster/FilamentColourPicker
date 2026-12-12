@@ -2693,3 +2693,42 @@ binnenkort op is telt mee in "N bijna op of op").
 
 ### Next step
 Onderdeel 27: SpoolmanDB (merk/materiaal/kleur invullen, leeg spoolgewicht).
+
+## Onderdeel 27 — Filamentdatabase (SpoolmanDB) (v1.23.0)
+
+### The goal
+Nieuw filament sneller en foutloos invullen: merk, materiaal, kleur, kleurcode, temperaturen en het
+gewicht van de lege spool uit een bestaande open database halen.
+
+### Where things stand
+Klaar in de webapp (en daarmee in de Android-app). Geen server- of Kotlin-wijziging nodig.
+
+### Files involved
+- `scripts/spoolmandb.py` (nieuw, bouwt de compacte JSON), `app/static/spoolmandb.json` (nieuw, 382 kB / 68 kB gzip)
+- `app/static/spoolmandb.js` (nieuw), `app/static/form.js`, `app/static/stock.js`, `app/static/style.css`
+- `tests/e2e/spoolmandb.e2e.js` (nieuw), `scripts/e2e.sh`, `README.md`, `CHANGELOG.md`
+
+### What changed
+- Bron: github.com/Donkie/SpoolmanDB, MIT-licentie (bronvermelding in README, CHANGELOG en in het JSON-bestand).
+  Script neemt alleen 1,75 mm, rekent `{color_name}` in de productnaam uit, neemt temperatuur (of het
+  midden van het bereik, afgerond op 5), het 1000 g-gewicht en het gewicht van de lege spool.
+  Afwerking: meerdere kleuren → multicolor (+ max. 3 extra kleuren), "silk" in de naam → silk,
+  glitter/sparkle/galaxy → glitter, translucent → transparent, matte → matte.
+- Zoeken in de browser: elke zoekterm moet het begin van een woord zijn; Nederlandse kleurnamen worden ook
+  in het Engels gezocht (rood → red). Resultaat: kleurnaam in het Nederlands als het een gangbare kleur is
+  ("Basic Red" → "Basic Rood"; "Silk Black Gold" blijft Engels om half vertalen te voorkomen).
+- Formulier Nieuw filament: zoekvak bovenaan (combobox met pijltjes, Enter kiest, Escape sluit), focus
+  daar bij openen op desktop. Na kiezen: melding wat er is ingevuld.
+- Spool toevoegen en Gewogen: geen eerder gewicht van dit merk → gewicht lege spool uit de database
+  (meest voorkomende waarde voor merk + materiaal), met uitleg bij het veld.
+
+### What failed + why
+- GitHub-API naar SpoolmanDB werd geweigerd (repository niet aan de sessie gekoppeld); de publieke clone
+  via de git-proxy werkte wel.
+- Eerste versie vertaalde "Silk Black Gold" naar "Silk Black Goud"; nu alleen vertalen als er vóór de
+  kleur geen andere kleur staat.
+- "polymaker multicolor" vond niets: het woord multicolor staat niet in de namen. Test zoekt nu op een
+  bekende tweekleurige ("3dhojor silk black gold").
+
+### Next step
+Onderdeel 28: print registreren uit G-code/3MF (delen naar de app) en QR-labels die buiten de app werken.

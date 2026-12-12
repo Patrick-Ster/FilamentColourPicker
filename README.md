@@ -129,7 +129,7 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
 | Selecteren | klik/tik op een kleur; het wiel draait die naar de pijl |
 | Weergave | Ringen / Filter (wordt onthouden) |
 | Profielnaam kopiëren | knop **Kopieer** op de kaart |
-| Nieuw filament | **+ Nieuw** (stelt het volgende vrije ID voor) |
+| Nieuw filament | **+ Nieuw** (stelt het volgende vrije ID voor). Bovenin zoek je in de **filamentdatabase**: typ merk, materiaal en kleur (`esun pla+ rood`) en kies; merk, materiaal, kleur, temperaturen en afwerking worden ingevuld, en bij **+ Spool** het gewicht van de lege spool |
 | Nieuwe kleur van hetzelfde merk/type | **Dupliceren** (neemt temperaturen, retractie, MVS en drogen over) |
 | Spoel op, sample bewaren | **Archiveren** (uit het wiel, wel vindbaar met zoeken) |
 
@@ -653,3 +653,16 @@ API-overzicht: `http://<server>:8090/docs`.
 | POST | `/api/import?dry_run=true\|false` | import (multipart `file`) |
 | GET | `/f/{id}` | app met filament geselecteerd |
 | GET | `/healthz` | healthcheck |
+| GET/PUT | `/api/settings` | instellingen (zie Configuratie) |
+
+### Filamentdatabase
+`app/static/spoolmandb.json` is een compacte kopie van [SpoolmanDB](https://github.com/Donkie/SpoolmanDB)
+(MIT-licentie, © 2024 Donkie): ruim 6.600 kleuren van 87 merken, alleen 1,75 mm. Bijwerken:
+
+```bash
+git clone --depth 1 https://github.com/Donkie/SpoolmanDB /tmp/spoolmandb
+python scripts/spoolmandb.py /tmp/spoolmandb app/static/spoolmandb.json
+```
+
+De app laadt het bestand pas als je in het formulier zoekt (~70 kB gezipt) en zoekt er zelf in; er gaat
+niets naar een externe dienst.

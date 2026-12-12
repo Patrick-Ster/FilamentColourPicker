@@ -3,6 +3,7 @@
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 import { icon } from "./icons.js";
+import { spoolFor } from "./spoolmandb.js";
 const grams = (n) => `${new Intl.NumberFormat("nl-NL").format(n)} g`;
 export const euro = (n) => `€ ${new Intl.NumberFormat("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
 const costOf = (s, g) => (s.price != null && s.net_weight ? s.price * g / s.net_weight : null);
@@ -287,12 +288,14 @@ export class Stock {
   }
 
   async openWeigh(s) {
-    const tare = s.tare_weight ?? (await this.defaultTare());
+    const last = s.tare_weight ?? (await this.defaultTare());
+    const known = last == null ? await spoolFor(this.filament.brand, this.filament.material) : null;
+    const tare = last ?? known?.tare_weight ?? null;
     const form = this.shell("Gewogen", `
       <p class="hint-text">${this.name()} · nu ${grams(s.remaining)}</p>
       <div class="grid">
         ${this.gramField("gross", "Weegschaal", "", "spool + filament")}
-        ${this.gramField("tare_weight", "Lege spool", tare, s.tare_weight == null && tare != null ? "laatst gebruikt bij dit merk" : "")}
+        ${this.gramField("tare_weight", "Lege spool", tare, s.tare_weight == null && last != null ? "laatst gebruikt bij dit merk" : known ? "volgens de filamentdatabase; weeg er een voor de zekerheid" : "")}
       </div>
       <p class="result" aria-live="polite"></p>`,
       `<button type="button" class="btn" data-act="close">Annuleren</button><button type="submit" class="btn primary">Opslaan</button>`);
@@ -341,10 +344,12 @@ export class Stock {
   async openSpool(s) {
     const isNew = !s;
     const lastTare = await this.defaultTare();  // ook voor de winkellijst
-    const tare = isNew ? lastTare : s.tare_weight;
+    // Nog nooit een spool van dit merk: gewicht van de lege spool uit de filamentdatabase (SpoolmanDB).
+    const known = isNew && lastTare == null ? await spoolFor(this.filament.brand, this.filament.material) : null;
+    const tare = isNew ? lastTare ?? known?.tare_weight ?? null : s.tare_weight;
     // Nieuwe spool: prijs en winkel van de laatst toegevoegde spool van dit filament voorinvullen.
     const prev = isNew ? [...(this.spools || [])].filter((x) => x.price != null).sort((a, b) => b.id - a.id)[0] : null;
-    const d = s || { net_weight: prev?.net_weight ?? 1000, status: "sealed", remaining: null, opened_at: null, dried_at: null, notes: "",
+    const d = s || { net_weight: prev?.net_weight ?? known?.net_weight ?? 1000, status: "sealed", remaining: null, opened_at: null, dried_at: null, notes: "",
       price: prev?.price ?? null, shop: prev?.shop ?? "" };
     const priceText = d.price != null ? String(d.price.toFixed(2)).replace(".", ",") : "";
     const today = new Date().toISOString().slice(0, 10);
@@ -352,7 +357,7 @@ export class Stock {
       <p class="hint-text">${this.name()}</p>
       <div class="grid">
         ${this.gramField("net_weight", "Filament op een volle spool", d.net_weight, "staat op het etiket, meestal 1000")}
-        ${this.gramField("tare_weight", "Lege spool", tare, isNew && tare != null ? "laatst gebruikt bij dit merk" : "weeg een lege spool van dit merk")}
+        ${this.gramField("tare_weight", "Lege spool", tare, isNew && lastTare != null ? "laatst gebruikt bij dit merk" : known ? `volgens de filamentdatabase (${esc(known.brand)}); weeg er een voor de zekerheid` : "weeg een lege spool van dit merk")}
         <label class="field"><span>Status</span>
           <select name="status">
             ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === d.status ? "selected" : ""}>${v[0].toUpperCase() + v.slice(1)}</option>`).join("")}

@@ -18,6 +18,11 @@ De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in 
   het voorraadoverzicht en bij Vandaag: filamenten die bij dit tempo binnen twee weken op zijn staan bij
   *Bijna op of op* als *binnenkort op*. In de Android-app ook in de melding. API: `stock.days_left` en
   `stock.per_week`; `/api/today` → `low[].days_left` en state `soon`.
+- **Filamentdatabase** bij Nieuw filament: zoek in ruim 6.600 kleuren van 87 merken (SpoolmanDB, MIT)
+  op merk, materiaal en kleur, ook met Nederlandse kleurnamen (`esun pla+ rood`). Kiezen vult merk,
+  materiaal, kleurnaam, kleurcode, temperaturen en afwerking (ook multicolor) in. Bij de eerste spool van
+  een merk vult **+ Spool** en **Gewogen** het gewicht van de lege spool uit de database in. Werkt
+  offline en in de app: het bestand zit in de app en de zoekfunctie draait in de browser.
 
 ## 1.22.2 — 2026-12-12
 - **Ontwerp-audit telefoon** (alle schermen, 360 en 412 px breed, normale en grote systeemletters):

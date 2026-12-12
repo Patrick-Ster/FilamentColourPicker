@@ -1093,3 +1093,24 @@ details > summary { padding-block: .55rem; }
 .forecast.soon, .forecast.soon .i { color: var(--warn-fg); font-weight: 550; }
 .stock-left { display: block; font-size: .72rem; font-weight: 500; color: var(--muted); }
 .stock-left.soon { color: var(--warn-fg); }
+
+/* ---------- filamentdatabase (SpoolmanDB) in het formulier ---------- */
+.smdb { position: relative; margin: .9rem 0 .2rem; padding: .75rem .85rem; border: 1px dashed var(--line-2); border-radius: 12px; background: var(--surface-2); }
+.smdb .field > span:first-child { display: flex; align-items: center; gap: .35rem; }
+.smdb .field .i { width: 1em; height: 1em; }
+.smdb-note { margin: .45rem 0 0; display: flex; gap: .35rem; align-items: flex-start; }
+.smdb-note .i { flex: none; margin-top: .1rem; color: var(--ok, #15803d); }
+.smdb-results {
+  list-style: none; margin: .35rem 0 0; padding: .25rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: var(--shadow-lg); max-height: 18rem; overflow-y: auto;
+}
+.smdb-results li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; align-items: center; gap: .55rem; padding: .5rem .55rem; border-radius: 8px; cursor: pointer; min-height: 2.6rem; }
+.smdb-results li[aria-selected="true"], .smdb-results li:hover { background: color-mix(in oklab, var(--fg) 7%, transparent); }
+.smdb-results .swatch { width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 1px solid var(--line-2); }
+.smdb-name { font-size: .9rem; color: var(--fg); overflow-wrap: anywhere; }
+.smdb-meta { font-size: .76rem; color: var(--muted); white-space: nowrap; }
+.smdb-results li.smdb-empty { display: block; cursor: default; color: var(--muted); font-size: .85rem; }
+@media (max-width: 600px) {
+  .smdb-results li { grid-template-columns: 1.4rem minmax(0, 1fr); }
+  .smdb-meta { grid-column: 2; white-space: normal; }
+}
