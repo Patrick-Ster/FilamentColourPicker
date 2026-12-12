@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "FilamentWiel"
-include(":app")
+include(":app", ":shared")

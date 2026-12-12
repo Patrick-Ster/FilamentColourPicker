@@ -1,5 +1,5 @@
-# Bouwt de Android-app (map android/) en zet de APK klaar als download:
-#   • bij elke push naar main die android/ raakt, en met de hand via "Run workflow";
+# Bouwt de Android-app (map mobile/) en zet de APK klaar als download:
+#   • bij elke push naar main die mobile/ of migrations/ raakt, en met de hand via "Run workflow";
 #   • als artefact van de run, én als (pre)release "android-latest" die je op de telefoon kunt openen.
 #
 # Ondertekenen: zet voor vaste updates deze repository-secrets (Settings → Secrets → Actions):
@@ -11,7 +11,7 @@ name: Android-app
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["mobile/**", "migrations/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: android
+        working-directory: mobile
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +66,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          ./gradlew --no-daemon :shared:jvmTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Bouwfouten als meldingen tonen
         if: failure()
@@ -92,8 +92,10 @@ jobs:
         with:
           name: lint-en-testrapporten
           path: |
-            android/app/build/reports/
-            android/app/build/test-results/
+            mobile/app/build/reports/
+            mobile/app/build/test-results/
+            mobile/shared/build/reports/
+            mobile/shared/build/test-results/
           if-no-files-found: ignore
 
       - name: Release "android-latest" bijwerken

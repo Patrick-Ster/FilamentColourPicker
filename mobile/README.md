@@ -29,6 +29,18 @@ Het serveradres wijzig je later via **Meer → Serveradres van de app**.
 Updates: installeer de nieuwe APK over de oude heen. Dat lukt alleen als beide met dezelfde sleutel
 zijn ondertekend (zie hieronder).
 
+## Opbouw en plannen
+
+De app wordt een zelfstandige app: alle gegevens op de telefoon, de eigen server als optie. Het ontwerp
+staat in [ONTWERP.md](ONTWERP.md).
+
+- `app/`: de Android-app.
+- `shared/`: gedeelde logica en database (Kotlin Multiplatform), straks ook voor iOS.
+  - Gebruikt dezelfde `migrations/` als de server. `MigratorTest` controleert dat het schema gelijk is
+    aan dat van de server; de momentopname `server-schema.json` wordt bewaakt door
+    `tests/test_mobile_schema.py`.
+  - Zelf testen: `./gradlew :shared:jvmTest` (geen Android SDK nodig voor deze module).
+
 ## Hoe het werkt
 
 - `MainActivity.kt`: één WebView. Pagina's van je eigen server (thuis- of extern adres) blijven in de
@@ -58,7 +70,7 @@ elke andere tag.
 ## Bouwen
 
 De APK wordt gebouwd door GitHub Actions (`.github/workflows/android.yml`) bij elke push naar `main` die
-`android/` raakt. Zelf bouwen kan met Android Studio (map `android/` openen) of:
+`mobile/` of `migrations/` raakt. Zelf bouwen kan met Android Studio (map `mobile/` openen) of:
 
 ```bash
 cd android && ./gradlew :app:assembleRelease

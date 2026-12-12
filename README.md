@@ -446,7 +446,7 @@ Drie manieren om te scannen:
 | | Werkt op | Hoe |
 |---|---|---|
 | **Telefoon** | Android + Chrome | knop **Scan** in de kopbalk (verschijnt alleen waar Web NFC bestaat); tag tegen de achterkant |
-| **Android-app** | Android | elke tag die je tegen de telefoon houdt, ook zonder op Scan te tikken; leest ook Bambu-spooltags als de telefoon MIFARE Classic ondersteunt (zie [android/README.md](android/README.md)) |
+| **Android-app** | Android | elke tag die je tegen de telefoon houdt, ook zonder op Scan te tikken; leest ook Bambu-spooltags als de telefoon MIFARE Classic ondersteunt (zie [mobile/README.md](mobile/README.md)) |
 | **Link op de tag** | elke telefoon, ook iPhone | vink bij koppelen **Link op de tag schrijven** aan (Android); de tag bevat dan `https://<jouw-adres>/t/<id>` en opent het filament |
 | **Losse lezer** | elke open browser | ESP32 + PN532 die `POST /api/scan` doet; open browsers springen live mee (Server-Sent Events, `/api/events`) |
 
@@ -576,7 +576,7 @@ API: `GET /api/backups`, `POST /api/backups`, `GET /api/backups/{naam}`, `DELETE
 
 ## Android-app
 
-Een eigen app voor Android staat in [`android/`](android/README.md): de webapp in een app-venster, met
+Een eigen app voor Android staat in [`mobile/`](mobile/README.md): de webapp in een app-venster, met
 NFC (ook Bambu-spooltags), afdrukken en een verbindscherm dat thuis het lokale adres en onderweg het
 externe adres gebruikt, plus een widget (print die loopt, bijna-op, scanknop), snelkoppelingen bij het
 app-icoon en meldingen (print, voorraad, back-up). De APK staat na elke wijziging bij de release **android-latest** op GitHub.
