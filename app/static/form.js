@@ -177,7 +177,7 @@ export class Editor {
           <fieldset>
             <legend>Kalibratie</legend>
             <div class="grid">${num("flow_ratio")}${num("pressure_advance")}${num("retraction_length")}${num("retraction_speed")}${num("max_volumetric_speed")}
-              <label class="field">Gekalibreerd op
+              <label class="field full-sm">Gekalibreerd op
                 <div class="profile-row">
                   <input name="calibrated_at" type="date" value="${esc(d.calibrated_at ?? "")}">
                   <button type="button" class="btn small" data-act="today">Vandaag</button>

@@ -2,6 +2,13 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.22.1 — 2026-12-12
+- **Telefoon:** knop **Nieuw** staat weer op de hoofdpagina (rechts naast het zoekveld), niet alleen in Meer.
+- **Formulier:** invoervakken naast elkaar staan op één lijn, ook als een label over twee regels loopt
+  (grote systeemletters op Android). "Gekalibreerd op" krijgt op de telefoon de volle breedte, zodat de
+  datum niet meer wordt afgekapt.
+- Android-app 0.3.1 (zelfde wijzigingen; de webapp zit in de app).
+
 ## 1.22.0 — 2026-12-12
 - **Android-app 0.3.0: gegevens op de telefoon.** De app heeft geen server meer nodig: de API van de
   server is overgezet naar Kotlin (`mobile/shared`, `LocalApi`) en draait in de app, met de database,

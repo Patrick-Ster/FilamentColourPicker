@@ -452,6 +452,8 @@ a.btn.primary { color: var(--ink-fg); }
 .editor .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem .9rem; margin-bottom: .7rem; }
 .editor .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .editor .field { display: flex; flex-direction: column; gap: .3rem; font-size: .84rem; font-weight: 500; color: var(--fg-2); min-width: 0; }
+/* Naast elkaar: invoervakken op één lijn, ook als het label links of rechts over twee regels loopt. */
+.editor .grid > .field > :is(input, select, .profile-row, .color-row) { margin-top: auto; }
 .editor .unit { font-size: .85em; font-weight: 400; color: var(--muted); }
 .editor input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]), .editor select, .editor textarea {
   font-size: 1rem; font-weight: 400; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2);
@@ -497,6 +499,8 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
   .editor { height: 100%; max-height: 100dvh; }
   .editor-body { flex: 1; }
   .editor .grid, .editor .grid.three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* Datum + knop Vandaag past niet in een halve breedte. */
+  .editor .grid > .field.full-sm { grid-column: 1 / -1; }
   /* Kleine dialogen (wegen, verbruik) als kaart in beeld, niet schermvullend. */
   .editor-dialog.small-dialog {
     width: calc(100vw - 1.5rem); height: fit-content; max-height: calc(100dvh - 1.5rem);
@@ -821,7 +825,11 @@ input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); 
     transition: transform .22s cubic-bezier(.2, .7, .2, 1);
   }
   .topbar .search { order: 0; flex: 1 1 auto; max-width: none; }
-  .topbar .top-actions { display: none; }
+  /* Van de knoppen bovenin blijft alleen Nieuw over (de rest zit in de onderbalk en Meer). */
+  .topbar .top-actions { flex: none; margin-left: 0; gap: 0; }
+  .topbar .top-actions > :not(#new) { display: none; }
+  .topbar #new { min-height: 2.5rem; padding: 0 .8rem 0 .65rem; gap: .3rem; }
+  .topbar #new .new-label { display: inline; }
   .logo { margin: 0; }
   .logo span { display: none; }
   body.chrome-hidden .topbar { transform: translateY(-100%); }

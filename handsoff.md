@@ -2491,3 +2491,35 @@ Nog niet op een echte telefoon getest: dat is de eerste controle (zie Next step)
    een server-back-up.
 2. Daarna: G-code/.3mf delen met de app (printopdrachten zonder server), QR-labels die buiten de app
    werken (bv. `filamentwiel://f/F012` of een vaste web-URL), vaste uploadsleutel.
+
+## Onderdeel 22 — Nieuw op de hoofdpagina, formulier uitgelijnd (v1.22.1, app 0.3.1)
+
+### The goal
+Feedback van de eerste test op de telefoon: "Nieuw filament" zat verstopt in Meer; in het formulier
+stonden linker- en rechtervakken niet naast elkaar en "Gekalibreerd op" werd afgekapt.
+
+### Where things stand
+Opgelost en getest in de browser (Pixel 7-emulatie, ook met 135% tekst). Op de telefoon getest door de
+gebruiker in 0.3.0: filament aanmaken en foto maken werken. Wegen, NFC, back-up en terugzetten nog niet.
+
+### Files involved
+- `app/static/style.css`, `app/static/form.js`, `tests/e2e/mobile.e2e.js`
+- `app/__init__.py`, `mobile/app/build.gradle.kts`, `CHANGELOG.md`
+
+### What changed
+- Telefoon (≤700 px): van de knoppen bovenin blijft **Nieuw** (met tekst) zichtbaar naast het zoekveld;
+  de rest zit al in de onderbalk en Meer. Nieuw blijft ook in Meer staan.
+- Formulier: in `.grid` duwt `margin-top: auto` het invoervak naar onderen, zodat vakken in dezelfde rij
+  gelijk staan als één label twee regels heeft.
+- "Gekalibreerd op" (datum + knop Vandaag) neemt op ≤600 px de hele rij (`.full-sm`).
+- Browsertest: alleen Nieuw bovenin, zoekveld > 180 px, Nieuw opent het formulier, vakken op één lijn bij
+  135% tekst, datumvak ≥ 160 px en knop binnen beeld.
+
+### What failed + why
+- In de browseremulatie liepen labels niet over twee regels: de telefoon van de gebruiker gebruikt grotere
+  systeemletters (WebView-tekstzoom). Nagebootst met een grotere `font-size` op `<html>`.
+- `form.e2e.js` twee keer op dezelfde database gedraaid gaf valse fouten (ID's al bezet); met een verse
+  database 0 fouten.
+
+### Next step
+Verder testen op de telefoon: spool wegen, NFC-scan, back-up maken en opslaan, server-back-up terugzetten.

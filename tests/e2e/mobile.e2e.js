@@ -14,7 +14,28 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
 
   await page.goto(B + '/'); await page.waitForSelector('.seg');
   check('onderbalk zichtbaar', await visible('.bottom-nav'));
-  check('knoppen bovenin verborgen', !(await visible('.top-actions')));
+  const topButtons = await page.$$eval('.top-actions > *', (els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.id));
+  check('bovenin alleen Nieuw', topButtons.join(',') === 'new', topButtons.join(','));
+  check('Nieuw met tekst', (await page.innerText('#new')).trim() === 'Nieuw');
+  const searchW = await page.evaluate(() => document.querySelector('.topbar .search').getBoundingClientRect().width);
+  check('zoekveld breed genoeg naast Nieuw', searchW > 180, `${Math.round(searchW)}px`);
+  await page.click('#new');
+  await page.waitForSelector('#editor[open]');
+  check('Nieuw opent het formulier', await visible('#editor[open]'));
+  // Grote systeemletters (Android): labels lopen over twee regels, invoervakken blijven op één lijn.
+  await page.evaluate(() => { document.documentElement.style.fontSize = '135%'; });
+  const tops = await page.evaluate(() => ['retraction_length', 'retraction_speed', 'dry_temp', 'dry_hours']
+    .map((n) => Math.round(document.querySelector(`#editor [name=${n}]`).getBoundingClientRect().top)));
+  check('formulier: vakken naast elkaar op één lijn', tops[0] === tops[1] && tops[2] === tops[3], tops.join(','));
+  const cal = await page.evaluate(() => {
+    const i = document.querySelector('#editor [name=calibrated_at]').getBoundingClientRect();
+    const b = document.querySelector('#editor [data-act=today]').getBoundingClientRect();
+    return { input: Math.round(i.width), fits: b.right <= document.querySelector('#editor').getBoundingClientRect().right };
+  });
+  check('formulier: datum niet afgekapt', cal.input >= 160 && cal.fits, JSON.stringify(cal));
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#editor[open]', { state: 'detached' }).catch(() => {});
   const topH = await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().height);
   check('kopbalk één rij (< 70px)', topH < 70, `${Math.round(topH)}px`);
   // Zonder Web NFC: Kleur in de balk, Scan niet.
