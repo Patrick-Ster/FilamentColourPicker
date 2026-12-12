@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = "0.1.0"
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -63,4 +63,5 @@ kotlin {
 dependencies {
     implementation("androidx.core:core:1.13.1") // alleen voor FileProvider (foto maken voor een upload)
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // org.json uit android.jar werkt niet in unit-tests
 }

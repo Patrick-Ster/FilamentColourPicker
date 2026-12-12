@@ -578,7 +578,8 @@ API: `GET /api/backups`, `POST /api/backups`, `GET /api/backups/{naam}`, `DELETE
 
 Een eigen app voor Android staat in [`android/`](android/README.md): de webapp in een app-venster, met
 NFC (ook Bambu-spooltags), afdrukken en een verbindscherm dat thuis het lokale adres en onderweg het
-externe adres gebruikt. De APK staat na elke wijziging bij de release **android-latest** op GitHub.
+externe adres gebruikt, plus een widget (print die loopt, bijna-op, scanknop), snelkoppelingen bij het
+app-icoon en meldingen (print, voorraad, back-up). De APK staat na elke wijziging bij de release **android-latest** op GitHub.
 
 ## Problemen
 

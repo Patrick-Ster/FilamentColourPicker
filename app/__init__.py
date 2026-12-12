@@ -1,4 +1,4 @@
 """Filament-wiel."""
 
 # Versie van de app. Verhogen bij elke release en noteren in CHANGELOG.md.
-__version__ = "1.20.0"
+__version__ = "1.21.0"

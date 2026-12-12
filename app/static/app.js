@@ -811,6 +811,7 @@ function openFromShortcut(what) {
   else if (what === "today") todayView.open();
   else if (what === "match") colorMatch.open();
   else if (what === "new") $("#new").click();
+  else if (what === "search") { scrollTo({ top: 0 }); searchInput.focus(); }
   else if (what === "scan") {
     if (tags.nfc) $("#nfc-btn").click();
     else tags.openLink({});

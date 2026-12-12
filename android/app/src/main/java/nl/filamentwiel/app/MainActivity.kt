@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -57,6 +59,9 @@ class MainActivity : Activity() {
 
     private val setupUrl = "file:///android_asset/setup/index.html"
 
+    /** Pad dat na het verbinden geopend moet worden (snelkoppeling, widget of melding), bijv. "/?open=scan". */
+    private var pendingOpen: String? = null
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,8 +103,27 @@ class MainActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
 
-        if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) return
+        Notifier.channels(this)
+        SyncJob.schedule(this)
+
+        pendingOpen = targetOf(intent)
+        if (savedInstanceState != null && pendingOpen == null && web.restoreState(savedInstanceState) != null) return
         if (config.isEmpty) showSetup() else connect()
+    }
+
+    /** Snelkoppeling, widget of melding terwijl de app al open is (singleTask). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val target = targetOf(intent) ?: return
+        val origin = ServerConfig.originOf(pageUrl)
+        if (origin != null && isServerPage()) {
+            web.loadUrl(origin + target)
+        } else {
+            pendingOpen = target
+            // Op het formulier van het verbindscherm blijft het doel bewaard tot er verbonden is.
+            if (!config.isEmpty && !(isSetupPage() && pageUrl.contains("mode=form"))) connect()
+        }
     }
 
     // ---------- verbinden ----------
@@ -118,7 +142,9 @@ class MainActivity : Activity() {
                 if (ok != null) {
                     config.last = ok.url
                     web.clearHistory()
-                    web.loadUrl(ok.url + "/")
+                    web.loadUrl(ok.url + (pendingOpen ?: "/"))
+                    pendingOpen = null
+                    askNotifications()
                 } else {
                     val why = tried.joinToString("\n") { "${it.url}: ${it.error}" }.ifEmpty { "Geen adres ingesteld" }
                     showSetup("offline", why)
@@ -193,7 +219,24 @@ class MainActivity : Activity() {
         nfc.disable()
         web.onPause()
         CookieManager.getInstance().flush()
+        if (!config.isEmpty) Sync.runAsync(this) // widget en meldingen bijwerken met wat er net in de app veranderd is
         super.onPause()
+    }
+
+    // ---------- meldingen ----------
+
+    /** Android 13+: één keer om toestemming voor meldingen vragen, na de eerste geslaagde verbinding. */
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || Notifier.canPost(this)) return
+        val prefs = getSharedPreferences("app", MODE_PRIVATE)
+        if (prefs.getBoolean("askedNotifications", false)) return
+        prefs.edit().putBoolean("askedNotifications", true).apply()
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFY && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) Sync.runAsync(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -421,5 +464,30 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_FILE = 1
+        private const val REQ_NOTIFY = 2
+
+        /** Onderdelen die de webapp opent met ?open=… (zie openFromShortcut in app/static/app.js). */
+        private val OPEN = setOf("today", "stock", "match", "scan", "search", "new")
+        private val PATH = Regex("^/[A-Za-z0-9._~%-]+(/[A-Za-z0-9._~%-]+)*$")
+
+        fun openIntent(context: Context, what: String?, path: String?): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .apply {
+                    if (what != null) putExtra("open", what)
+                    if (path != null) putExtra("path", path)
+                }
+
+        /**
+         * Pad op de eigen server voor een intent, of null. De activity is exported, dus alleen bekende
+         * onderdelen en eenvoudige paden (geen query, geen "//", geen ".."): nooit een andere host.
+         */
+        fun targetOf(intent: Intent?): String? {
+            if (intent == null) return null
+            intent.getStringExtra("open")?.let { return if (it in OPEN) "/?open=$it" else null }
+            intent.getStringExtra("path")?.let { p -> return p.takeIf { PATH.matches(it) && ".." !in it } }
+            return null
+        }
     }
 }

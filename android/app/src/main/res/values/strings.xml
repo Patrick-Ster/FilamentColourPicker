@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Filament-wiel</string>
+    <string name="widget_description">Print die nu loopt, filament dat bijna op is en een scanknop</string>
+    <string name="sc_scan">Spoel scannen</string>
+    <string name="sc_scan_long">Spoel scannen met NFC</string>
+    <string name="sc_search">Zoek F-nummer</string>
+    <string name="sc_search_long">Zoek een F-nummer of kleur</string>
+    <string name="sc_today">Vandaag</string>
+    <string name="sc_today_long">Vandaag: print, voorraad en drogen</string>
 </resources>

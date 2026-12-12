@@ -2,6 +2,13 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.21.0 — 2026-12-12
+- **Android-app 0.2.0:** widget 4×2 (print die nu loopt met voortgang en resterende tijd, filamenten die
+  bijna op zijn, knop Spoel scannen), snelkoppelingen bij het app-icoon (Spoel scannen, Zoek F-nummer,
+  Vandaag) en meldingen in drie kanalen: print loopt nu / zou klaar moeten zijn, voorraad (net bijna op
+  of op) en server (back-up mislukt, met knop Nu back-uppen). Ophalen op de achtergrond elke 15 minuten.
+- Webapp: `/?open=search` zet de cursor in het zoekveld (voor de snelkoppeling).
+
 ## 1.20.0 — 2026-12-12
 - **Android-app (eerste versie, map `android/`):** native schil om de webapp met een eigen verbindscherm
   (thuisadres + extern adres, zoeken in het wifi-netwerk), NFC via de telefoon (ook Bambu-spooltags,

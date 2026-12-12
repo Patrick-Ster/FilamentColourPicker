@@ -144,6 +144,12 @@ const FAKE_NATIVE = () => {
   const p = await calls('print');
   check('Afdrukken op de labelpagina gaat via de app', p.length === 1 && /Labels/.test(p[0][1]), JSON.stringify(p));
 
+  // ---- snelkoppelingen van de app: ?open=search en ?open=today ----
+  await page.goto(B + '/?open=search'); await page.waitForSelector('#wheel .seg');
+  await page.waitForTimeout(300);
+  check('snelkoppeling Zoek F-nummer zet de cursor in het zoekveld', await page.evaluate(() => document.activeElement?.id === 'search'));
+  check('snelkoppeling haalt ?open= uit de adresbalk', await page.evaluate(() => !location.search.includes('open=')));
+
   // ---- gewone browser: niets veranderd ----
   const plain = await browser.newContext({ ...devices['Pixel 7'] });
   const pp = await plain.newPage();

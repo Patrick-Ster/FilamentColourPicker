@@ -12,6 +12,9 @@ app-venster, en aanvult wat een browser-tab op Android niet of slecht kan.
 | **Downloads** | Export en back-ups gaan naar de map Downloads (met je inlogcookie). |
 | **Links** | Links naar andere sites openen in je browser; links naar een slicer-app in die app. |
 | **Terug** | De terugknop sluit eerst een open dialoog of menu van de webapp, dan een pagina terug. |
+| **Widget** | 4×2 op het startscherm: de print die nu loopt (printer, voortgang, resterende tijd, kleur van het filament), hoeveel filamenten bijna op zijn met hun kleuren, en een knop **Spoel scannen**. Tik op de widget voor Vandaag, op de voorraadregel voor Voorraad. |
+| **Snelkoppelingen** | Lang drukken op het app-icoon: **Spoel scannen**, **Zoek F-nummer**, **Vandaag**. |
+| **Meldingen** | Drie kanalen, elk apart uit te zetten in Android-instellingen: *Print loopt nu* (blijvend, met aftellende tijd, en een seintje als de geschatte printtijd om is), *Voorraad* (een filament is net bijna op of op, met knoppen Voorraad en Openen) en *Server en back-up* (automatische back-up mislukt of loopt niet, met knop **Nu back-uppen**). |
 
 Het serveradres wijzig je later via **Meer → Serveradres van de app**.
 
@@ -36,6 +39,17 @@ zijn ondertekend (zie hieronder).
   zodat de bestaande code van de webapp ongewijzigd werkt.
 - `NfcReader.kt`: reader mode; NDEF-records en (bij Bambu-tags) blokken 1–17 met de afgeleide sleutels.
 - `BambuKeys.kt`: sleutelafleiding (HKDF-SHA256), gelijk aan `app/bambu.py` op de server; zie de unittest.
+- `Sync.kt`: haalt `GET /api/today` op de achtergrond op (JobScheduler, elke 15 minuten, bij het sluiten
+  van de app, als de widget wordt toegevoegd en rond de geschatte eindtijd van een print), met dezelfde
+  inlogcookie als de WebView. `Today.kt` bepaalt wat er veranderd is sinds de vorige keer (unittest
+  `TodayTest`): de eerste ronde na installeren meldt geen voorraad, alleen wat daarna bijkomt.
+- `FilamentWidget.kt` + `res/layout/widget.xml`: de widget; `Notifier.kt`: de meldingen;
+  `ActionReceiver.kt`: de knop "Nu back-uppen" (`POST /api/backups`).
+- `res/xml/shortcuts.xml`: de snelkoppelingen; ze openen `<server>/?open=scan|search|today`.
+
+Voortgang en resterende tijd zijn een schatting: verstreken tijd sinds de print op "printing" ging, gedeeld
+door de geschatte printtijd uit de slicer. De server weet niet wat de printer echt doet.
+Android 13 en nieuwer vraagt na de eerste verbinding één keer om toestemming voor meldingen.
 
 Bambu-tags lezen vraagt MIFARE Classic-ondersteuning van de NFC-chip. Veel telefoons met een chip van NXP
 kunnen dat, andere niet. Kan het niet, dan stuurt de app alleen het UID mee en koppel je de tag zoals
@@ -73,6 +87,7 @@ uitbrengen die over de bestaande app heen installeert.
 
 ## Nog niet in deze versie
 
-- Widget, snelkoppelingen bij het app-icoon en meldingen (ontwerpbord 7).
+- Echte printervoortgang (van de printer zelf): de widget en de melding rekenen met de slicerschatting.
 - Inloggen via Cloudflare Access of een andere proxy met een eigen inlogdomein: dat opent nu in de
-  browser. De eigen login van Filament-wiel (`AUTH_USERNAME`) werkt wel.
+  browser. De eigen login van Filament-wiel (`AUTH_USERNAME`) werkt wel. Achter zo'n proxy kunnen de
+  widget en de meldingen onderweg ook niets ophalen; thuis (lokaal adres) wel.
