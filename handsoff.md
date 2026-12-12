@@ -2107,3 +2107,38 @@ De geplande onderdelen van de app zijn hiermee af. Wat overblijft:
    - de slicer-koppeling in Anycubic Slicer Next;
    - back-up terugzetten.
 3. **Geparkeerd:** Home Assistant-koppeling (onderdeel 13), Android-app.
+
+## Onderdeel 16 — Ontwerp Android-app (klikbaar prototype)
+
+### The goal
+Een ontwerp voor de geplande Android-app (Capacitor-schil om de bestaande webapp), vóór er code komt: welke schermen, welke navigatie en wat de app native moet kunnen dat de PWA niet kan.
+
+### Where things stand
+- Ontwerp-canvas met 7 borden staat klaar (privé): https://claude.ai/artifact/74RW1T3NviRSy8tue7vFiX
+- Borden 1–6 zijn klikbaar (Play), bord 7 is statisch.
+- Nog geen app-code; niets in de repo veranderd behalve dit handsoff-stuk.
+
+### Files involved
+- Canvas-bestanden (niet in de repo): `project/canvas.json`, `Main`, `Verbinden`, `Filament`, `Voorraad`, `Vandaag`, `Scannen`, `Android` (`.dc.html`).
+- `handsoff.md`.
+
+### What changed
+- **Huisstijl:** die van de webapp (crème/zwart, Inter, Space Grotesk, JetBrains Mono voor F-nummers, radii 8/14/22). Android-patronen: onderbalk met 5 tabs, actieve tab als pil, tabbladen, meldingen.
+- **1 Verbinden:** server op het thuisnetwerk vinden, of het `PUBLIC_URL`/Cloudflare-adres invullen. Inloggen alleen van buitenaf. Optie: thuis automatisch het lokale adres gebruiken.
+- **2 Wiel:** kleurwiel met tikbare stalen (≥44 px), filterchips (materiaal, op voorraad) en een kaart met temperaturen, gewicht en voorraadstatus.
+- **3 Filament:** kopbalk in de filamentkleur; tabbladen Instellingen (per printer), Voorraad (spoelen, ±50 g) en Notities; knoppen Naar slicer / Print starten.
+- **4 Voorraad:** zoeken, filter Alles / Bijna op / Op, lijst met balk en gewicht.
+- **5 Vandaag:** lopende print, back-upwaarschuwing met "Nu back-uppen", bijna-op-lijst.
+- **6 Scannen:** native NFC (Bambu-tags, NTAG-stickers) en QR-labels via de camera; resultaatkaart met "gewicht bijwerken". Dit is de belangrijkste reden voor een native app.
+- **7 Buiten de app:** widget 4×2, snelkoppelingen bij het app-icoon en drie meldingskanalen (print loopt, voorraad, server/back-up).
+
+### What failed + why
+- Niets mislukt. Niet gedaan: een render- of screenshotcontrole. De borden zijn alleen gecontroleerd door de broncode te lezen op maten en overloop.
+- **Aannames, nog te bevestigen:**
+  - Bambu-tags uitlezen vereist MIFARE Classic-ondersteuning; de OnePlus 12 heeft NFC, maar of de sleutelafleiding werkt is nog niet getest.
+  - Meldingen vragen push vanaf de server, of periodiek ophalen.
+  - "Print starten" hangt af van de geparkeerde HA/printer-koppeling.
+
+### Next step
+1. Jij: het ontwerp doorlopen en per bord commentaar zetten (wat weg, wat erbij).
+2. Daarna de Capacitor-schil bouwen. Eerst het verbindscherm en de webapp erin, dan NFC, dan widget en meldingen.
