@@ -2857,3 +2857,36 @@ Versies opgehoogd: server 1.23.0, app 0.4.0.
 Alles uit het advies is gebouwd. Eerst op de telefoon controleren: delen van een G-code/3MF met de app,
 QR scannen (Meer → QR-code scannen), een map kiezen voor de back-up, Engels en de rondleiding. Daarna
 eventueel: de Android-teksten zelf (widget, meldingen) ook in het Engels.
+
+## Onderdeel 31 — Android-app in het Engels (meldingen, widget, verbindscherm)
+
+### The goal
+De Engelse keuze uit de webapp ook laten gelden voor wat de Android-app zelf toont.
+
+### Where things stand
+Klaar; unittests en browsertest groen. Niet op een toestel bekeken (meldingen/widget).
+
+### Files involved
+- `mobile/app/.../Lang.kt` (nieuw), `Notifier.kt`, `FilamentWidget.kt`, `Today.kt` (en-parameter), `MainActivity.kt`
+- `mobile/app/src/main/assets/setup/setup.js`, `setup.css` (taalknop + Engels)
+- `app/static/android.js`, `app/static/i18n.js`, `app/static/i18n-en.js` (meldingen van de app die in de webapp verschijnen)
+- `mobile/app/src/test/.../LangTest.kt` (nieuw), `tests/e2e/applang.e2e.js` (nieuw, 14 controles), `scripts/e2e.sh`
+
+### What changed
+- Taal staat in SharedPreferences `lang`. Bron: de webapp (`i18n.setLang` → `FilamentAndroid.setLang`) of de
+  knop op het verbindscherm (`FilamentSetup.setLang`). `android.js` zet bij elke pagina de taal van de app in
+  localStorage (lokale pagina en server hebben elk een eigen localStorage); heeft de app nog niets (upgrade van
+  0.4.0), dan gaat de keuze uit de webapp naar de app.
+- Bij een taalwissel: kanaalnamen opnieuw, widget ververst, een achtergrondronde. Al getoonde voorraadmeldingen
+  blijven in de oude taal (opnieuw melden zou spammen).
+- Meldingen die van de server/app-logica in het Nederlands komen (back-upprobleem, verbindingsfouten), vertaalt
+  `Lang.english` met vaste patronen; onbekende tekst blijft staan.
+- `Today.leftText/remainingText/grams` met `en`: "in ~3 weeks", "1 h 12 min left", "1.5 kg".
+
+### What failed + why
+- Python-vervanging in setup.js liep vast: de Nederlandse zin stond na het toevoegen van de woordenlijst twee keer
+  in het bestand. Volgorde omgedraaid (eerst vervangen, dan de lijst invoegen).
+- Eerste testronde: lege database (seed-import te vroeg na serverstart), wiel bleef leeg. Opnieuw gevuld.
+
+### Next step
+Onderdeel 32: bestellijst.

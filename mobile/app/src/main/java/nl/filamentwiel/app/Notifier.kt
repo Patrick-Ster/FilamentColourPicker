@@ -15,6 +15,8 @@ import android.os.Build
  * - server: de automatische back-up is mislukt of loopt niet meer.
  */
 object Notifier {
+    private fun t(context: Context, nl: String, en: String) = Lang.t(context, nl, en)
+
     const val CH_PRINT = "print"
     const val CH_STOCK = "stock"
     const val CH_SERVER = "server"
@@ -28,14 +30,15 @@ object Notifier {
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannels(listOf(
-            NotificationChannel(CH_PRINT, "Print loopt nu", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Voortgang van de print die nu loopt, en een seintje als hij klaar zou moeten zijn"
+            NotificationChannel(CH_PRINT, t(context, "Print loopt nu", "Print running"), NotificationManager.IMPORTANCE_LOW).apply {
+                description = t(context, "Voortgang van de print die nu loopt, en een seintje als hij klaar zou moeten zijn",
+                    "Progress of the running print, and a heads-up when it should be done")
             },
-            NotificationChannel(CH_STOCK, "Voorraad", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Een filament is bijna op of op"
+            NotificationChannel(CH_STOCK, t(context, "Voorraad", "Stock"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = t(context, "Een filament is bijna op of op", "A filament is running low or out")
             },
-            NotificationChannel(CH_SERVER, "Back-up", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "De automatische back-up is mislukt of loopt niet meer"
+            NotificationChannel(CH_SERVER, t(context, "Back-up", "Backup"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = t(context, "De automatische back-up is mislukt of loopt niet meer", "The automatic backup failed or no longer runs")
             },
         ))
     }
@@ -77,9 +80,10 @@ object Notifier {
         val pct = job.percent(now)
         val left = job.remainingMs(now)
         val title = if (pct != null) "${job.name} · $pct %" else job.name
-        val text = listOfNotNull(left?.let(Today::remainingText), job.printer).joinToString(" · ").ifEmpty { "Print loopt" }
+        val en = Lang.en(context)
+        val text = listOfNotNull(left?.let { Today.remainingText(it, en) }, job.printer).joinToString(" · ").ifEmpty { t(context, "Print loopt", "Printing") }
         val b = base(context, CH_PRINT)
-            .setSubText("Print loopt nu")
+            .setSubText(t(context, "Print loopt nu", "Print running"))
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
@@ -94,43 +98,46 @@ object Notifier {
 
     private fun printDone(context: Context, job: Today.Job) =
         base(context, CH_PRINT)
-            .setSubText("Print loopt nu")
-            .setContentTitle("${job.name} zou klaar moeten zijn")
-            .setContentText(listOfNotNull(job.printer, "rond de print af om het verbruik af te boeken").joinToString(" · "))
+            .setSubText(t(context, "Print loopt nu", "Print running"))
+            .setContentTitle(t(context, "${job.name} zou klaar moeten zijn", "${job.name} should be done"))
+            .setContentText(listOfNotNull(job.printer, t(context, "rond de print af om het verbruik af te boeken", "finish the print to deduct the usage")).joinToString(" · "))
             .setAutoCancel(true)
             .setContentIntent(open(context, "today", null, 11))
             .build()
 
     private fun stock(context: Context, l: Today.Low): Notification {
         val req = l.id.hashCode() and 0xFFFF
+        val en = Lang.en(context)
         val b = base(context, CH_STOCK)
-            .setSubText("Voorraad")
+            .setSubText(t(context, "Voorraad", "Stock"))
             .setContentTitle("${l.id} ${l.name} ${when {
-                l.empty -> "is op"
-                l.state == "soon" -> "is binnenkort op"
-                else -> "is bijna op"
+                l.empty -> t(context, "is op", "is out")
+                l.state == "soon" -> t(context, "is binnenkort op", "runs out soon")
+                else -> t(context, "is bijna op", "is running low")
             }}")
             .setContentText(when {
-                l.empty -> "Geen voorraad meer."
-                l.daysLeft != null -> "Nog ${Today.grams(l.remaining)}, bij je huidige verbruik ${Today.leftText(l.daysLeft)} op."
-                else -> "Nog ${Today.grams(l.remaining)}."
+                l.empty -> t(context, "Geen voorraad meer.", "No stock left.")
+                l.daysLeft != null -> if (en) "${Today.grams(l.remaining, true)} left, empty ${Today.leftText(l.daysLeft, true)} at your current usage."
+                    else "Nog ${Today.grams(l.remaining)}, bij je huidige verbruik ${Today.leftText(l.daysLeft)} op."
+                else -> if (en) "${Today.grams(l.remaining, true)} left." else "Nog ${Today.grams(l.remaining)}."
             })
             .setAutoCancel(true)
             .setGroup(CH_STOCK)
             .setContentIntent(open(context, null, "/f/${android.net.Uri.encode(l.id)}", 20000 + req))
-            .addAction(Notification.Action.Builder(null, "Voorraad", open(context, "stock", null, 40000 + req)).build())
-            .addAction(Notification.Action.Builder(null, "Openen", open(context, null, "/f/${android.net.Uri.encode(l.id)}", 20000 + req)).build())
+            .addAction(Notification.Action.Builder(null, t(context, "Voorraad", "Stock"), open(context, "stock", null, 40000 + req)).build())
+            .addAction(Notification.Action.Builder(null, t(context, "Openen", "Open"), open(context, null, "/f/${android.net.Uri.encode(l.id)}", 20000 + req)).build())
         Today.argb(l.color)?.let { b.setColor(it) }
         return b.build()
     }
 
     private fun stockSummary(context: Context, list: List<Today.Low>): Notification {
         val style = Notification.InboxStyle()
-        list.take(6).forEach { style.addLine("${it.id} ${it.name} · ${if (it.empty) "op" else Today.grams(it.remaining)}") }
-        if (list.size > 6) style.setSummaryText("en nog ${list.size - 6}")
+        val en = Lang.en(context)
+        list.take(6).forEach { style.addLine("${it.id} ${it.name} · ${if (it.empty) t(context, "op", "out") else Today.grams(it.remaining, en)}") }
+        if (list.size > 6) style.setSummaryText(t(context, "en nog ${list.size - 6}", "and ${list.size - 6} more"))
         return base(context, CH_STOCK)
-            .setSubText("Voorraad")
-            .setContentTitle("${list.size} filamenten bijna op of op")
+            .setSubText(t(context, "Voorraad", "Stock"))
+            .setContentTitle(t(context, "${list.size} filamenten bijna op of op", "${list.size} filaments running low or out"))
             .setContentText(list.joinToString(", ") { it.id })
             .setStyle(style)
             .setAutoCancel(true)
@@ -139,17 +146,18 @@ object Notifier {
     }
 
     fun backup(context: Context, problem: String, origin: String?): Notification {
-        val (title, detail) = Today.splitProblem(problem)
+        val (title, detail) = Today.splitProblem(Lang.server(context, problem))
+        val check = t(context, "Controleer de back-ups (menu Import / export).", "Check the backups (menu Import / export).")
         val action = PendingIntent.getBroadcast(context, 13,
             Intent(context, ActionReceiver::class.java).setAction(ActionReceiver.BACKUP).putExtra("origin", origin),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return base(context, CH_SERVER)
-            .setSubText("Back-up")
+            .setSubText(t(context, "Back-up", "Backup"))
             .setContentTitle(title)
-            .setContentText(detail ?: "Controleer de back-ups (menu Import / export).")
-            .setStyle(Notification.BigTextStyle().bigText(detail ?: "Controleer de back-ups (menu Import / export)."))
+            .setContentText(detail ?: check)
+            .setStyle(Notification.BigTextStyle().bigText(detail ?: check))
             .setContentIntent(open(context, null, null, 14))
-            .addAction(Notification.Action.Builder(null, "Nu back-uppen", action).build())
+            .addAction(Notification.Action.Builder(null, t(context, "Nu back-uppen", "Back up now"), action).build())
             .build()
     }
 
@@ -157,9 +165,9 @@ object Notifier {
     fun backupResult(context: Context, ok: Boolean, text: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.notify(ID_BACKUP, base(context, CH_SERVER)
-            .setSubText("Back-up")
-            .setContentTitle(if (ok) "Back-up gemaakt" else "Back-up mislukt")
-            .setContentText(text)
+            .setSubText(t(context, "Back-up", "Backup"))
+            .setContentTitle(if (ok) t(context, "Back-up gemaakt", "Backup made") else t(context, "Back-up mislukt", "Backup failed"))
+            .setContentText(Lang.server(context, text))
             .setAutoCancel(true)
             .apply { if (ok) setTimeoutAfter(60_000) }
             .setContentIntent(open(context, null, null, 14))
@@ -170,8 +178,8 @@ object Notifier {
     fun backupBusy(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.notify(ID_BACKUP, base(context, CH_SERVER)
-            .setSubText("Back-up")
-            .setContentTitle("Back-up maken…")
+            .setSubText(t(context, "Back-up", "Backup"))
+            .setContentTitle(t(context, "Back-up maken…", "Making backup…"))
             .setProgress(0, 0, true)
             .setOngoing(true)
             .build())

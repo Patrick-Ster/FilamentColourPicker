@@ -395,6 +395,16 @@ export const EN = {
   "Map kiezen…": "Choose folder…", "Andere map…": "Other folder…", "Nu kopiëren": "Copy now", "Stoppen": "Stop",
   "Geen toegang meer tot de map; kies hem opnieuw": "No access to the folder anymore; choose it again",
 
+  // ---- meldingen uit de Android-app ----
+  "Deze tag is beveiligd tegen schrijven": "This tag is write-protected", "De link past niet op deze tag": "The link does not fit on this tag",
+  "Op dit soort tag kan de app geen link schrijven": "The app cannot write a link on this kind of tag",
+  "Schrijven mislukt: houd de tag stil tegen de telefoon ({s})": "Writing failed: hold the tag still against the phone ({s})",
+  "Vervangen door een nieuwe opdracht": "Replaced by a new request", "Scannen mislukt": "Scanning failed",
+  "Scanner niet beschikbaar (Google Play-services nodig): {s}": "Scanner not available (Google Play services needed): {s}",
+  "Onbekend of beschadigd afbeeldingsbestand (gebruik JPEG, PNG of WebP)": "Unknown or damaged image file (use JPEG, PNG or WebP)",
+  "Bestand groter dan 500 MB": "File larger than 500 MB", "Fout in de app: {s}": "Error in the app: {s}", "deze telefoon": "this phone",
+  "Kan geen bestand maken in de map": "Cannot create a file in the folder",
+
   // ---- rondleiding ----
   "Welkom bij Filament-wiel": "Welcome to Filament wheel",
   "Een kleurenwiel van je filamentsamples, met voorraad, kalibratie en verbruik. In een minuut zie je waar alles zit.":

@@ -2,6 +2,11 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.24.0 — 2026-12-13
+- **Android-app in het Engels** (app 0.5.0): meldingen, widget, meldingskanalen, toasts en het verbindscherm
+  volgen de taalkeuze van de webapp. Het verbindscherm heeft onderaan een taalknop (English/Nederlands).
+  De keuze wordt in de app bewaard en geldt voor de lokale pagina en de server.
+
 ## 1.23.0 — 2026-12-12
 - **Instellingen** (schuifjes rechtsboven, op de telefoon Meer → Instellingen): grens "bijna op",
   standaardnozzle, droogtermijn per materiaal (ook eigen materialen), automatische back-up (aantal en

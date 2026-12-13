@@ -156,7 +156,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) { Result.failure(e) }
             runOnUiThread {
                 result.onSuccess { token -> deliverShared("${LocalEngine.ORIGIN}/__shared/$token", name) }
-                result.onFailure { e -> android.widget.Toast.makeText(this, "Bestand niet te lezen: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
+                result.onFailure { e -> android.widget.Toast.makeText(this, tr("Bestand niet te lezen: ${e.message}", "Cannot read the file: ${e.message}"), android.widget.Toast.LENGTH_LONG).show() }
             }
         }
         return true
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
 
     private fun showSetup(mode: String = "form", error: String? = null) {
         val q = StringBuilder("?mode=").append(Uri.encode(mode))
-        if (error != null) q.append("&error=").append(Uri.encode(error))
+        if (error != null) q.append("&error=").append(Uri.encode(Lang.server(this, error)))
         web.loadUrl(setupUrl + q)
     }
 
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread { if (unsubscribeLocal == null && !isDestroyed) unsubscribeLocal = off else off() }
             } catch (e: Exception) {
-                runOnUiThread { toast("Lokale gegevens openen mislukt: ${e.message}") }
+                runOnUiThread { toast(tr("Lokale gegevens openen mislukt: ${e.message}", "Opening local data failed: ${e.message}")) }
             }
         }
     }
@@ -383,7 +383,7 @@ class MainActivity : Activity() {
                 }
                 "file" -> !url.startsWith(setupUrl)
                 "intent" -> {
-                    try { openExternal(Intent.parseUri(url, Intent.URI_INTENT_SCHEME).addCategory(Intent.CATEGORY_BROWSABLE)) } catch (e: Exception) { toast("Deze link kan niet worden geopend") }
+                    try { openExternal(Intent.parseUri(url, Intent.URI_INTENT_SCHEME).addCategory(Intent.CATEGORY_BROWSABLE)) } catch (e: Exception) { toast(tr("Deze link kan niet worden geopend", "This link cannot be opened")) }
                     true
                 }
                 else -> { openExternal(Intent(Intent.ACTION_VIEW, uri)); true } // slicer://, mailto:, tel: …
@@ -433,7 +433,7 @@ class MainActivity : Activity() {
             } else {
                 val pick = params.createIntent().addCategory(Intent.CATEGORY_OPENABLE)
                 if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                Intent.createChooser(pick, params.title ?: "Bestand kiezen").apply {
+                Intent.createChooser(pick, params.title ?: tr("Bestand kiezen", "Choose file")).apply {
                     if (camera != null) putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
                 }
             }
@@ -442,7 +442,7 @@ class MainActivity : Activity() {
                 true
             } catch (e: ActivityNotFoundException) {
                 fileCallback = null
-                toast("Geen app gevonden om een bestand te kiezen")
+                toast(tr("Geen app gevonden om een bestand te kiezen", "No app found to choose a file"))
                 false
             }
         }
@@ -480,7 +480,7 @@ class MainActivity : Activity() {
 
     private fun download(url: String, userAgent: String, disposition: String?, mime: String?) {
         if (url.startsWith(LocalEngine.ORIGIN + "/")) { downloadLocal(url, disposition, mime); return }
-        if (!url.startsWith("http")) { toast("Dit bestand kan de app niet downloaden"); return }
+        if (!url.startsWith("http")) { toast(tr("Dit bestand kan de app niet downloaden", "The app cannot download this file")); return }
         val name = URLUtil.guessFileName(url, disposition, mime)
         try {
             val req = DownloadManager.Request(Uri.parse(url))
@@ -492,9 +492,9 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 29) req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
             else req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
             getSystemService(DownloadManager::class.java)?.enqueue(req) ?: throw IllegalStateException("geen downloadbeheer")
-            toast("Downloaden: $name")
+            toast(tr("Downloaden: $name", "Downloading: $name"))
         } catch (e: Exception) {
-            toast("Downloaden mislukt: ${e.message}")
+            toast(tr("Downloaden mislukt: ${e.message}", "Download failed: ${e.message}"))
         }
     }
 
@@ -511,7 +511,7 @@ class MainActivity : Activity() {
             startActivityForResult(intent, REQ_SAVE)
         } catch (e: ActivityNotFoundException) {
             pendingSave = null
-            toast("Geen app gevonden om het bestand op te slaan")
+            toast(tr("Geen app gevonden om het bestand op te slaan", "No app found to save the file"))
         }
     }
 
@@ -524,14 +524,14 @@ class MainActivity : Activity() {
             val msg = try {
                 val resp = LocalEngine.call(app, "GET", url.removePrefix(LocalEngine.ORIGIN), null, null)
                 if (resp.status !in 200..299) {
-                    "Opslaan mislukt: " + (try { JSONObject(String(resp.body)).optString("detail") } catch (e: Exception) { "" }).ifEmpty { "fout ${resp.status}" }
+                    tr("Opslaan mislukt: ", "Saving failed: ") + (try { JSONObject(String(resp.body)).optString("detail") } catch (e: Exception) { "" }).ifEmpty { "fout ${resp.status}" }
                 } else {
                     val out = contentResolver.openOutputStream(target) ?: throw IllegalStateException("kan niet schrijven")
                     out.use { if (resp is nl.filamentwiel.core.api.FileResponse) resp.file.inputStream().use { i -> i.copyTo(it) } else it.write(resp.body) }
                     "Opgeslagen"
                 }
             } catch (e: Exception) {
-                "Opslaan mislukt: ${e.message ?: e.javaClass.simpleName}"
+                tr("Opslaan mislukt: ", "Saving failed: ") + (e.message ?: e.javaClass.simpleName)
             }
             runOnUiThread { toast(msg) }
         }
@@ -541,17 +541,26 @@ class MainActivity : Activity() {
         try {
             startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            toast("Geen app gevonden die deze link opent")
+            toast(tr("Geen app gevonden die deze link opent", "No app found that opens this link"))
         }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    private fun tr(nl: String, en: String) = Lang.t(this, nl, en)
+
+    /** Nieuwe taal: kanaalnamen, widget en lopende meldingen meteen bijwerken. */
+    private fun applyLang(lang: String) {
+        if (!Lang.set(this, lang)) return
+        Notifier.channels(this)
+        FilamentWidget.refresh(this)
+        Sync.runAsync(this)
+    }
 
     // ---------- back-up naar een map naar keuze (telefoon-modus) ----------
 
     private fun folderChosen(resultCode: Int, tree: Uri?) {
         if (resultCode != RESULT_OK || tree == null) { backupFolderChanged(); return }
-        try { BackupFolder.set(this, tree) } catch (e: Exception) { toast("Map niet te gebruiken: ${e.message}"); return }
+        try { BackupFolder.set(this, tree) } catch (e: Exception) { toast(tr("Map niet te gebruiken: ${e.message}", "Folder cannot be used: ${e.message}")); return }
         syncBackupFolder()
     }
 
@@ -614,12 +623,19 @@ class MainActivity : Activity() {
             if (allowed()) runOnUiThread { showSetup("form") }
         }
 
+        /** Taal van de webapp (app/static/i18n.js); de app-eigen teksten volgen. */
+        @JavascriptInterface fun setLang(lang: String) {
+            if (allowed()) runOnUiThread { applyLang(lang) }
+        }
+
+        @JavascriptInterface fun lang(): String = Lang.stored(this@MainActivity) ?: ""
+
         /** Back-up naar map (alleen telefoon-modus). Toestand als JSON; wijzigingen via window.__backupFolder. */
         @JavascriptInterface fun backupFolder(): String = if (isLocalPage()) BackupFolder.status(this@MainActivity) else "null"
 
         @JavascriptInterface fun chooseBackupFolder() {
             if (isLocalPage()) runOnUiThread {
-                try { startActivityForResult(BackupFolder.intent(), REQ_FOLDER) } catch (e: Exception) { toast("Geen bestandskiezer gevonden") }
+                try { startActivityForResult(BackupFolder.intent(), REQ_FOLDER) } catch (e: Exception) { toast(tr("Geen bestandskiezer gevonden", "No file picker found")) }
             }
         }
 
@@ -639,16 +655,22 @@ class MainActivity : Activity() {
         @JavascriptInterface fun config(): String {
             if (!allowed()) return "{}"
             return JSONObject().put("local", config.local).put("remote", config.remote).put("last", config.last)
-                .put("useLocal", config.useLocal).put("app", BuildConfig.VERSION_NAME).toString()
+                .put("useLocal", config.useLocal).put("app", BuildConfig.VERSION_NAME).put("lang", Lang.code(this@MainActivity)).toString()
         }
 
         @JavascriptInterface fun normalize(raw: String): String = ServerConfig.normalize(raw) ?: ""
+
+        /** Taalknop op het verbindscherm; geldt ook voor de webapp (via android.js bij het laden). */
+        @JavascriptInterface fun setLang(lang: String) {
+            if (allowed()) runOnUiThread { applyLang(lang); web.reload() }
+        }
 
         @JavascriptInterface fun test(id: Int, url: String) {
             if (!allowed()) return
             thread(name = "test") {
                 val h = ServerConfig.health(url, 4000, 8000)
-                runOnUiThread { js("window.__setupTested($id, ${h.toJson()})", setupOnly = true) }
+                val json = h.toJson().apply { h.error?.let { put("error", Lang.server(this@MainActivity, it)) } }
+                runOnUiThread { js("window.__setupTested($id, $json)", setupOnly = true) }
             }
         }
 
@@ -666,7 +688,7 @@ class MainActivity : Activity() {
             config.local = ServerConfig.normalize(local)
             config.remote = ServerConfig.normalize(remote)
             runOnUiThread {
-                if (config.isEmpty) showSetup("form", "Vul minstens één adres in")
+                if (config.isEmpty) showSetup("form", tr("Vul minstens één adres in", "Fill in at least one address"))
                 else { config.useLocal = false; connect() }
             }
         }

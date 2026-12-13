@@ -122,21 +122,21 @@ object Today {
 
     // ---------- tekst ----------
 
-    /** "over ~10 dagen", "over ~3 weken" (zelfde afronding als leftText in stock.js). */
-    fun leftText(days: Long): String = when {
-        days < 1 -> "binnen een dag"
-        days < 14 -> "over ~$days dag${if (days == 1L) "" else "en"}"
-        days < 61 -> "over ~${Math.round(days / 7.0)} weken"
-        else -> "over ~${Math.round(days / 30.4)} maanden"
+    /** "over ~10 dagen", "over ~3 weken" (zelfde afronding als leftText in stock.js); Engels met en = true. */
+    fun leftText(days: Long, en: Boolean = false): String = when {
+        days < 1 -> if (en) "within a day" else "binnen een dag"
+        days < 14 -> if (en) "in ~$days day${if (days == 1L) "" else "s"}" else "over ~$days dag${if (days == 1L) "" else "en"}"
+        days < 61 -> if (en) "in ~${Math.round(days / 7.0)} weeks" else "over ~${Math.round(days / 7.0)} weken"
+        else -> if (en) "in ~${Math.round(days / 30.4)} months" else "over ~${Math.round(days / 30.4)} maanden"
     }
 
-    /** "nog 1 u 12 min", "nog 8 min". */
-    fun remainingText(ms: Long): String {
+    /** "nog 1 u 12 min", "nog 8 min" ("1 h 12 min left"). */
+    fun remainingText(ms: Long, en: Boolean = false): String {
         val min = (ms + 59_999) / 60_000
         return when {
-            ms <= 0 -> "klaar volgens schatting"
-            min < 60 -> "nog $min min"
-            else -> "nog ${min / 60} u ${min % 60} min"
+            ms <= 0 -> if (en) "should be done by estimate" else "klaar volgens schatting"
+            min < 60 -> if (en) "$min min left" else "nog $min min"
+            else -> if (en) "${min / 60} h ${min % 60} min left" else "nog ${min / 60} u ${min % 60} min"
         }
     }
 
@@ -146,7 +146,8 @@ object Today {
         return "${min / 60}:${(min % 60).toString().padStart(2, '0')}"
     }
 
-    fun grams(g: Double): String = if (g >= 1000) String.format(java.util.Locale.ROOT, "%.1f kg", g / 1000).replace('.', ',') else "${g.toInt()} g"
+    fun grams(g: Double, en: Boolean = false): String =
+        if (g >= 1000) String.format(java.util.Locale.ROOT, "%.1f kg", g / 1000).let { if (en) it else it.replace('.', ',') } else "${g.toInt()} g"
 
     /** "Automatische back-up mislukt: map niet schrijfbaar" → titel + uitleg. */
     fun splitProblem(p: String): Pair<String, String?> {

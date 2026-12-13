@@ -16,6 +16,7 @@ export const lang = () => (localStorage.getItem(KEY) === "en" ? "en" : "nl");
 export const langChosen = () => localStorage.getItem(KEY) != null;
 export function setLang(l, reload = true) {
   localStorage.setItem(KEY, l === "en" ? "en" : "nl");
+  try { window.FilamentAndroid?.setLang?.(l === "en" ? "en" : "nl"); } catch {} // meldingen en widget volgen
   if (reload) location.reload();
 }
 

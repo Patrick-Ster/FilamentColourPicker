@@ -24,8 +24,8 @@ Bladeren gaat via een draaibaar kleurenwiel.
 - **Import/export** in JSON en CSV (ook Excel), met voorbeeldweergave vóór het opslaan.
 - **Login** alleen voor toegang van buitenaf (bv. via cloudflared); thuis via het IP-adres geen login.
 - **Nederlands of Engels**: kies de taal bij **Instellingen → Weergave** of in de rondleiding. De keuze
-  geldt per apparaat. Eigen namen en notities worden niet vertaald; meldingen van de Android-app zelf
-  (widget, notificaties) blijven Nederlands.
+  geldt per apparaat. Eigen namen en notities worden niet vertaald. In de Android-app volgen ook de
+  meldingen, de widget en het verbindscherm (met een eigen taalknop onderaan) die keuze.
 - **Rondleiding** bij de eerste start: zes korte stappen die het wiel, zoeken, Nieuw en het menu aanwijzen.
   Opnieuw te bekijken via **Instellingen → Rondleiding opnieuw**.
 - **Telefoonvriendelijk**, toe te voegen aan het beginscherm. Licht of donker thema: de knop met de zon/maan rechtsboven wisselt tussen automatisch (volgt het systeem), licht en donker; de keuze wordt per browser onthouden.

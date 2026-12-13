@@ -42,11 +42,11 @@ class FilamentWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.low_row, Notifier.open(context, "stock", null, 32))
 
             if (ServerConfig(context).needsSetup) {
-                v.setTextViewText(R.id.job_title, "Nog geen server gekozen")
+                v.setTextViewText(R.id.job_title, Lang.t(context, "Nog geen server gekozen", "No server chosen yet"))
                 v.setTextViewText(R.id.job_time, "")
                 v.setViewVisibility(R.id.job_dot, View.GONE)
                 v.setViewVisibility(R.id.job_progress, View.INVISIBLE)
-                v.setTextViewText(R.id.low_text, "Open de app om te verbinden")
+                v.setTextViewText(R.id.low_text, Lang.t(context, "Open de app om te verbinden", "Open the app to connect"))
                 DOTS.forEach { v.setViewVisibility(it, View.GONE) }
                 v.setTextViewText(R.id.updated, "")
                 return v
@@ -58,7 +58,7 @@ class FilamentWidget : AppWidgetProvider() {
             // print
             val job = s?.job
             if (job == null) {
-                v.setTextViewText(R.id.job_title, if (s == null) "Nog niet opgehaald" else "Geen print bezig")
+                v.setTextViewText(R.id.job_title, if (s == null) Lang.t(context, "Nog niet opgehaald", "Not fetched yet") else Lang.t(context, "Geen print bezig", "No print running"))
                 v.setTextViewText(R.id.job_time, "")
                 v.setViewVisibility(R.id.job_dot, View.GONE)
                 v.setViewVisibility(R.id.job_progress, View.INVISIBLE)
@@ -66,7 +66,7 @@ class FilamentWidget : AppWidgetProvider() {
                 val pct = job.percent(now)
                 val title = listOfNotNull(job.printer ?: job.name, pct?.let { "$it %" }).joinToString(" · ")
                 v.setTextViewText(R.id.job_title, title)
-                v.setTextViewText(R.id.job_time, job.remainingMs(now)?.let { if (it > 0) Today.clock(it) else "klaar?" } ?: "")
+                v.setTextViewText(R.id.job_time, job.remainingMs(now)?.let { if (it > 0) Today.clock(it) else Lang.t(context, "klaar?", "done?") } ?: "")
                 val color = Today.argb(job.color)
                 if (color != null) {
                     v.setViewVisibility(R.id.job_dot, View.VISIBLE)
@@ -82,8 +82,8 @@ class FilamentWidget : AppWidgetProvider() {
             val low = s?.low.orEmpty()
             v.setTextViewText(R.id.low_text, when {
                 s == null -> ""
-                low.isEmpty() -> "Alles op voorraad"
-                else -> "${low.size} bijna op of op"
+                low.isEmpty() -> Lang.t(context, "Alles op voorraad", "Everything in stock")
+                else -> Lang.t(context, "${low.size} bijna op of op", "${low.size} running low or out")
             })
             DOTS.forEachIndexed { i, id ->
                 val c = low.getOrNull(i)?.let { Today.argb(it.color) ?: 0xFF888888.toInt() }
@@ -96,7 +96,7 @@ class FilamentWidget : AppWidgetProvider() {
 
             // stand
             v.setTextViewText(R.id.updated, when {
-                error != null -> error
+                error != null -> Lang.server(context, error)
                 s != null -> DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(s.at))
                 else -> ""
             })

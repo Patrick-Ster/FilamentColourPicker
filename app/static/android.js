@@ -13,6 +13,14 @@
   if (!native) return;
   document.documentElement.classList.add("in-app");
 
+  // Taal: de app onthoudt hem voor alle pagina's (lokaal en server hebben elk een eigen localStorage)
+  // en voor zijn eigen teksten. Nog niets in de app, wel in de webapp (versie 0.4.0): die keuze doorgeven.
+  try {
+    var appLang = native.lang ? native.lang() : "";
+    if (appLang === "en" || appLang === "nl") localStorage.setItem("lang", appLang);
+    else if (localStorage.getItem("lang") && native.setLang) native.setLang(localStorage.getItem("lang"));
+  } catch (e) {}
+
   // ---------- lokale modus: de gegevens staan in de app zelf (geen server) ----------
   // De API draait dan in de app (Kotlin, mobile/shared). fetch("/api/…") en EventSource("/api/events")
   // gaan via window.FilamentLocal; een WebView geeft de body van POST-verzoeken niet door aan de app.
