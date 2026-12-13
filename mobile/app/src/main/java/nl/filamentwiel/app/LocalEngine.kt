@@ -2,6 +2,7 @@ package nl.filamentwiel.app
 
 import android.content.Context
 import android.util.Base64
+import android.webkit.CookieManager
 import android.webkit.WebResourceResponse
 import nl.filamentwiel.core.api.ApiRequest
 import nl.filamentwiel.core.api.ApiResponse
@@ -9,8 +10,11 @@ import nl.filamentwiel.core.api.FileResponse
 import nl.filamentwiel.core.api.Frontend
 import nl.filamentwiel.core.api.LocalApi
 import nl.filamentwiel.core.api.Settings
+import nl.filamentwiel.core.sync.Replica
+import nl.filamentwiel.core.sync.UrlTransport
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
 import java.util.concurrent.Callable
@@ -33,15 +37,51 @@ object LocalEngine {
     @Volatile private var api: LocalApi? = null
     @Volatile private var index: String? = null
 
+    /**
+     * Welke gegevens de WebView op [ORIGIN] ziet: false = "alleen op deze telefoon" (files/filaments.db),
+     * true = de offline kopie van de server (files/copy/, zie [Replica]). Gezet door MainActivity.
+     */
+    @Volatile var copyMode = false
+
+    @Volatile private var replica: Replica? = null
+
     /** Voert [block] uit op de API-thread en wacht op het resultaat. Niet op de UI-thread aanroepen. */
     fun <T> run(context: Context, block: (LocalApi) -> T): T {
         val app = context.applicationContext
-        val f = executor.submit(Callable { block(api(app)) })
+        return onThread { block(if (copyMode) replica(app).api() else api(app)) }
+    }
+
+    /** Op de API-thread met de offline kopie, ongeacht [copyMode] (achtergrondsynchronisatie, widget). */
+    fun <T> withCopy(context: Context, block: (Replica) -> T): T {
+        val app = context.applicationContext
+        return onThread { block(replica(app)) }
+    }
+
+    /** Wachtrij versturen en de kopie verversen vanaf de server op [origin] (met de inlogcookie van de WebView). */
+    fun syncCopy(context: Context, origin: String): Replica.Report = withCopy(context) { r ->
+        r.sync(UrlTransport(origin, cookie = {
+            try { CookieManager.getInstance().getCookie(origin) } catch (e: Exception) { null }
+        }))
+    }
+
+    private fun <T> onThread(block: () -> T): T {
+        val f = executor.submit(Callable { block() })
         return try {
             f.get(5, TimeUnit.MINUTES) // terugzetten van een grote back-up mag even duren
         } catch (e: java.util.concurrent.ExecutionException) {
             throw e.cause ?: e
         }
+    }
+
+    /** Alleen aanroepen op de API-thread. */
+    private fun replica(context: Context): Replica = replica ?: synchronized(this) {
+        replica ?: run {
+            val dir = File(context.filesDir, "copy")
+            Replica(dir, { f -> AndroidSql.openFile(f) }, { db, outbox ->
+                LocalApi(db, Settings(appVersion = BuildConfig.VERSION_NAME, dataDir = dir, user = "telefoon (offline)", mode = "copy"),
+                    openFile = { AndroidSql.openPlain(it) }, photos = AndroidPhotos, outbox = outbox)
+            }, AndroidSql.openFile(File(dir, "outbox.db"), migrate = false))
+        }.also { replica = it }
     }
 
     /** Alleen aanroepen op de API-thread. */

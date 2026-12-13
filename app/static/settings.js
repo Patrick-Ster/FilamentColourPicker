@@ -81,7 +81,7 @@ export class SettingsView {
     const field = (name, label, input, hint, cls = "") =>
       `<label class="field${cls}"><span>${label}</span>${input}${hint}<span class="err" data-err="${name}"></span></label>`;
     const num = (name, min, max) => `<input type="number" name="${name}" min="${min}" max="${max}" step="1" inputmode="numeric" value="${esc(v[name])}" required>`;
-    const local = Boolean(window.FilamentLocal);
+    const local = Boolean(window.FilamentLocal) && window.__fwMode !== "copy";   // offline kopie: back-ups staan op de server
     this.dialog.innerHTML = `
       <form class="editor settings-form" novalidate>
         <header class="editor-head">

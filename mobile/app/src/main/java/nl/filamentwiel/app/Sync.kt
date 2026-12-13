@@ -41,7 +41,15 @@ object Sync {
             return@synchronized
         }
         val now = System.currentTimeMillis()
-        when (val r = if (config.useLocal) fetchLocal(context) else fetch(config)) {
+        val result = when {
+            config.useLocal -> fetchLocal(context)
+            else -> fetch(config).let { r ->
+                // Met verbinding ook de offline kopie bijwerken; zonder verbinding de widget uit de kopie vullen.
+                if (r is Result.Ok && config.offlineCopy) try { LocalEngine.syncCopy(context, r.origin) } catch (e: Exception) { /* volgende ronde */ }
+                if (r is Result.Failed && config.offlineCopy) fetchCopy(context, config.last ?: LocalEngine.ORIGIN) ?: r else r
+            }
+        }
+        when (val r = result) {
             is Result.Ok -> {
                 val prev = snapshot(context)
                 val cur = Today.parse(r.json, now)
@@ -83,6 +91,16 @@ object Sync {
         else Result.Failed("Fout ${resp.status} in de app")
     } catch (e: Exception) {
         Result.Failed("Lokale gegevens: ${e.message ?: e.javaClass.simpleName}")
+    }
+
+    /** Offline kopie van de server (als die er is): /api/today voor widget en meldingen. */
+    fun fetchCopy(context: Context, origin: String): Result? = try {
+        val resp = LocalEngine.withCopy(context) { r ->
+            if (!r.ready) null else r.api().handle(nl.filamentwiel.core.api.ApiRequest.of("GET", "/api/today"))
+        }
+        if (resp != null && resp.status in 200..299) Result.Ok(origin, JSONObject(String(resp.body))) else null
+    } catch (e: Exception) {
+        null
     }
 
     /** Lokale modus: nu een back-up maken (knop in de melding). */

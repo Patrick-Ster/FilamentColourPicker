@@ -2,6 +2,16 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.26.0 — 2026-12-13
+- **Pc, tablet en telefoon: één database.** De Android-app met een eigen server houdt een kopie op de
+  telefoon bij en werkt zonder verbinding verder op die kopie (gele balk *Offline: kopie van …*).
+  Wijzigingen gaan in een wachtrij en daarna in dezelfde volgorde naar de server; dan wordt de kopie
+  ververst en schakelt de app terug (app 0.7.0). Nieuwe nummers die op de server al bezet zijn
+  (filament, spool, printopdracht) krijgen het volgende vrije nummer, met een melding. Wat de server
+  weigert, wordt overgeslagen en na afloop gemeld. Widget en meldingen vallen offline terug op de kopie.
+- Server: `GET /api/sync/snapshot` (databasekopie) en kopregel `X-Op-Id`: een wijziging met hetzelfde
+  nummer wordt maar één keer uitgevoerd (`DATA_DIR/sync-ops.db`, 30 dagen).
+
 ## 1.25.1 — 2026-12-13
 - **AI-advies verwijderd** (vrije vraag aan Claude, sleutel in Instellingen, `/api/ai*`, afhankelijkheid
   `anthropic`). Het printadvies met vaste regels blijft. Een eerder opgeslagen `DATA_DIR/ai-key` wordt niet

@@ -663,6 +663,42 @@ NFC (ook Bambu-spooltags), afdrukken en een verbindscherm dat thuis het lokale a
 externe adres gebruikt, plus een widget (print die loopt, bijna-op, scanknop), snelkoppelingen bij het
 app-icoon en meldingen (print, voorraad, back-up). De APK staat na elke wijziging bij de release **android-latest** op GitHub.
 
+### Pc, tablet en telefoon: één database
+
+De server is de ene database. Pc en tablet openen de webapp in de browser en werken dus altijd op
+dezelfde gegevens; wat je op het ene apparaat wijzigt, zie je op het andere meteen (live bijgewerkt).
+
+De Android-app met een eigen server houdt daarnaast een **kopie op de telefoon** bij, zodat de app ook
+werkt zonder verbinding (in de garage, onderweg zonder het externe adres):
+
+- **Met verbinding** werkt de app rechtstreeks op de server. Op de achtergrond ververst hij de kopie
+  (bij het openen, hoogstens elke 5 minuten, en elk kwartier samen met widget en meldingen).
+- **Zonder verbinding** schakelt de app over op de kopie. Een gele balk meldt *Offline: kopie van …* en
+  hoeveel wijzigingen er wachten. Elke wijziging komt in een wachtrij op de telefoon.
+- **Weer verbonden** (elke 30 seconden geprobeerd, of **Opnieuw verbinden** in de balk): eerst gaan de
+  wachtende wijzigingen in dezelfde volgorde naar de server, daarna haalt de app een verse kopie op en
+  schakelt hij terug naar de server.
+
+Wat je moet weten:
+
+- **Nummers:** maak je offline een nieuw filament (bv. F016) terwijl op de pc ook een F016 is gemaakt, dan
+  krijgt dat van de telefoon het volgende vrije nummer (F017). De app meldt dat, zodat je het sample kunt
+  aanpassen. Spools en printopdrachten worden net zo omgezet; latere wijzigingen gaan naar het juiste nummer.
+- **Conflicten:** de laatste wijziging wint. Pas je hetzelfde filament offline en op de pc aan, dan geldt
+  de versie die het laatst bij de server aankomt.
+- **Niet gelukt:** een wijziging die de server weigert (bv. het filament is intussen op de pc verwijderd)
+  wordt overgeslagen; de app toont na het synchroniseren een lijst van wat niet is doorgekomen.
+- **Nooit dubbel:** elke wijziging heeft een vast nummer. Valt de verbinding weg net nadat de server hem
+  heeft verwerkt, dan voert de server hem bij het opnieuw sturen niet nog eens uit.
+- In de kopie kun je geen back-ups maken of terugzetten (die staan op de server). Scans van NFC-tags
+  gaan niet mee naar de server (alleen de koppelingen die je maakt).
+- De kopie staat los van de modus *Op deze telefoon* (zonder server): wisselen tussen die twee wist niets.
+- Synchroniseren met een server vraagt server 1.26.0 of nieuwer.
+
+API: `GET /api/sync/snapshot` (de database als SQLite-bestand, kopregel `X-Schema-Version`); wijzigingen
+met kopregel `X-Op-Id` worden per nummer maar één keer uitgevoerd (antwoorden 30 dagen bewaard in
+`DATA_DIR/sync-ops.db`).
+
 ## Problemen
 
 | Probleem | Oorzaak / oplossing |
@@ -720,6 +756,7 @@ API-overzicht: `http://<server>:8090/docs`.
 | GET | `/api/tare?brand=eSun` | laatst gebruikte gewicht lege spool voor dit merk |
 | GET | `/api/stock.csv` | voorraadlijst |
 | GET | `/api/shopping` | bestellijst (`.txt?lang=` als tekst per winkel) |
+| GET | `/api/sync/snapshot` | databasekopie voor de offline kopie van de app |
 | GET | `/api/advice/options` | toepassingen, kleurrelaties, printer |
 | POST | `/api/advice` | printadvies (zie [Printadvies](#printadvies)) |
 | PUT | `/api/shopping/{id}` | `{"manual": true}` / `{"ordered": true}` |

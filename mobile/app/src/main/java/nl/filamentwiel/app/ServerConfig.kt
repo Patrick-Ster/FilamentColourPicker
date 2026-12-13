@@ -43,6 +43,14 @@ class ServerConfig(context: Context) {
         get() = prefs.getString("mode", null)?.let { it == "local" } ?: isEmpty
         set(v) = prefs.edit().putString("mode", if (v) "local" else "server").apply()
 
+    /**
+     * Met een server: een kopie van de gegevens op de telefoon bijhouden, zodat de app zonder verbinding
+     * blijft werken. Wijzigingen gaan later alsnog naar de server ([nl.filamentwiel.core.sync.Replica]).
+     */
+    var offlineCopy: Boolean
+        get() = prefs.getBoolean("offline_copy", true)
+        set(v) = prefs.edit().putBoolean("offline_copy", v).apply()
+
     /** Server gekozen maar nog geen adres: dan moet eerst het verbindscherm. */
     val needsSetup get() = !useLocal && isEmpty
 

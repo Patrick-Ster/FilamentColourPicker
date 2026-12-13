@@ -101,7 +101,7 @@ export class Mobile {
     // In de Android-app: geen installeeradvies, wel het serveradres van de app.
     if (window.FilamentAndroid) {
       app = (this.pwa.waiting ? item("update", "refresh-cw", "Bijwerken", "Er staat een nieuwe versie klaar") : "") +
-        (window.FilamentLocal
+        (window.FilamentLocal && window.__fwMode !== "copy"
           ? item("appServer", "smartphone", "Opslag van de app", "Gegevens staan op deze telefoon · eigen server kiezen")
           : item("appServer", "smartphone", "Serveradres van de app", "Thuis- en extern adres wijzigen"));
     }

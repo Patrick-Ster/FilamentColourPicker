@@ -11,6 +11,7 @@ import logging
 import os
 import posixpath
 import re
+import tempfile
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,8 +21,9 @@ from urllib.parse import quote
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 
-from . import __version__, advice, auth, backup, bambu, db, drying, history, jobs, labels, photos, prefs, shopping, spools, stats, tags, today, transfer, variants
+from . import __version__, advice, auth, backup, bambu, db, drying, history, jobs, labels, photos, prefs, shopping, spools, stats, syncops, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -256,6 +258,31 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         token = settings.scanner_token
         given = request.headers.get("x-scanner-token", "")
         return bool(token) and hmac.compare_digest(given.encode(), token.encode())
+
+    # ---------- nagestuurde wijzigingen van de telefoon ----------
+    # Vóór require_login gedefinieerd, dus binnen die controle: alleen ingelogde aanroepen komen hier.
+    ops = syncops.OpStore(settings.data_dir / "sync-ops.db")
+
+    @app.middleware("http")
+    async def once_per_op_id(request: Request, call_next):
+        op_id = request.headers.get("x-op-id")
+        if not op_id or request.method not in syncops.MUTATING:
+            return await call_next(request)
+        if not syncops.OP_ID_RE.match(op_id):
+            return JSONResponse({"detail": "Ongeldige X-Op-Id"}, status_code=400)
+        await asyncio.to_thread(ops.lock.acquire)
+        try:
+            done = await asyncio.to_thread(ops.get, op_id)
+            if done:
+                return Response(done[2], status_code=done[0], media_type=done[1], headers={"X-Op-Replayed": "1"})
+            response = await call_next(request)
+            body = b"".join([chunk async for chunk in response.body_iterator])
+            if response.status_code < 500:
+                await asyncio.to_thread(ops.put, op_id, response.status_code, response.headers.get("content-type"), body)
+            headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+            return Response(body, status_code=response.status_code, headers=headers)
+        finally:
+            ops.lock.release()
 
     # ---------- login ----------
     def wants_json(request: Request) -> bool:
@@ -1241,6 +1268,22 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                         "matched_hex": best, "delta_e": round(de, 2), "label": match_label(de), "stock": f.stock.state})
         out.sort(key=lambda m: (m["delta_e"], m["id"]))
         return {"hex": target, "matches": out[:limit]}
+
+    # ---------- synchronisatie met de telefoon ----------
+    @app.get("/api/sync/snapshot")
+    def sync_snapshot():
+        """Kopie van de database voor de app op de telefoon (offline werken). Foto's los via /photos/{naam}."""
+        fd, name = tempfile.mkstemp(prefix="snapshot-", suffix=".db", dir=settings.data_dir)
+        os.close(fd)
+        tmp = Path(name)
+        try:
+            version = syncops.snapshot(settings.db_path, tmp)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
+        return FileResponse(tmp, media_type="application/vnd.sqlite3", filename="filaments.db",
+                            headers={"X-Schema-Version": str(version), "X-App-Version": __version__, "Cache-Control": "no-store"},
+                            background=BackgroundTask(tmp.unlink, missing_ok=True))
 
     # ---------- printadvies ----------
     def advice_inputs(c) -> tuple[list[dict], dict, dict]:

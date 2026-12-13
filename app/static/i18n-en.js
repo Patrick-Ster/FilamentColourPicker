@@ -513,6 +513,12 @@ export const EN = {
     "For print advice: materials your printer cannot handle are left out. The values are in your printer's specifications (nozzle and bed temperature, enclosure).",
   "bv. Anycubic Kobra 3": "e.g. Anycubic Kobra 3", "Max. nozzle": "Max. nozzle", "Max. bed": "Max. bed", "(°C)": "(°C)",
   "Gesloten behuizing (nodig voor ABS, ASA, PC en nylon zonder kromtrekken)": "Closed enclosure (needed for ABS, ASA, PC and nylon without warping)",
+  // ---- offline kopie (Android-app) ----
+  "Offline: kopie van {s}.": "Offline: copy from {s}.", "Offline: kopie op deze telefoon.": "Offline: copy on this phone.",
+  "1 wijziging wacht op de server.": "1 change waiting for the server.", "{n} wijzigingen wachten op de server.": "{n} changes waiting for the server.",
+  "Wijzigingen gaan later naar de server.": "Changes are sent to the server later.",
+  "Opnieuw verbinden": "Reconnect",
+  "In de offline kopie kan dit niet: back-ups staan op de server": "Not possible in the offline copy: backups are on the server",
   // ---- rondleiding ----
   "Welkom bij Filament-wiel": "Welcome to Filament wheel",
   "Een kleurenwiel van je filamentsamples, met voorraad, kalibratie en verbruik. In een minuut zie je waar alles zit.":

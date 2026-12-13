@@ -3006,3 +3006,50 @@ groen. Terug te halen uit commit `7bb5b9a`.
 ### Next step
 Synchronisatie tussen de app op de telefoon (eigen database, offline) en de eigen server, zodat pc, tablet en telefoon
 dezelfde gegevens zien.
+
+## Onderdeel 35 — Pc, tablet en telefoon: één database (server 1.26.0, app 0.7.0)
+
+### The goal
+Eén database voor pc, tablet en telefoon. Gekozen opzet: de eigen server is de database; de Android-app houdt een
+kopie bij om offline te kunnen werken en stuurt offline wijzigingen later naar de server.
+
+### Where things stand
+Gebouwd en getest op alles wat hier kan draaien: pytest 322 (incl. een test waarin de Kotlin-kopie via HTTP met de
+echte Python-server synchroniseert), Kotlin-tests incl. 6 synchronisatiescenario's, Kotlin-pariteit (alleen de 6
+bekende verschillen), Android-typecheck en -unittests, browsertests 616 controles (nieuw: balk offline kopie, NL/EN).
+Niet getest op een echte telefoon: overschakelen bij wegvallen van wifi, terugschakelen, inlogcookie bij het externe adres.
+
+### Files involved
+- Server: `app/syncops.py` (nieuw), `app/main.py` (middleware `X-Op-Id`, `GET /api/sync/snapshot`), `tests/test_sync.py`,
+  `tests/test_sync_kotlin.py`
+- Gedeeld (Kotlin): `mobile/shared/.../sync/Outbox.kt`, `SyncClient.kt`, `Replica.kt` (nieuw), `api/LocalApi.kt`
+  (wachtrij, back-ups geblokkeerd, `/api/sync/status`, `/api/sync/problems`), `jvmTest/.../SyncTest.kt`,
+  `jvmTest/.../dev/SyncCheck.kt`
+- Android: `LocalEngine.kt` (kopie naast de telefoonmodus, `syncCopy`), `MainActivity.kt` (offline → kopie, elke 30 s
+  opnieuw, terugschakelen, meldingenlijst), `ServerConfig.kt` (`offlineCopy`), `Sync.kt` (kopie verversen, widget
+  offline uit de kopie), `AndroidSql.kt` (`openFile`)
+- Webapp: `index.html` (`#copy-bar`), `app.js`, `settings.js`, `mobile.js`, `i18n-en.js`; `tests/e2e/copy.e2e.js`, `scripts/e2e.sh`
+- `README.md`, `mobile/README.md`, `CHANGELOG.md`, `app/__init__.py`, `mobile/app/build.gradle.kts`
+
+### What changed
+- Server: elke wijziging met `X-Op-Id` wordt per nummer één keer uitgevoerd; het antwoord wordt 30 dagen bewaard
+  in `sync-ops.db` (los van de filamentdatabase, dus niet in back-ups). Snapshot = SQLite-kopie zonder WAL.
+- Telefoon: de kopie staat in `files/copy/` (database, foto's, wachtrij `outbox.db`), los van de telefoonmodus.
+  In de kopie gaat elke gelukte wijziging (POST/PUT/DELETE) in de wachtrij, behalve scans, advies, back-ups en
+  import-voorbeelden. Back-ups maken/terugzetten geeft 409.
+- Versturen: zelfde volgorde; nummers die de server anders toekent (filament, spool, printopdracht) worden omgezet
+  in paden en in `filament_id`/`spool_id`/`job_id`. Filament-ID bezet (409) → server kiest, met melding. Geweigerd
+  (4xx) → overslaan en melden; wat daarvan afhangt ook. 5xx: 5 pogingen. Geen verbinding/inloggen nodig → stoppen,
+  wachtrij blijft. Terugzetten van een versie die offline is ontstaan wordt niet gegokt.
+- Pas als de wachtrij leeg is wordt de kopie vervangen (en ontbrekende foto's opgehaald).
+
+### What failed + why
+- Eerste Kotlin-test van "versie terugzetten" faalde: alleen kalibratiewijzigingen zijn terug te zetten (409 bij een
+  kleurwijziging). Test gebruikt nu de nozzletemperatuur.
+- `make` uit conftest maakt zelf het filament aan; in `test_sync.py` een eigen body-hulp.
+- Balk in de kopie was op de telefoon vier regels hoog; tekst ingekort tot twee regels.
+
+### Next step
+Op de telefoon testen: wifi uit → gele balk en wijzigen; wifi aan → binnen 30 s terug naar de server met de wijzigingen.
+Daarna eventueel: de kopie alleen ophalen als er iets veranderd is (nu elke keer de hele database), en meldingen
+over niet-verstuurde wijzigingen ook in het Engels.

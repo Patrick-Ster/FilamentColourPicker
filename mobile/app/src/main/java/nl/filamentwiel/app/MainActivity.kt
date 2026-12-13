@@ -11,6 +11,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.app.AlertDialog
 import android.os.Environment
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -35,6 +38,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import androidx.core.content.FileProvider
+import nl.filamentwiel.core.sync.SyncClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -69,6 +73,17 @@ class MainActivity : Activity() {
 
     /** Pad dat na het verbinden geopend moet worden (snelkoppeling, widget of melding), bijv. "/?open=scan". */
     private var pendingOpen: String? = null
+
+    /** Server niet bereikbaar: de webapp draait op de offline kopie ([LocalEngine.copyMode]). */
+    private var offline = false
+
+    /** Gegevens uit de app zelf: alleen-op-de-telefoon, of de offline kopie van de server. */
+    private val localActive get() = config.useLocal || offline
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val retry = Runnable { tryReconnect(manual = false) }
+    private var reconnecting = false
+    private var lastCopySync = 0L
 
     /** Gedeeld G-code/3MF-bestand (adres, naam) dat de webapp nog moet openen. */
     private var pendingShared: Pair<String, String>? = null
@@ -121,7 +136,8 @@ class MainActivity : Activity() {
         pendingOpen = targetOf(intent)
         receiveShared(intent)
         if (savedInstanceState != null && pendingOpen == null && web.restoreState(savedInstanceState) != null) {
-            if (config.useLocal) subscribeLocal()
+            if (savedInstanceState.getBoolean("offline") && !config.useLocal) { offline = true; LocalEngine.copyMode = true }
+            if (localActive) subscribeLocal()
             return
         }
         start()
@@ -203,6 +219,7 @@ class MainActivity : Activity() {
 
     /** De webapp op de telefoon zelf. */
     private fun openLocal() {
+        leaveCopy()
         subscribeLocal()
         web.clearHistory()
         web.loadUrl(LocalEngine.ORIGIN + (pendingOpen ?: "/"))
@@ -243,16 +260,124 @@ class MainActivity : Activity() {
                     askNotifications()
                 } else {
                     val why = tried.joinToString("\n") { "${it.url}: ${it.error}" }.ifEmpty { "Geen adres ingesteld" }
-                    showSetup("offline", why)
+                    goOffline(why)
                 }
             }
         }
     }
 
+    // ---------- offline kopie van de server ----------
+
+    /** Server onbereikbaar: verder op de offline kopie als die er is, anders het verbindscherm. */
+    private fun goOffline(why: String) {
+        if (config.useLocal || !config.offlineCopy) { showSetup("offline", why); return }
+        thread(name = "copy-check") {
+            val ready = try { LocalEngine.withCopy(this) { it.ready } } catch (e: Exception) { false }
+            runOnUiThread { if (ready) openCopy() else showSetup("offline", why) }
+        }
+    }
+
+    private fun openCopy() {
+        val path = pendingOpen ?: serverPath(pageUrl) ?: "/"
+        pendingOpen = null
+        offline = true
+        LocalEngine.copyMode = true
+        unsubscribeLocal?.invoke(); unsubscribeLocal = null
+        subscribeLocal()
+        web.clearHistory()
+        web.loadUrl(LocalEngine.ORIGIN + path)
+        toast(tr("Server niet bereikbaar: je werkt in de kopie op deze telefoon", "Server not reachable: you are working in the copy on this phone"))
+        scheduleRetry(RETRY_MS)
+    }
+
+    private fun leaveCopy() {
+        handler.removeCallbacks(retry)
+        if (!offline && !LocalEngine.copyMode) return
+        offline = false
+        LocalEngine.copyMode = false
+        unsubscribeLocal?.invoke(); unsubscribeLocal = null
+    }
+
+    private fun scheduleRetry(ms: Long) {
+        handler.removeCallbacks(retry)
+        if (offline) handler.postDelayed(retry, ms)
+    }
+
+    /** Server weer bereikbaar? Dan eerst de offline wijzigingen versturen, daarna terug naar de server. */
+    private fun tryReconnect(manual: Boolean) {
+        if (!offline || reconnecting) return
+        reconnecting = true
+        thread(name = "reconnect") {
+            val (ok, _) = config.pick()
+            val report = ok?.let { try { LocalEngine.syncCopy(this, it.url) } catch (e: Exception) { null } }
+            runOnUiThread {
+                reconnecting = false
+                if (!offline || isDestroyed) return@runOnUiThread
+                val stillOffline = ok == null || report == null || report.stop == SyncClient.Stop.OFFLINE || report.stop == SyncClient.Stop.SERVER
+                if (stillOffline) {
+                    if (manual) toast(tr("De server is nog niet bereikbaar", "The server is not reachable yet"))
+                    scheduleRetry(RETRY_MS)
+                    return@runOnUiThread
+                }
+                val path = copyPath(pageUrl)
+                leaveCopy()
+                config.last = ok!!.url
+                web.clearHistory()
+                web.loadUrl(ok.url + path)
+                if (report!!.sent > 0) toast(tr("Weer verbonden: ${report.sent} wijziging(en) naar de server gestuurd",
+                    "Connected again: ${report.sent} change(s) sent to the server"))
+                else if (report.stop == SyncClient.Stop.LOGIN && report.pending > 0) toast(tr("Log in; daarna gaan de offline wijzigingen naar de server",
+                    "Log in; the offline changes are sent to the server afterwards"))
+                showProblems()
+            }
+        }
+    }
+
+    /** Met verbinding: de kopie op de achtergrond bijwerken (hoogstens elke paar minuten). */
+    private fun refreshCopy(origin: String) {
+        if (config.useLocal || !config.offlineCopy || offline) return
+        val now = System.currentTimeMillis()
+        if (now - lastCopySync < COPY_EVERY_MS) return
+        lastCopySync = now
+        thread(name = "copy-sync") {
+            try { LocalEngine.syncCopy(this, origin) } catch (e: Exception) { /* later opnieuw */ }
+            runOnUiThread { if (!isDestroyed) showProblems() }
+        }
+    }
+
+    /** Wat niet naar de server kon (bv. filament intussen verwijderd, nummer al bezet): één keer tonen. */
+    private fun showProblems() {
+        if (config.useLocal) return
+        thread(name = "copy-problems") {
+            val list = try {
+                LocalEngine.withCopy(this) { r -> r.outbox.problems().map { it["text"].toString() }.also { if (it.isNotEmpty()) r.outbox.clearProblems() } }
+            } catch (e: Exception) { emptyList() }
+            if (list.isEmpty()) return@thread
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                AlertDialog.Builder(this)
+                    .setTitle(tr("Synchroniseren met de server", "Syncing with the server"))
+                    .setMessage(list.joinToString("\n\n"))
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+    }
+
+    /** "/f/F012?x" van een serverpagina, of null. */
+    private fun serverPath(url: String): String? {
+        val origin = ServerConfig.originOf(url) ?: return null
+        if (origin !in config.origins()) return null
+        return url.removePrefix(origin).ifEmpty { "/" }.takeIf { it.startsWith("/") && !it.startsWith("/login") }
+    }
+
+    private fun copyPath(url: String): String =
+        if (ServerConfig.originOf(url) == LocalEngine.ORIGIN) url.removePrefix(LocalEngine.ORIGIN).ifEmpty { "/" } else "/"
+
     /** Pagina van de webapp: lokaal of van de eigen server. Alleen daar werken de bruggen. */
     private fun isServerPage(url: String = pageUrl): Boolean = isLocalPage(url) ||
-        (!config.useLocal && ServerConfig.originOf(url)?.let { it in config.origins() } == true)
-    private fun isLocalPage(url: String = pageUrl): Boolean = config.useLocal && ServerConfig.originOf(url) == LocalEngine.ORIGIN
+        (!localActive && ServerConfig.originOf(url)?.let { it in config.origins() } == true)
+    private fun isLocalPage(url: String = pageUrl): Boolean = localActive && ServerConfig.originOf(url) == LocalEngine.ORIGIN
     private fun isSetupPage(url: String = pageUrl): Boolean = url.startsWith(setupUrl)
 
     private fun js(code: String, serverOnly: Boolean = false, setupOnly: Boolean = false, localOnly: Boolean = false) {
@@ -313,9 +438,11 @@ class MainActivity : Activity() {
         super.onResume()
         web.onResume()
         nfc.enable()
+        if (offline) scheduleRetry(1500)
     }
 
     override fun onPause() {
+        handler.removeCallbacks(retry)
         nfc.disable()
         web.onPause()
         CookieManager.getInstance().flush()
@@ -342,9 +469,11 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+        outState.putBoolean("offline", offline)
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(retry)
         unsubscribeLocal?.invoke()
         unsubscribeLocal = null
         web.destroy()
@@ -378,7 +507,7 @@ class MainActivity : Activity() {
             val url = uri.toString()
             return when (uri.scheme) {
                 "http", "https" -> {
-                    if (isServerPage(url) || (config.useLocal && uri.host == LocalEngine.HOST)) false
+                    if (isServerPage(url) || (localActive && uri.host == LocalEngine.HOST)) false
                     else { openExternal(Intent(Intent.ACTION_VIEW, uri)); true }
                 }
                 "file" -> !url.startsWith(setupUrl)
@@ -400,7 +529,7 @@ class MainActivity : Activity() {
                 return WebResourceResponse("application/octet-stream", null, 200, "OK",
                     mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"), file.inputStream())
             }
-            if (!config.useLocal) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+            if (!localActive) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
             return LocalEngine.intercept(this@MainActivity, request.url.toString())
         }
 
@@ -409,6 +538,7 @@ class MainActivity : Activity() {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (!isLocalPage(url) && isServerPage(url)) ServerConfig.originOf(url)?.let { refreshCopy(it) }
             val shared = pendingShared ?: return
             if (!isServerPage(url)) return
             pendingShared = null
@@ -417,7 +547,7 @@ class MainActivity : Activity() {
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame || isLocalPage(request.url.toString()) || !isServerPage(request.url.toString())) return
-            showSetup("offline", "${ServerConfig.originOf(request.url.toString())}: ${error.description}")
+            goOffline("${ServerConfig.originOf(request.url.toString())}: ${error.description}")
         }
     }
 
@@ -583,6 +713,11 @@ class MainActivity : Activity() {
         private fun allowed() = isServerPage()
 
         @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+
+        /** Knop "Opnieuw verbinden" in de balk van de offline kopie. */
+        @JavascriptInterface fun reconnect() {
+            if (allowed()) runOnUiThread { handler.removeCallbacks(retry); tryReconnect(manual = true) }
+        }
 
         /** QR-code scannen; resultaat via window.__qrResult(tekst, fout). */
         @JavascriptInterface fun scanQr() {
@@ -761,6 +896,9 @@ class MainActivity : Activity() {
          * Pad op de eigen server voor een intent, of null. De activity is exported, dus alleen bekende
          * onderdelen en eenvoudige paden (geen query, geen "//", geen ".."): nooit een andere host.
          */
+        const val RETRY_MS = 30_000L
+        const val COPY_EVERY_MS = 5 * 60_000L
+
         fun targetOf(intent: Intent?): String? {
             if (intent == null) return null
             intent.getStringExtra("open")?.let { return if (it in OPEN) "/?open=$it" else null }

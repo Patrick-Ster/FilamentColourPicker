@@ -4,7 +4,7 @@ import { Transfer } from "./transfer.js";
 import { SettingsView } from "./settings.js";
 import { Pending, UNDO_MS } from "./undo.js";
 import { PrintFile } from "./printfile.js";
-import { startI18n } from "./i18n.js";
+import { startI18n, lang } from "./i18n.js";
 import { Tour } from "./tour.js";
 import { Shopping } from "./shopping.js";
 import { Advice } from "./advice.js";
@@ -828,7 +828,9 @@ async function afterSettings(prefs) {
 // ---------- sessie ----------
 async function showSession() {
   try {
-    const { user, default_nozzle } = await api("/api/session");
+    const { user, default_nozzle, mode } = await api("/api/session");
+    window.__fwMode = mode || "server";
+    if (mode === "copy") showCopyBar();
     if (default_nozzle && default_nozzle !== nozzles.base) {
       nozzles.setBase(default_nozzle);
       if (state.selected) renderCard(state.selected);
@@ -837,6 +839,31 @@ async function showSession() {
     $("#logout").hidden = !user;
     if (user) $("#logout button").title = `Ingelogd als ${user}`;
   } catch {}
+}
+
+// Offline kopie van de server (Android-app zonder verbinding): wat er nog naar de server moet.
+let copyTimer = null;
+async function showCopyBar() {
+  const bar = $("#copy-bar");
+  bar.hidden = false;
+  if (!bar.dataset.ready) {
+    bar.dataset.ready = "1";
+    bar.querySelector('[data-act="reconnect"]').addEventListener("click", () => window.FilamentAndroid?.reconnect?.());
+  }
+  try {
+    const st = await api("/api/sync/status");
+    const when = st.pulled_at ? new Date(st.pulled_at).toLocaleString(lang() === "en" ? "en-GB" : "nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
+    const head = when ? `Offline: kopie van ${when}.` : "Offline: kopie op deze telefoon.";
+    const tail = st.pending ? (st.pending === 1 ? "1 wijziging wacht op de server." : `${st.pending} wijzigingen wachten op de server.`)
+      : "Wijzigingen gaan later naar de server.";
+    const box = bar.querySelector(".copy-text");
+    if (box.dataset.text !== head + tail) {   // alleen bij verandering, anders vertaalt i18n steeds opnieuw
+      box.dataset.text = head + tail;
+      box.innerHTML = `<span>${esc(head)}</span> <span>${esc(tail)}</span>`;
+    }
+  } catch {}
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(showCopyBar, 5000);
 }
 
 // Themaknop: automatisch (systeem) → licht → donker → automatisch. Keuze blijft bewaard.

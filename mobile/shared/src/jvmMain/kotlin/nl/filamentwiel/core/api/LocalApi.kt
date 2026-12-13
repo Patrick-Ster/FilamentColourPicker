@@ -24,6 +24,7 @@ import nl.filamentwiel.core.model.Stats
 import nl.filamentwiel.core.model.Tags
 import nl.filamentwiel.core.model.Transfer
 import nl.filamentwiel.core.model.Variants
+import nl.filamentwiel.core.sync.Outbox
 import java.io.File
 import java.time.LocalDate
 
@@ -68,6 +69,8 @@ class LocalApi(
     /** Opent een los databasebestand zonder WAL (voor back-ups). */
     private val openFile: (String) -> Sql = { error("Geen bestandstoegang") },
     private val photos: PhotoProcessor = PhotoProcessor { throw PhotoError("Foto's verwerken kan hier niet") },
+    /** Alleen in de offline kopie van de server: wijzigingen komen hier in de wachtrij. */
+    val outbox: Outbox? = null,
 ) {
     val hub = Hub()
     private val pending = mutableListOf<Map<String, Any?>>()
@@ -78,6 +81,9 @@ class LocalApi(
     private val noTx = listOf(Regex("^/api/backups(/.*)?$"), Regex("^/api/import$"))
 
     fun handle(req: ApiRequest): ApiResponse {
+        if (outbox != null && req.method != "GET" && Outbox.BLOCKED.matches(req.path)) {
+            return ApiResponse.json(obj("detail" to "In de offline kopie kan dit niet: back-ups staan op de server"), 409)
+        }
         val resp = try {
             if (noTx.any { it.matches(req.path) }) router.dispatch(req) else db.transaction { router.dispatch(req) }
         } catch (e: ApiError) {
@@ -93,6 +99,7 @@ class LocalApi(
         // Pas na de commit doorgeven, zoals de server (die publiceert na het sluiten van de verbinding).
         val events = pending.toList(); pending.clear()
         events.forEach(hub::publish)
+        outbox?.record(req, resp)
         return resp
     }
 
@@ -403,6 +410,16 @@ class LocalApi(
             json(m)
         }
         get("/api/settings") { json(Prefs.out(db, settings)) }
+        // Offline kopie: hoeveel wijzigingen wachten, wat niet lukte, wanneer bijgewerkt.
+        get("/api/sync/status") {
+            val o = outbox ?: throw ApiError(404, "Not Found")
+            json(linkedMapOf("pending" to o.count.toLong(), "problems" to o.problems(), "pulled_at" to o.meta("pulled_at"),
+                "last_error" to o.meta("last_error")))
+        }
+        delete("/api/sync/problems") {
+            (outbox ?: throw ApiError(404, "Not Found")).clearProblems()
+            ApiResponse.noContent()
+        }
         put("/api/settings") { req ->
             val raw = parseBody(req)
             if (raw === MISSING) throw ApiValidation(listOf(ErrorItem("missing", listOf("body"), "Field required", null).toJson()))
