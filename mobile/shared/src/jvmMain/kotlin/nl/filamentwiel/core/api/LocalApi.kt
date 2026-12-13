@@ -8,6 +8,7 @@ import nl.filamentwiel.core.model.Backup
 import nl.filamentwiel.core.model.Bambu
 import nl.filamentwiel.core.model.Prefs
 import nl.filamentwiel.core.model.Shopping
+import nl.filamentwiel.core.model.Advice
 import nl.filamentwiel.core.model.Colors
 import nl.filamentwiel.core.model.Drying
 import nl.filamentwiel.core.model.Filaments
@@ -794,6 +795,28 @@ class LocalApi(
             }
             json(linkedMapOf("hex" to target, "matches" to out.sortedWith(compareBy({ it["delta_e"] as Double }, { it["id"] as String })).take(limit.toInt())))
         }
+
+        // ---------- printadvies ----------
+        fun adviceInputs(): Triple<List<Map<String, Any?>>, Map<String, Double>, Map<String, Any?>> {
+            val stock = Spools.stockMap(db, pref().lowStock, null, pref().dryDays, today())
+            val fils = db.query("SELECT * FROM filaments ORDER BY id").map { Filaments.out(it, stock[it.string("id")], null) }
+            val prices = Shopping.purchases(db).mapNotNull { (fid, p) -> (p["last"] as Map<*, *>?)?.let { fid to (it["price_per_kg"] as Double) } }.toMap()
+            return Triple(fils, prices, pref().printer)
+        }
+        // AI-advies draait alleen op de server (sleutel en internet); de app zonder server heeft de vaste regels.
+        val aiStatus = { linkedMapOf<String, Any?>("available" to false, "source" to "none", "model" to null, "local" to true) }
+        get("/api/advice/options") {
+            json(linkedMapOf("purposes" to Advice.purposes(), "relations" to Advice.RELATIONS.map { (k, v) -> linkedMapOf("id" to k, "label" to v) },
+                "printer" to pref().printer, "ai" to aiStatus()))
+        }
+        post("/api/advice") { req ->
+            val data = body(req, Advice.IN)
+            val (fils, prices, printer) = adviceInputs()
+            json(Advice.advise(fils, data, printer, prices))
+        }
+        get("/api/ai") { json(aiStatus()) }
+        put("/api/ai/key") { throw ApiError(409, "AI-advies werkt alleen met de server, niet in de app zonder server") }
+        post("/api/ai/advice") { throw ApiError(409, "AI-advies werkt alleen met de server, niet in de app zonder server") }
 
         // ---------- kalibratie per nozzle ----------
         put("/api/filaments/{fid}/variants/{nozzle}") { req ->

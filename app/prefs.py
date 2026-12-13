@@ -17,7 +17,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import variants
 
-KEYS = ("low_stock", "default_nozzle", "dry_days", "backup_keep", "backup_hour", "public_url")
+KEYS = ("low_stock", "default_nozzle", "dry_days", "backup_keep", "backup_hour", "public_url", "printer")
+
+# Printer voor het printadvies: behuizing en maximale temperaturen (zie app/advice.py).
+PRINTER_DEFAULT = {"name": None, "enclosed": False, "max_nozzle": 260, "max_bed": 100}
 
 
 @dataclass
@@ -28,6 +31,7 @@ class Prefs:
     backup_keep: int = 14
     backup_hour: int = 3
     public_url: Optional[str] = None
+    printer: dict = field(default_factory=lambda: dict(PRINTER_DEFAULT))
 
 
 def defaults(settings: Any) -> dict:
@@ -35,6 +39,7 @@ def defaults(settings: Any) -> dict:
         "low_stock": settings.low_stock, "default_nozzle": settings.default_nozzle,
         "dry_days": dict(settings.dry_days), "backup_keep": settings.backup_keep,
         "backup_hour": settings.backup_hour, "public_url": settings.public_url,
+        "printer": dict(PRINTER_DEFAULT),
     }
 
 
@@ -66,7 +71,7 @@ def out(c: sqlite3.Connection, settings: Any) -> dict:
     return {
         "low_stock": p.low_stock, "default_nozzle": p.default_nozzle, "dry_days": p.dry_days,
         "backup_keep": p.backup_keep, "backup_hour": p.backup_hour, "public_url": p.public_url,
-        "defaults": defaults(settings), "changed": sorted(own),
+        "printer": p.printer, "defaults": defaults(settings), "changed": sorted(own),
     }
 
 
@@ -81,6 +86,7 @@ class PrefsIn(BaseModel):
     backup_keep: Optional[int] = Field(None, ge=0, le=365)
     backup_hour: Optional[int] = Field(None, ge=0, le=23)
     public_url: Optional[str] = Field(None, max_length=200)
+    printer: Optional[dict] = None
 
     @field_validator("default_nozzle")
     @classmethod
@@ -104,6 +110,14 @@ class PrefsIn(BaseModel):
             table[name] = days
         return table
 
+    @field_validator("printer")
+    @classmethod
+    def _printer(cls, v: Optional[dict]) -> Optional[dict]:
+        if v is None:
+            return None
+        from .advice import PrinterIn
+        return PrinterIn(**v).model_dump()
+
     @field_validator("public_url")
     @classmethod
     def _url(cls, v: Optional[str]) -> Optional[str]:
@@ -124,6 +138,8 @@ def save(c: sqlite3.Connection, data: dict, settings: Any) -> None:
             value = {k: d for k, d in value.items() if base["dry_days"].get(k) != d}
             if not value:
                 value = None
+        if key == "printer" and value == base["printer"]:
+            value = None
         if value is None:
             c.execute("DELETE FROM settings WHERE key = ?", (key,))
         else:

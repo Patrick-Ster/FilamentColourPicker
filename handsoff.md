@@ -2934,3 +2934,48 @@ Klaar in de webapp, de server (Python) en de lokale modus van de app (Kotlin). T
 
 ### Next step
 Printerkoppeling (Bambu MQTT / Klipper / OctoPrint): wacht op welk merk en model printer de gebruiker heeft.
+
+## Onderdeel 33 — Printadvies (server 1.25.0, app 0.6.0)
+
+### The goal
+Slimme suggesties voor een 3D-print: welk filament (materiaal en kleur) uit de voorraad geschikt is. Op basis van
+toepassing en/of de kleur van een ander voorwerp, met een printerprofiel dat voor elk merk werkt, en optioneel een
+vrije vraag aan AI met een eigen API-sleutel.
+
+### Where things stand
+Klaar in de webapp, de server (Python) en de lokale modus van de app (Kotlin, zonder AI). Alle tests groen:
+pytest 320, e2e 610 controles, Kotlin-pariteit 312 (alleen de 6 bekende verschillen), Python↔Kotlin-vergelijking van
+756 adviescombinaties zonder verschil. Versies 1.25.0 / 0.6.0.
+
+### Files involved
+- `app/advice.py` (nieuw, regels), `app/ai.py` (nieuw, Claude via de `anthropic`-SDK), `app/prefs.py` (printer),
+  `app/main.py` (5 endpoints), `requirements.txt` (`anthropic`), `requirements-dev.txt` (`httpx2`)
+- `mobile/shared/.../model/Advice.kt` (nieuw), `Prefs.kt` (printer), `api/LocalApi.kt` (routes; AI → 409)
+- `app/static/advice.js` (nieuw), `colormatch.js` (`photoPick` gedeeld, knop naar advies), `app.js`, `settings.js`
+  (Printer, AI-advies), `mobile.js`, `index.html`, `style.css`, `i18n-en.js`
+- `tests/test_advice.py` (9), `tests/test_auth.py`, `tests/e2e/advice.e2e.js` (nieuw), `scripts/e2e.sh`
+- `README.md` (Printadvies, AI-advies, API, omgevingsvariabelen), `CHANGELOG.md`, `app/__init__.py`, `mobile/app/build.gradle.kts`
+
+### What changed
+- 11 toepassingen met materiaalscore 0–3 per familie (PLA, PETG, ABS, ASA, PC, PA, TPU, PP), kleurvoorkeur en tips.
+  Score: materiaal 60, kleur bij toepassing 15, kleurrelatie 25 (zonder toepassing 85), op voorraad 15, te weinig −25.
+- Kleurrelaties in LCh: zelfde, harmonie (±30°), complementair (+180°), contrast (lichtheid), neutraal (lage chroma).
+- Printer: max. nozzle/bed (te heet → *niet geschikt*), behuizing (ABS/ASA/PC/PA één punt lager + waarschuwing),
+  vezels → geharde nozzle. Zonder eigen temperaturen gelden typische waarden per materiaal.
+- AI: gestructureerde JSON-uitvoer, server-side fallback bij weigering, keuzes gefilterd op bestaande ID's (max. 5).
+  Sleutel in `DATA_DIR/ai-key` (chmod 600), niet in database of back-up.
+- Kopbalk-labels verborgen tot 1280px.
+
+### What failed + why
+- `test_forged_and_stale_cookies` faalde na installatie van `anthropic`: Starlette's TestClient gebruikt dan httpx2,
+  dat dubbele cookies bewaart in plaats van vervangt. Opgelost met `cookies.clear()` en httpx2 vastgezet.
+- Engelse vertaling: "· nog 100 g" en "ASA: …" binnen " · "-segmenten werden niet vertaald. Opgelost met CSS
+  `::before` voor de punt en patroonsleutels per materiaalfamilie; duizendtalscheiding nu per taal.
+- e2e-race: screenshot met de standaardkleur voordat de witte zoekopdracht klaar was; test wacht nu op het resultaat.
+- Telefoon: de keuzechips namen het halve scherm in; nu één horizontaal scrollende rij en het resultaat scrolt in beeld.
+- AI-test met `page.route` zag de verzoeken niet: de service worker onderschept ze. Opgelost met `serviceWorkers: 'block'`.
+- Volledige e2e: horizontale scroll op 1200px door de extra knop "Advies". Opgelost door labels tot 1280px te verbergen.
+
+### Next step
+Printerkoppeling (Bambu/Klipper/OctoPrint/Anycubic) zodat de printer en het verbruik automatisch bekend zijn; of de
+AI-vraag ook in de app zonder server via een eigen sleutel op het toestel.

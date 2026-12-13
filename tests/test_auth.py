@@ -113,6 +113,7 @@ def test_forged_and_stale_cookies(tmp_path):
         login(c, headers={})
         token = c.cookies.get(auth.COOKIE_NAME)
         payload, sig = token.rsplit(".", 1)
+        c.cookies.clear()   # httpx2 (via anthropic) zet anders een tweede cookie naast de oude
         c.cookies.set(auth.COOKIE_NAME, payload + "." + "0" * len(sig))
         assert c.get("/api/filaments").status_code == 401
     # nieuw wachtwoord → oude sessie ongeldig (zelfde secret in /data)

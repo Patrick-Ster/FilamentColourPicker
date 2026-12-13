@@ -14,7 +14,7 @@ import nl.filamentwiel.core.db.Sql
  * [Settings] (op de server de omgevingsvariabelen); een rij overschrijft die, null zet terug.
  */
 object Prefs {
-    val KEYS = listOf("low_stock", "default_nozzle", "dry_days", "backup_keep", "backup_hour", "public_url")
+    val KEYS = listOf("low_stock", "default_nozzle", "dry_days", "backup_keep", "backup_hour", "public_url", "printer")
 
     data class Values(
         val lowStock: Int,
@@ -23,12 +23,15 @@ object Prefs {
         val backupKeep: Int,
         val backupHour: Int,
         val publicUrl: String?,
+        /** Printer voor het printadvies: name, enclosed, max_nozzle, max_bed (zie [Advice]). */
+        val printer: Map<String, Any?> = Advice.PRINTER_DEFAULT,
     )
 
     fun defaults(s: Settings): LinkedHashMap<String, Any?> = linkedMapOf(
         "low_stock" to s.lowStock.toLong(), "default_nozzle" to s.defaultNozzle,
         "dry_days" to LinkedHashMap(s.dryDays.mapValues { it.value.toLong() }), "backup_keep" to s.backupKeep.toLong(),
         "backup_hour" to s.backupHour.toLong(), "public_url" to s.publicUrl,
+        "printer" to Advice.PRINTER_DEFAULT,
     )
 
     fun stored(db: Sql): LinkedHashMap<String, Any?> {
@@ -61,6 +64,7 @@ object Prefs {
         return Values(
             (v["low_stock"] as Number).toInt(), v["default_nozzle"] as String, LinkedHashMap(dry),
             (v["backup_keep"] as Number).toInt(), (v["backup_hour"] as Number).toInt(), v["public_url"] as String?,
+            @Suppress("UNCHECKED_CAST") (v["printer"] as Map<String, Any?>),
         )
     }
 
@@ -80,6 +84,7 @@ object Prefs {
         Field("backup_keep", Kind.INT, ge = 0.0, le = 365.0),
         Field("backup_hour", Kind.INT, ge = 0.0, le = 23.0),
         Field("public_url", Kind.STR, maxLength = 200, check = { v -> blankToNull(v)?.let { url(it as String) } }),
+        Field("printer", Kind.ANY, check = { v -> v?.let { Advice.PRINTER_IN.validatePlain(it) } }),
     ), forbidExtra = true, strip = true)
 
     private fun dryDays(v: Any): Map<String, Long> {
@@ -114,6 +119,7 @@ object Prefs {
                 val own = value.filter { (k, d) -> base[k.toString()] != d }
                 value = if (own.isEmpty()) null else own.entries.associate { it.key.toString() to it.value }
             }
+            if (key == "printer" && value is Map<*, *> && value == Advice.PRINTER_DEFAULT) value = null
             if (value == null) {
                 db.exec("DELETE FROM settings WHERE key = ?", key)
             } else {

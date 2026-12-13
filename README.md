@@ -115,6 +115,8 @@ omgevingsvariabele is dan alleen de standaard, en **Alles naar standaard** zet h
 | `BACKUP_DIR` | `/data/backups` | map voor back-ups; bij voorkeur een **andere schijf** (extra volume, zie [Back-up](#back-up)) |
 | `BACKUP_KEEP` | `14` | aantal automatische back-ups dat bewaard blijft; `0` = automatische back-up uit |
 | `BACKUP_HOUR` | `3` | uur (0–23) waarop de dagelijkse back-up draait |
+| `ANTHROPIC_API_KEY` | — | sleutel voor [AI-advies](#ai-advies-optioneel); een sleutel ingevuld in Instellingen gaat voor |
+| `AI_MODEL` | `claude-opus-5-5` | model voor AI-advies |
 
 ### Toegang van buitenaf (cloudflared)
 Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server>:8090` wijzen.
@@ -156,7 +158,7 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
   - Draaien aan het wiel laat het blad dicht; de kop volgt het wiel.
   - Het laatst gekozen tabblad blijft onthouden zolang de app open is. Een oranje stip bij Voorraad
     betekent: bijna op, op of drogen nodig.
-- **Meer:** Vandaag, Bestellijst, Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
+- **Meer:** Vandaag, Printadvies, Bestellijst, Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
   Import/export, thema (Auto/Licht/Donker), App installeren of Bijwerken, Uitloggen en de versie.
 - **Installeren als app:**
   - Android/Chrome/Edge: **Meer → App installeren** (op de computer: knop **Installeren** bovenin).
@@ -309,6 +311,54 @@ tellen met hun dichtstbijzijnde kleur. Optioneel alleen filamenten op voorraad. 
 en het wiel draait ernaartoe.
 
 API: `GET /api/match?hex=%23C62828&limit=5&in_stock=true`.
+
+## Printadvies
+
+**Advies** in de kopbalk (op de telefoon **Meer → Printadvies**, of vanuit **Kleur zoeken** met
+*Printadvies met deze kleur*): welk filament uit je voorraad past bij wat je gaat printen.
+
+- **Waarvoor is de print?** Buiten / in de zon, warm (auto, motor, lamp), water / vaatwasser, contact
+  met voedsel, flexibel, sterk / functioneel, lamp / lichtkap, decoratie, speelgoed, miniatuur,
+  prototype, of *maakt niet uit*. Per toepassing krijgt elk materiaal een score (bv. buiten: ASA het
+  best, PETG/ABS/PC redelijk, PLA ongeschikt) en een voorkeur voor de kleur (licht voor buiten en
+  warmte, doorschijnend voor lampen, grijs voor miniaturen, fel voor speelgoed). Ongeschikte filamenten
+  staan apart onder *Niet geschikt*, met de reden.
+- **Bij een kleur laten passen** (de kleur van een ander voorwerp: kleurkiezer, hex, Pipet of foto):
+  *zelfde kleur*, *harmonie* (verwante tinten, ±30°), *complementair* (tegenovergesteld), *contrast*
+  (licht tegen donker) of *neutrale kleur erbij*. De doelkleuren staan als stippen boven de lijst.
+- **Gewicht** (optioneel): filamenten met te weinig restant krijgen een waarschuwing en zakken. Standaard
+  alleen filamenten op voorraad; vink *ook lege filamenten* aan om alles te zien.
+- Elk resultaat heeft een score (0–100) en *past goed* / *redelijk* / *matig*, met de redenen en
+  waarschuwingen. Klik op een resultaat en het wiel draait ernaartoe.
+
+**Printer** (Instellingen → Printer): naam, maximale nozzle- en bedtemperatuur en of hij een behuizing
+heeft. Werkt voor elk merk; vul de waarden van jouw printer in (handleiding of specificaties). Een
+filament dat heter moet dan je printer kan, valt af. Zonder behuizing krijgen ABS, ASA, PC en PA een
+lagere score en een waarschuwing over kromtrekken; filament met koolstof- of glasvezel een waarschuwing
+voor een geharde nozzle. Heeft een filament geen eigen temperaturen, dan gelden de gangbare waarden
+voor het materiaal.
+
+Voedselcontact is een richtlijn: geprinte voorwerpen hebben groeven waarin bacteriën blijven zitten,
+en niet elk filament of elke nozzle is voedselveilig. Controleer het bij de fabrikant.
+
+### AI-advies (optioneel)
+
+Met een eigen Anthropic API-sleutel kun je onderin het advies een vraag in je eigen woorden stellen
+(bv. *plantenbak voor op het balkon, moet passen bij grijze tegels*). Claude krijgt je voorraad, je
+printer, de keuzes hierboven en de beste regels-uitkomsten mee en noemt maximaal vijf filamenten met
+een korte uitleg; alleen filamenten die echt in je voorraad staan worden getoond. Een vraag kost enkele
+centen.
+
+- Sleutel invullen: **Instellingen → AI-advies** (wordt bewaard in `DATA_DIR/ai-key`, alleen leesbaar
+  voor de app, niet in de database en niet in back-ups), of via de omgevingsvariabele
+  `ANTHROPIC_API_KEY`. De sleutel in de app gaat voor.
+- Model: `AI_MODEL` (standaard `claude-opus-5-5`).
+- Alleen met de server. In de Android-app zonder server werkt het regels-advies wel, het AI-deel niet.
+
+API: `GET /api/advice/options`, `POST /api/advice` (`{"purpose": "buiten", "color_hex": "#607D8B",
+"relation": "contrast", "grams": 250, "in_stock": true, "limit": 8}`, alles optioneel),
+`GET /api/ai`, `PUT /api/ai/key` (`{"key": "sk-ant-…"}`, leeg = verwijderen),
+`POST /api/ai/advice` (`{"question": "…", "purpose": …, "lang": "nl"}`; 409 zonder sleutel).
 
 ## Kalibratie per nozzle
 
@@ -688,6 +738,11 @@ API-overzicht: `http://<server>:8090/docs`.
 | GET | `/api/tare?brand=eSun` | laatst gebruikte gewicht lege spool voor dit merk |
 | GET | `/api/stock.csv` | voorraadlijst |
 | GET | `/api/shopping` | bestellijst (`.txt?lang=` als tekst per winkel) |
+| GET | `/api/advice/options` | toepassingen, kleurrelaties, printer, AI-status |
+| POST | `/api/advice` | printadvies (zie [Printadvies](#printadvies)) |
+| GET | `/api/ai` | AI-advies beschikbaar? (`available`, `source`, `model`) |
+| PUT | `/api/ai/key` | `{"key": "sk-ant-…"}`; leeg = verwijderen |
+| POST | `/api/ai/advice` | vrije vraag aan Claude (409 zonder sleutel) |
 | PUT | `/api/shopping/{id}` | `{"manual": true}` / `{"ordered": true}` |
 | POST/DELETE | `/api/filaments/{id}/photo` | foto uploaden/verwijderen |
 | GET | `/photos/{bestand}` | foto |

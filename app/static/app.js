@@ -7,6 +7,7 @@ import { PrintFile } from "./printfile.js";
 import { startI18n } from "./i18n.js";
 import { Tour } from "./tour.js";
 import { Shopping } from "./shopping.js";
+import { Advice } from "./advice.js";
 import { Stock, STOCK_LABEL, euro } from "./stock.js";
 import { Stats } from "./stats.js";
 import { Tags } from "./tags.js";
@@ -73,7 +74,7 @@ const statsView = new Stats({
   api, onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
 });
 const colorMatch = new ColorMatch({
-  api, onPick: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
+  api, onAdvice: (hex) => adviceView.open({ hex }), onPick: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
 });
 const historyView = new History({
   api, toast: (m) => toast(m), onRestored: (f) => variantSaved(f),
@@ -98,6 +99,11 @@ const shoppingView = new Shopping({
     selectFilament(f);
     reveal();
   },
+});
+// Printadvies: kiezen opent de kaart, net als bij de bestellijst.
+const adviceView = new Advice({
+  ballStyle, filaments: () => state.all, onSettings: () => settingsView.open(),
+  onPick: (id) => shoppingView.onPick(id),
 });
 const printFile = new PrintFile({
   api, toast: (m) => toast(m, { ms: 5000 }),
@@ -771,6 +777,7 @@ $("#new").addEventListener("click", () => editor.open("new", null, state.all));
 $("#transfer-btn").addEventListener("click", () => transfer.open());
 $("#settings-btn").addEventListener("click", () => settingsView.open());
 $("#match-btn").addEventListener("click", () => colorMatch.open());
+$("#advice-btn").addEventListener("click", () => adviceView.open());
 $("#today-btn").addEventListener("click", () => todayView.open());
 $("#stock-btn").addEventListener("click", () => stock.openOverview(state.all, {
   ballStyle,
@@ -883,6 +890,7 @@ const mobile = new Mobile({
     newFilament: () => $("#new").click(),
     stats: () => statsView.open(),
     shopping: () => shoppingView.open(),
+    advice: () => adviceView.open(),
     today: () => todayView.open(),
     log: () => historyView.open(),
     transfer: () => transfer.open(),
@@ -916,6 +924,7 @@ function openFromShortcut(what) {
   if (what === "stock") $("#stock-btn").click();
   else if (what === "today") todayView.open();
   else if (what === "match") colorMatch.open();
+  else if (what === "advice") adviceView.open();
   else if (what === "new") $("#new").click();
   else if (what === "search") { scrollTo({ top: 0 }); searchInput.focus(); }
   else if (what === "scan") {

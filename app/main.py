@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, backup, bambu, db, drying, history, jobs, labels, photos, prefs, shopping, spools, stats, tags, today, transfer, variants
+from . import __version__, advice, ai, auth, backup, bambu, db, drying, history, jobs, labels, photos, prefs, shopping, spools, stats, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -1241,6 +1241,64 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                         "matched_hex": best, "delta_e": round(de, 2), "label": match_label(de), "stock": f.stock.state})
         out.sort(key=lambda m: (m["delta_e"], m["id"]))
         return {"hex": target, "matches": out[:limit]}
+
+    # ---------- printadvies ----------
+    def advice_inputs(c) -> tuple[list[dict], dict, dict]:
+        stock = spools.stock_map(c, pref().low_stock, dry_days=pref().dry_days)
+        fils = [Filament.from_row(r, stock.get(r["id"])).model_dump() for r in c.execute("SELECT * FROM filaments ORDER BY id")]
+        prices = {fid: p["last"]["price_per_kg"] for fid, p in shopping.purchases(c).items() if p["last"]}
+        return fils, prices, pref().printer
+
+    @app.get("/api/advice/options")
+    def advice_options():
+        return {"purposes": advice.purposes(), "relations": [{"id": k, "label": v} for k, v in advice.RELATIONS.items()],
+                "printer": pref().printer, "ai": ai.status(settings.data_dir)}
+
+    @app.post("/api/advice")
+    def post_advice(data: advice.AdviceIn):
+        """Filamenten uit de voorraad voor een toepassing en/of bij een kleur, met uitleg (vaste regels)."""
+        with conn() as c:
+            fils, prices, printer = advice_inputs(c)
+        return advice.advise(fils, data, printer, prices)
+
+    @app.get("/api/ai")
+    def ai_status():
+        return ai.status(settings.data_dir)
+
+    @app.put("/api/ai/key")
+    def put_ai_key(data: ai.KeyIn):
+        """API-sleutel voor AI-advies opslaan (leeg = verwijderen). Wordt nooit teruggegeven."""
+        try:
+            ai.save_key(settings.data_dir, data.key)
+        except ai.AiError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+        return ai.status(settings.data_dir)
+
+    @app.post("/api/ai/advice")
+    def post_ai_advice(data: ai.AskIn):
+        """Vrije vraag aan de AI, met je voorraad, printer en de uitkomst van de regels als achtergrond."""
+        key, _ = ai.api_key(settings.data_dir)
+        if not key:
+            raise HTTPException(409, "Geen API-sleutel ingesteld: vul die in bij Instellingen → AI-advies")
+        try:
+            rules_in = advice.AdviceIn(purpose=data.purpose or None, color_hex=data.color_hex or None,
+                                       relation=data.relation or "zelfde", grams=data.grams, limit=10)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+        with conn() as c:
+            fils, prices, printer = advice_inputs(c)
+        rules = advice.advise(fils, rules_in, printer, prices)
+        try:
+            out = ai.ask(key, data, fils, printer, rules)
+        except ai.AiError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+        by_id = {f["id"]: f for f in fils}
+        for p in out["picks"]:
+            f = by_id[p["filament_id"]]
+            st = f.get("stock") or {}
+            p.update({"name": f"{f['brand']} {f['material']} {f['color_name']}", "color_hex": f["color_hex"],
+                      "stock": st.get("state"), "remaining": st.get("remaining")})
+        return out
 
     # ---------- kalibratie per nozzle ----------
     def clean_nozzle(raw: Optional[str]) -> Optional[str]:

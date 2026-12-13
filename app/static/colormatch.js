@@ -7,8 +7,9 @@ const HEX = /^#?([0-9a-f]{6})$/i;
 const STOCK = { ok: "op voorraad", low: "bijna op", empty: "op", unknown: "" };
 
 export class ColorMatch {
-  constructor({ api, onPick }) {
+  constructor({ api, onPick, onAdvice }) {
     this.api = api;
+    this.onAdvice = onAdvice;   // (hex) → printadvies met deze kleur
     this.onPick = onPick;   // (id) → app selecteert het filament en draait het wiel
     this.dialog = document.getElementById("match");
     this.dialog.addEventListener("click", (e) => { if (e.target === this.dialog) this.dialog.close(); });
@@ -35,6 +36,7 @@ export class ColorMatch {
             <p class="hint-text">Tik of klik op de plek met de kleur.</p>
           </div>
           <label class="check"><input type="checkbox" name="in_stock"> Alleen filamenten op voorraad</label>
+          ${this.onAdvice ? `<button type="button" class="btn small" data-act="advice">${icon("sparkles")}Printadvies met deze kleur</button>` : ""}
           <ol class="match-list" aria-live="polite"></ol>
         </div>
       </div>`;
@@ -61,6 +63,7 @@ export class ColorMatch {
     this.dialog.querySelector(".editor").addEventListener("click", async (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (act === "close") this.dialog.close();
+      if (act === "advice") { this.dialog.close(); this.onAdvice(colorEl.value.toUpperCase()); }
       if (act === "dropper") {
         try { set((await new EyeDropper().open()).sRGBHex); } catch {}
       }
@@ -92,31 +95,34 @@ export class ColorMatch {
       </button></li>`).join("");
   }
 
-  // Foto: tonen op een canvas; klik = gemiddelde kleur van een klein vierkant (minder ruis).
   photo(file, set) {
-    const box = this.dialog.querySelector(".match-photo");
-    const canvas = box.querySelector("canvas");
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 900 / Math.max(img.width, img.height));
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(img.src);
-      box.hidden = false;
-      canvas.onclick = (e) => {
-        const rect = canvas.getBoundingClientRect();
-        const x = Math.round(((e.clientX - rect.left) / rect.width) * canvas.width);
-        const y = Math.round(((e.clientY - rect.top) / rect.height) * canvas.height);
-        const r = 4;
-        const data = ctx.getImageData(Math.max(0, x - r), Math.max(0, y - r), r * 2 + 1, r * 2 + 1).data;
-        let R = 0, G = 0, B = 0, n = 0;
-        for (let i = 0; i < data.length; i += 4) { R += data[i]; G += data[i + 1]; B += data[i + 2]; n++; }
-        const hex = "#" + [R, G, B].map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("");
-        set(hex);
-      };
-    };
-    img.src = URL.createObjectURL(file);
+    photoPick(this.dialog.querySelector(".match-photo"), file, set);
   }
+}
+
+// Foto: tonen op een canvas in `box` (met een <canvas>); klik = gemiddelde kleur van een klein
+// vierkant (minder ruis). Ook gebruikt door het printadvies.
+export function photoPick(box, file, set) {
+  const canvas = box.querySelector("canvas");
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(img.src);
+    box.hidden = false;
+    canvas.onclick = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.round(((e.clientX - rect.left) / rect.width) * canvas.width);
+      const y = Math.round(((e.clientY - rect.top) / rect.height) * canvas.height);
+      const r = 4;
+      const data = ctx.getImageData(Math.max(0, x - r), Math.max(0, y - r), r * 2 + 1, r * 2 + 1).data;
+      let R = 0, G = 0, B = 0, n = 0;
+      for (let i = 0; i < data.length; i += 4) { R += data[i]; G += data[i + 1]; B += data[i + 2]; n++; }
+      set("#" + [R, G, B].map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join(""));
+    };
+  };
+  img.src = URL.createObjectURL(file);
 }

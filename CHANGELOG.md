@@ -2,6 +2,21 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.25.0 — 2026-12-13
+- **Printadvies** (knop *Advies* in de kopbalk, Meer → Printadvies, of vanuit Kleur zoeken): welk
+  filament uit je voorraad past bij je print. Kies een toepassing (buiten, warm, water, voedsel,
+  flexibel, sterk, lamp, decoratie, speelgoed, miniatuur, prototype) en/of laat de kleur passen bij een
+  ander voorwerp (zelfde, harmonie, complementair, contrast, neutraal). Score 0–100 met redenen en
+  waarschuwingen (te weinig restant, niet op voorraad, geen behuizing, geharde nozzle), ongeschikte
+  filamenten apart met de reden, en tips per toepassing. Werkt ook in de Android-app zonder server (app 0.6.0).
+- **Printer in Instellingen**: naam, maximale nozzle- en bedtemperatuur, behuizing. Voor elk merk;
+  filamenten die heter moeten dan de printer kan vallen af. Opgeslagen in `settings` (geen migratie).
+- **AI-advies (optioneel, alleen server)**: met een eigen Anthropic API-sleutel (Instellingen → AI-advies,
+  bewaard in `DATA_DIR/ai-key`, of `ANTHROPIC_API_KEY`) een vraag in eigen woorden; Claude kiest uit je
+  voorraad. Model via `AI_MODEL`. Nieuwe afhankelijkheid `anthropic`.
+- API: `GET /api/advice/options`, `POST /api/advice`, `GET /api/ai`, `PUT /api/ai/key`, `POST /api/ai/advice`.
+- Kopbalk: de knoplabels verdwijnen nu onder 1280px breed (was 1100px), zodat de extra knop past.
+
 ## 1.24.0 — 2026-12-13
 - **Android-app in het Engels** (app 0.5.0): meldingen, widget, meldingskanalen, toasts en het verbindscherm
   volgen de taalkeuze van de webapp. Het verbindscherm heeft onderaan een taalknop (English/Nederlands).

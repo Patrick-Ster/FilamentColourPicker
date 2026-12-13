@@ -50,6 +50,7 @@ start; seed; run printfile.e2e.js; stop
 start; seed; run i18n.e2e.js; stop
 start; seed; run applang.e2e.js; stop
 start; seed; run shopping.e2e.js; stop
+start; seed; run advice.e2e.js; stop
 start; seed; run prices.e2e.js; stop
 start; seed; run stats.e2e.js; stop
 start; seed; run bambu.e2e.js; stop
