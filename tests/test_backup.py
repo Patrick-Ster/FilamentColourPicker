@@ -47,7 +47,7 @@ def test_auto_skips_unchanged_and_prunes(settings, client):
     assert len(autos) == 2 and first["name"] not in {b["name"] for b in autos}
     assert backup.read_status(settings.backups)["result"] == "created"
     # handmatige back-ups vallen niet onder het opruimen
-    client.post("/api/backups")
+    backup.create(*paths, kind="handmatig")   # niet via de API: met FW_KOTLIN_URL maakt Kotlin die, met een eigen vingerafdruk
     assert backup.run_auto(*paths, keep=1)["result"] == "unchanged"
     kinds = [b["kind"] for b in backup.list_backups(settings.backups)]
     assert kinds.count("handmatig") == 1
@@ -219,3 +219,15 @@ def test_unwritable_backup_dir_is_reported(tmp_path):
         r = c.post("/api/backups/restore", files={"file": ("b.zip", b"x", "application/zip")})
         assert r.status_code == 500
         assert c.get("/api/filaments").status_code == 200
+
+
+def test_same_second_gets_increasing_number_across_kinds(tmp_path):
+    now = dt.datetime(2026, 12, 13, 4, 19, 31)
+    names = []
+    for kind in ("voor-import", "handmatig", "voor-import", "auto"):
+        name = backup._new_name(tmp_path, kind, now)
+        (tmp_path / name).write_bytes(b"")
+        names.append(name)
+    assert names == ["filament-wiel-20261213-041931-voor-import.zip", "filament-wiel-20261213-041931-2-handmatig.zip",
+                     "filament-wiel-20261213-041931-3-voor-import.zip", "filament-wiel-20261213-041931-4-auto.zip"]
+    assert [b["name"] for b in backup.list_backups(tmp_path)] == list(reversed(names))

@@ -117,6 +117,7 @@ export class Mobile {
           ${item("newFilament", "plus", "Nieuw filament")}
           ${window.FilamentAndroid?.scanQr ? item("qrScan", "qr-code", "QR-code scannen", "Label van een sample of spool") : ""}
           ${this.nfc ? item("match", "palette", "Kleur zoeken", "Welk filament komt het dichtst bij?") : ""}
+          ${item("shopping", "shopping-cart", "Bestellijst", "Wat bijna op is, met de vorige winkel")}
           ${item("stats", "chart-column", "Statistieken")}
           ${item("printFile", "printer", "Print uit bestand", "G-code of gesliced 3MF registreren")}
           ${item("log", "history", "Logboek")}

@@ -7,6 +7,7 @@ import nl.filamentwiel.core.db.Sql
 import nl.filamentwiel.core.model.Backup
 import nl.filamentwiel.core.model.Bambu
 import nl.filamentwiel.core.model.Prefs
+import nl.filamentwiel.core.model.Shopping
 import nl.filamentwiel.core.model.Colors
 import nl.filamentwiel.core.model.Drying
 import nl.filamentwiel.core.model.Filaments
@@ -699,6 +700,19 @@ class LocalApi(
                 v
             }
             json(Stats.build(db, n, today()))
+        }
+        // ---------- bestellijst ----------
+        get("/api/shopping") { json(linkedMapOf("items" to Shopping.list(db, pref().lowStock, pref().dryDays, today()))) }
+        get("/api/shopping.txt") { req ->
+            val items = Shopping.list(db, pref().lowStock, pref().dryDays, today())
+            ApiResponse(200, Shopping.asText(items, today(), req.q("lang") == "en").toByteArray(), "text/plain; charset=utf-8", emptyMap())
+        }
+        put("/api/shopping/{fid}") { req ->
+            val fid = resolveId(req.param("fid"))
+            val data = body(req, Shopping.IN)
+            if (db.one("SELECT 1 FROM filaments WHERE id = ?", fid) == null) throw ApiError(404, "Filament niet gevonden")
+            Shopping.mark(db, fid, data["ordered"] as Boolean?, data["manual"] as Boolean?, now())
+            json(linkedMapOf("items" to Shopping.list(db, pref().lowStock, pref().dryDays, today())))
         }
         get("/api/stock.csv") {
             val stock = Spools.stockMap(db, pref().lowStock, null, pref().dryDays, today())

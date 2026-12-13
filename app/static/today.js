@@ -52,8 +52,9 @@ export function finishText({ job, used, missing }) {
 }
 
 export class Today {
-  constructor({ api, toast, onOpen, onChanged, filaments, onPrintFile }) {
+  constructor({ api, toast, onOpen, onChanged, filaments, onPrintFile, onShopping }) {
     this.onPrintFile = onPrintFile; // knop "Print uit bestand" (G-code/3MF)
+    this.onShopping = onShopping;   // knop "Bestellijst" onder Bijna op
     this.api = api;
     this.filaments = filaments || (() => []); // voor het kiezen bij een profiel zonder sample-ID
     this.toast = toast;
@@ -231,12 +232,15 @@ export class Today {
       this.section("In de printer", "printer", inPrinter, "Geen spool in een printer. Zet er een in via de spool: ⋯ → In printer zetten.") +
       this.section("Moet drogen", "droplets", dry, "Geen open spools over hun droogtermijn.") +
       this.section("Bijna op of op", "package", short, "Niets bijna op, en bij het huidige verbruik ook niet binnen twee weken.") +
+      (short.length && this.onShopping ? `<div class="today-actions"><button type="button" class="btn small" data-act="shopping">${icon("shopping-cart")}Bestellijst</button>
+        <span class="hint-text">Met de vorige winkel en prijs; afvinken wat besteld is.</span></div>` : "") +
       this.section("Laatste verbruik", "history", used, "Geen verbruik in de laatste 48 uur.");
   }
 
   async click(e) {
     if (e.target === this.dialog || e.target.closest('[data-act="close"]')) { this.dialog.close(); return; }
     if (e.target.closest('[data-act="printfile"]')) { this.onPrintFile?.(); return; }
+    if (e.target.closest('[data-act="shopping"]')) { this.dialog.close(); this.onShopping?.(); return; }
     const jb = e.target.closest("[data-job-act]");
     if (jb) { await this.jobAction(jb.closest("[data-job]"), jb.dataset.jobAct); return; }
     const dried = e.target.closest("[data-dried]");

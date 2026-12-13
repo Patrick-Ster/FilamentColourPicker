@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, backup, bambu, db, drying, history, jobs, labels, photos, prefs, spools, stats, tags, today, transfer, variants
+from . import __version__, auth, backup, bambu, db, drying, history, jobs, labels, photos, prefs, shopping, spools, stats, tags, today, transfer, variants
 from . import slicer as slicer_mod
 from .colors import color_distance, match_label, normalize_hex, wheel_sort_key
 from .models import Filament, FilamentIn, default_profile, normalize_id
@@ -1012,6 +1012,30 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "months: 1–120 of all")
         with conn() as c:
             return stats.build(c, n)
+
+    # ---------- bestellijst ----------
+    @app.get("/api/shopping")
+    def shopping_get():
+        """Bestellijst: bijna op/op/binnenkort op plus met de hand toegevoegd, met laatste en goedkoopste aankoop."""
+        with conn() as c:
+            return {"items": shopping.shopping_list(c, pref().low_stock, pref().dry_days)}
+
+    @app.get("/api/shopping.txt")
+    def shopping_text(lang: str = "nl"):
+        with conn() as c:
+            items = shopping.shopping_list(c, pref().low_stock, pref().dry_days)
+        return Response(shopping.as_text(items, en=lang == "en"), media_type="text/plain; charset=utf-8")
+
+    @app.put("/api/shopping/{raw_id}")
+    def shopping_put(raw_id: str, data: shopping.ShoppingIn):
+        fid = resolve_id(raw_id)
+        with conn() as c:
+            if not c.execute("SELECT 1 FROM filaments WHERE id = ?", (fid,)).fetchone():
+                raise HTTPException(404, "Filament niet gevonden")
+            shopping.mark(c, fid, ordered=data.ordered, manual=data.manual)
+        with conn() as c:
+            items = shopping.shopping_list(c, pref().low_stock, pref().dry_days)
+        return {"items": items}
 
     @app.get("/api/stock.csv")
     def stock_csv():

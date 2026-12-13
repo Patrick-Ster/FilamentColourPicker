@@ -395,6 +395,22 @@ export const EN = {
   "Map kiezen…": "Choose folder…", "Andere map…": "Other folder…", "Nu kopiëren": "Copy now", "Stoppen": "Stop",
   "Geen toegang meer tot de map; kies hem opnieuw": "No access to the folder anymore; choose it again",
 
+  // ---- bestellijst ----
+  "Bestellijst": "Shopping list", "Bestellijst delen": "Share shopping list", "Wat bijna op is, met de vorige winkel": "What is running low, with the previous shop",
+  "Wat op, bijna op of binnenkort op is, plus wat je zelf toevoegt (kaart → Voorraad → winkelwagentje). Vink af wat je besteld hebt; komt de nieuwe spool binnen, dan verdwijnt hij van de lijst.":
+    "What is out, running low or running out soon, plus what you add yourself (card → Stock → cart). Tick off what you ordered; once the new spool arrives, it leaves the list.",
+  "Niets te bestellen.": "Nothing to order.", "Besteld": "Ordered", "besteld {s}": "ordered {s}", "zelf toegevoegd": "added by you",
+  "Vorige keer {s}": "Last time {s}", "Goedkoopst: {s}": "Cheapest: {s}", "Nog geen prijs bekend": "No price known yet",
+  "Afvinken als besteld": "Tick off as ordered", "Besteld: verdwijnt als je een nieuwe spool toevoegt": "Ordered: disappears when you add a new spool",
+  "{s} besteld": "{s} ordered", "Van de lijst halen": "Remove from the list", "Op de bestellijst": "On the shopping list",
+  "{s} staat op de bestellijst": "{s} is on the shopping list", "Bekijken": "View", "Kopiëren": "Copy", "Delen": "Share",
+  "Bestellijst gekopieerd": "Shopping list copied", "Kopiëren lukte niet": "Copying failed", "Niet gelukt: {s}": "Failed: {s}",
+  "Niet gelukt ({n})": "Failed ({n})", "Bestellijst niet te laden: {s}": "Shopping list cannot be loaded: {s}",
+  "Met de vorige winkel en prijs; afvinken wat besteld is.": "With the previous shop and price; tick off what is ordered.",
+  "Bestellijst {n}": "Shopping list {n}", "{s} voor {n} g bij {s} ({s})": "{s} for {n} g at {s} ({s})",
+  "€ {n} voor {n} g": "€ {n} for {n} g", "€ {n} voor {n} g bij {s} ({s})": "€ {n} for {n} g at {s} ({s})",
+  "€ {n} bij {s} ({s})": "€ {n} at {s} ({s})", "€ {n} ({s})": "€ {n} ({s})", "€ {n}/kg bij {s} ({s})": "€ {n}/kg at {s} ({s})",
+
   // ---- meldingen uit de Android-app ----
   "Deze tag is beveiligd tegen schrijven": "This tag is write-protected", "De link past niet op deze tag": "The link does not fit on this tag",
   "Op dit soort tag kan de app geen link schrijven": "The app cannot write a link on this kind of tag",

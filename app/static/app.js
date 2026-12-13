@@ -6,6 +6,7 @@ import { Pending, UNDO_MS } from "./undo.js";
 import { PrintFile } from "./printfile.js";
 import { startI18n } from "./i18n.js";
 import { Tour } from "./tour.js";
+import { Shopping } from "./shopping.js";
 import { Stock, STOCK_LABEL, euro } from "./stock.js";
 import { Stats } from "./stats.js";
 import { Tags } from "./tags.js";
@@ -66,7 +67,8 @@ const transfer = new Transfer({ toast: (m) => toast(m), onImported: afterImport,
 const tour = new Tour({ isEmpty: () => !state.all.length });
 const settingsView = new SettingsView({ toast: (m) => toast(m), onSaved: afterSettings, onTour: () => tour.start() });
 const editor = new Editor({ api, toast: (m) => toast(m), onSaved: afterSave });
-const stock = new Stock({ api, toast: (m, o) => toast(m, o), pending, onChanged: afterStockChange, onStats: () => statsView.open() });
+const stock = new Stock({ api, toast: (m, o) => toast(m, o), pending, onChanged: afterStockChange, onStats: () => statsView.open(),
+  onShopping: () => shoppingView.open(), onShopAdd: (fid) => shoppingView.add(fid) });
 const statsView = new Stats({
   api, onOpen: (id) => { const f = state.all.find((x) => x.id === id); if (f) { selectFilament(f, { animate: true }); reveal(); } },
 });
@@ -83,6 +85,19 @@ const todayView = new Today({
   onChanged: () => afterStockChange(null, { quiet: true }),
   filaments: () => state.all.filter((f) => !f.archived),
   onPrintFile: () => printFile.pick(),
+  onShopping: () => shoppingView.open(),
+});
+// Bestellijst: kiezen opent de kaart, net als in de voorraadlijst.
+const shoppingView = new Shopping({
+  toast: (m, o) => toast(m, o), ballStyle, filaments: () => state.all,
+  onPick: (id) => {
+    const f = state.all.find((x) => x.id === id);
+    if (!f) return;
+    if (!f.archived && !visible().includes(f)) setStockFilter("all");
+    searchInput.value = f.id;
+    selectFilament(f);
+    reveal();
+  },
 });
 const printFile = new PrintFile({
   api, toast: (m) => toast(m, { ms: 5000 }),
@@ -867,6 +882,7 @@ const mobile = new Mobile({
     stock: () => $("#stock-btn").click(),
     newFilament: () => $("#new").click(),
     stats: () => statsView.open(),
+    shopping: () => shoppingView.open(),
     today: () => todayView.open(),
     log: () => historyView.open(),
     transfer: () => transfer.open(),

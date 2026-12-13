@@ -53,9 +53,11 @@ function bar(spool, low) {
 }
 
 export class Stock {
-  constructor({ api, toast, pending, onChanged, onStats }) {
+  constructor({ api, toast, pending, onChanged, onStats, onShopping, onShopAdd }) {
     this.pending = pending;
     this.onStats = onStats;
+    this.onShopping = onShopping; // bestellijst openen (voorraadoverzicht)
+    this.onShopAdd = onShopAdd;   // dit filament op de bestellijst zetten (kaart)
     this.api = api;
     this.toast = toast;
     this.onChanged = onChanged;   // (filamentId) → app laadt opnieuw en toont de kaart
@@ -96,6 +98,7 @@ export class Stock {
         <h3>Voorraad${active.length ? ` <span class="stock-total">${grams(total)}${value != null ? ` · ${euro(value)}` : ""}</span>` : ""}</h3>
         ${f.stock.state === "low" || f.stock.state === "empty" ? `<span class="badge warn">${STOCK_LABEL[f.stock.state]}</span>` : ""}
         ${f.stock.dry ? `<span class="badge dry-badge" title="Open spool ligt langer dan de droogtermijn voor dit materiaal">${icon("droplets")}moet drogen</span>` : ""}
+        ${this.onShopAdd ? `<button type="button" class="btn small ghost icon-only" data-sp="shop" aria-label="Op de bestellijst" title="Op de bestellijst">${icon("shopping-cart")}</button>` : ""}
         <button type="button" class="btn small" data-sp="add">${icon("plus")}Spool</button>
       </div>
       ${f.stock.days_left != null ? `<p class="forecast${f.stock.days_left <= 14 ? " soon" : ""}" title="Gemiddeld verbruik van de laatste 90 dagen">${icon("hourglass")}<span>${leftText(f.stock.days_left)[0].toUpperCase() + leftText(f.stock.days_left).slice(1)} · ~${grams(f.stock.per_week)} per week</span></p>` : ""}
@@ -111,7 +114,7 @@ export class Stock {
       ({
         add: () => this.openSpool(null), weigh: () => this.openWeigh(spool), use: () => this.openUse(spool),
         edit: () => this.openSpool(spool), load: () => this.openLoad(spool), unload: () => this.unload(spool),
-        dried: () => this.dried(spool),
+        dried: () => this.dried(spool), shop: () => this.onShopAdd(f.id),
       })[btn.dataset.sp]?.();
     };
   }
@@ -471,6 +474,7 @@ export class Stock {
         </div>
         <footer class="editor-foot">
           <a class="btn" href="/api/stock.csv" download>${icon("download")}Lijst als CSV</a>
+          ${this.onShopping ? `<button type="button" class="btn" data-act="shopping">${icon("shopping-cart")}Bestellijst</button>` : ""}
           ${this.onStats ? `<button type="button" class="btn" data-act="stats">${icon("chart-column")}Statistieken</button>` : ""}
           <span class="spacer"></span>
           <button type="button" class="btn" data-act="close">Sluiten</button>
@@ -479,6 +483,7 @@ export class Stock {
     this.overviewDialog.onclick = async (e) => {
       if (e.target === this.overviewDialog || e.target.closest('[data-act="close"]')) { this.overviewDialog.close(); return; }
       if (e.target.closest('[data-act="stats"]')) { this.overviewDialog.close(); this.onStats(); return; }
+      if (e.target.closest('[data-act="shopping"]')) { this.overviewDialog.close(); this.onShopping(); return; }
       const dried = e.target.closest("[data-dried]");
       if (dried) {
         dried.disabled = true;

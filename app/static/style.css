@@ -1150,3 +1150,22 @@ dialog.tour:has(.tour-spot[hidden]) { background: rgb(0 0 0 / .55); }
 .backup-folder .field-title { font-weight: 600; margin: 0 0 .2rem; }
 .backup-folder .bf-state { margin: .4rem 0; font-size: .95rem; }
 .bf-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* ---- bestellijst (shopping.js) ---- */
+.shop-list { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .4rem; }
+.shop-item { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.shop-item.ordered { opacity: .62; }
+.shop-item.ordered .shop-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+.shop-check { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: -.3rem 0 -.3rem -.3rem; cursor: pointer; }
+.shop-check input { width: 22px; height: 22px; accent-color: var(--ok); cursor: pointer; }
+.shop-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: .6rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.shop-main .swatch { flex: none; width: 26px; height: 26px; border-radius: 50%; margin-top: .1rem; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+.shop-text { display: grid; gap: .1rem; min-width: 0; }
+.shop-name { font-weight: 600; overflow-wrap: anywhere; }
+.shop-name .rid { font-family: var(--mono, ui-monospace, monospace); font-weight: 600; margin-right: .2rem; }
+.shop-text small { color: var(--muted); line-height: 1.35; }
+.shop-state.empty, .shop-state.low { color: var(--danger) !important; }
+.shop-state.soon { color: var(--warn-fg) !important; }
+.shop-best { color: var(--ok) !important; }
+.shop-sub { margin: 1rem 0 0; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.shop-empty { display: flex; gap: .5rem; align-items: center; color: var(--muted); }

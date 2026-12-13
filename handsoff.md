@@ -2890,3 +2890,47 @@ Klaar; unittests en browsertest groen. Niet op een toestel bekeken (meldingen/wi
 
 ### Next step
 Onderdeel 32: bestellijst.
+
+## Onderdeel 32 — Bestellijst (server 1.24.0, app 0.5.0)
+
+### The goal
+Eén lijst met wat er bijgekocht moet worden, met de vorige winkel en prijs, die je kunt afvinken en delen.
+
+### Where things stand
+Klaar in de webapp, de server (Python) en de lokale modus van de app (Kotlin). Tests groen. Versies 1.24.0 / 0.5.0.
+
+### Files involved
+- `migrations/011_shopping.sql` (tabel `shopping`), `app/shopping.py` (nieuw), `app/main.py` (3 endpoints)
+- `mobile/shared/.../model/Shopping.kt` (nieuw), `LocalApi.kt` (routes), `Backup.kt` (tabelvolgorde)
+- `app/static/shopping.js` (nieuw), `app.js`, `stock.js` (winkelwagenknop, knop in overzicht), `today.js`, `mobile.js`,
+  `index.html` (dialoog), `icons.svg` (shopping-cart, share-2), `style.css`, `i18n-en.js`
+- `mobile/app/.../MainActivity.kt` (`FilamentAndroid.shareText`)
+- `tests/test_shopping.py` (6), `tests/e2e/shopping.e2e.js` (19 controles), `scripts/e2e.sh`, `tests/test_api.py`
+  (aantal migraties), `mobile/shared/src/jvmTest/resources/server-schema.json`
+- README (Bestellijst, Meer, API-tabel), CHANGELOG, `app/__init__.py`, `mobile/app/build.gradle.kts`
+
+### What changed
+- Lijst = automatische regels (zelfde bron als Vandaag → *Bijna op of op*: op/bijna op/binnenkort op) + eigen
+  regels uit tabel `shopping` (`manual`, `ordered_at`). Sortering: nog te bestellen eerst, dan op < bijna op <
+  binnenkort op < zelf toegevoegd, dan minst restant.
+- Per regel `last` (laatst toegevoegde spool met prijs) en `best` (laagste €/kg, alleen als goedkoper dan `last`).
+- Afvinken zet `ordered_at`. Een regel verdwijnt (wordt bij het lezen opgeruimd) zodra er een spool van dat
+  filament is aangemaakt ná het moment van bestellen (of ná het toevoegen, als hij niet besteld was).
+- Tekst (`/api/shopping.txt?lang=`) gegroepeerd per winkel, winkel onbekend achteraan; Kopiëren → klembord,
+  Delen → Android-deelmenu of `navigator.share`.
+
+### What failed + why
+- Een zelf toegevoegde regel verdween meteen: de opruimregel vergeleek `spool.created_at >= regel.created_at`,
+  en tijden zijn per seconde. Een spool uit dezelfde seconde telde als "binnengekomen". Nu strikt `>`
+  (Python en Kotlin). Gevolg: een spool die in dezelfde seconde als het afvinken wordt toegevoegd, haalt de regel
+  niet weg; in de praktijk onmogelijk.
+- e2e-controle op "€ 24,99" faalde op de vaste spatie (U+00A0) van `Intl.NumberFormat`; test normaliseert die nu.
+- Parity-run gaf eerst een valse fout: er draaide nog een oude Kotlin-server op poort 8099.
+- Volledige e2e-run: `backup.e2e.js` faalde één keer (nieuwste back-up niet bovenaan). Oorzaak: twee back-ups van
+  verschillende soort in dezelfde seconde kregen allebei volgnummer 1, dus willekeurige volgorde. Volgnummer is nu uniek
+  per seconde over alle soorten (Python `_new_name`, Kotlin `newName`), met tests (`test_backup.py`, `BackupTest.kt`).
+  `test_auto_skips_unchanged_and_prunes` maakt de handmatige back-up nu via de module: in parity-modus maakte Kotlin
+  die, met een andere vingerafdruk dan Python.
+
+### Next step
+Printerkoppeling (Bambu MQTT / Klipper / OctoPrint): wacht op welk merk en model printer de gebruiker heeft.

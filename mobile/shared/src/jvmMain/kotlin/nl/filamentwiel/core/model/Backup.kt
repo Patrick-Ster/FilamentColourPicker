@@ -47,7 +47,7 @@ class Backup(
         private val memory = HashMap<String, Map<String, Any?>>()
 
         /** Volgorde waarin tabellen gevuld worden (ouders eerst). */
-        private val TABLE_ORDER = listOf("schema_version", "filaments", "spools", "tags", "usage", "variants", "history", "jobs", "job_filaments")
+        private val TABLE_ORDER = listOf("schema_version", "filaments", "spools", "tags", "usage", "variants", "history", "jobs", "job_filaments", "settings", "shopping")
 
         fun iso(t: ZonedDateTime): String = nl.filamentwiel.core.Clock.isoSeconds(t.toOffsetDateTime())
     }
@@ -119,10 +119,10 @@ class Backup(
 
     private fun newName(kind: String, t: ZonedDateTime): String {
         val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(t)
-        var name = "filament-wiel-$stamp-$kind.zip"
-        var n = 2
-        while (File(dir, name).exists()) { name = "filament-wiel-$stamp-$n-$kind.zip"; n++ }
-        return name
+        // Volgnummer uniek per seconde, over alle soorten heen (anders willekeurige volgorde in de lijst).
+        val taken = (dir.listFiles() ?: emptyArray()).mapNotNull { NAME_RE.matchEntire(it.name) }
+            .filter { it.groupValues[1] == stamp }.map { it.groupValues[2].toIntOrNull() ?: 1 }
+        return if (taken.isEmpty()) "filament-wiel-$stamp-$kind.zip" else "filament-wiel-$stamp-${taken.max() + 1}-$kind.zip"
     }
 
     /** Back-up maken. Met [skipUnchanged]: null als er niets veranderd is sinds de vorige. */

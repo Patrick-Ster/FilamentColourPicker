@@ -93,12 +93,13 @@ def _fingerprint(db_file: Path, files: list[Path]) -> str:
 
 def _new_name(dest_dir: Path, kind: str, now: dt.datetime) -> str:
     stamp = now.strftime("%Y%m%d-%H%M%S")
-    name = f"filament-wiel-{stamp}-{kind}.zip"
-    n = 2
-    while (dest_dir / name).exists():
-        name = f"filament-wiel-{stamp}-{n}-{kind}.zip"
-        n += 1
-    return name
+    # Volgnummer uniek per seconde, over alle soorten heen: anders sorteren twee back-ups uit dezelfde
+    # seconde (bv. "voor-import" en "handmatig") willekeurig.
+    taken = {int(m.group(2) or 1) for p in dest_dir.glob(f"filament-wiel-{stamp}-*.zip")
+             if (m := NAME_RE.match(p.name)) and m.group(1) == stamp}
+    if not taken:
+        return f"filament-wiel-{stamp}-{kind}.zip"
+    return f"filament-wiel-{stamp}-{max(taken) + 1}-{kind}.zip"
 
 
 def create(db_path: Path, photos_dir: Path, dest_dir: Path, kind: str = "handmatig",

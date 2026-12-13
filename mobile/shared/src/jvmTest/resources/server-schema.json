@@ -1,5 +1,5 @@
 {
- "version": 10,
+ "version": 11,
  "objects": [
   [
    "index",
@@ -102,6 +102,12 @@
    "settings",
    "settings",
    "CREATE TABLE settings (\n    key        TEXT PRIMARY KEY,\n    value      TEXT NOT NULL,\n    updated_at TEXT NOT NULL\n)"
+  ],
+  [
+   "table",
+   "shopping",
+   "shopping",
+   "CREATE TABLE shopping (\n    filament_id TEXT PRIMARY KEY REFERENCES filaments (id) ON UPDATE CASCADE ON DELETE CASCADE,\n    manual      INTEGER NOT NULL DEFAULT 0 CHECK (manual IN (0, 1)),\n    ordered_at  TEXT,\n    created_at  TEXT NOT NULL\n)"
   ],
   [
    "table",

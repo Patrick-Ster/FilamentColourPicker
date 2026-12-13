@@ -623,6 +623,16 @@ class MainActivity : Activity() {
             if (allowed()) runOnUiThread { showSetup("form") }
         }
 
+        /** Tekst delen via het Android-deelmenu (bestellijst). */
+        @JavascriptInterface fun shareText(text: String) {
+            if (!allowed()) return
+            runOnUiThread {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                    .putExtra(Intent.EXTRA_SUBJECT, tr("Bestellijst", "Shopping list"))
+                openExternal(Intent.createChooser(send, tr("Bestellijst delen", "Share shopping list")))
+            }
+        }
+
         /** Taal van de webapp (app/static/i18n.js); de app-eigen teksten volgen. */
         @JavascriptInterface fun setLang(lang: String) {
             if (allowed()) runOnUiThread { applyLang(lang) }

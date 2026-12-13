@@ -6,6 +6,11 @@ De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in 
 - **Android-app in het Engels** (app 0.5.0): meldingen, widget, meldingskanalen, toasts en het verbindscherm
   volgen de taalkeuze van de webapp. Het verbindscherm heeft onderaan een taalknop (English/Nederlands).
   De keuze wordt in de app bewaard en geldt voor de lokale pagina en de server.
+- **Bestellijst**: wat op, bijna op of binnenkort op is, plus filamenten die je zelf toevoegt
+  (kaart → Voorraad → winkelwagentje). Per regel de vorige aankoop (prijs, winkel, datum) en de
+  goedkoopste €/kg. Afvinken = besteld; komt de nieuwe spool binnen, dan verdwijnt de regel. Kopiëren
+  of delen als tekst per winkel. Te openen via Vandaag, het voorraadoverzicht en Meer. Nieuwe tabel
+  `shopping` (migratie 011). API: `GET /api/shopping`, `GET /api/shopping.txt`, `PUT /api/shopping/{id}`.
 
 ## 1.23.0 — 2026-12-12
 - **Instellingen** (schuifjes rechtsboven, op de telefoon Meer → Instellingen): grens "bijna op",

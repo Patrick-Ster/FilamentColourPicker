@@ -13,8 +13,8 @@ def test_healthz(client):
 
 def test_migrations_idempotent(settings, client):
     # client heeft al gemigreerd; opnieuw draaien verandert niets
-    assert db.migrate(settings.db_path) == 10
-    assert db.migrate(settings.db_path) == 10
+    assert db.migrate(settings.db_path) == 11
+    assert db.migrate(settings.db_path) == 11
 
 
 def test_data_persists_across_app_restart(settings):

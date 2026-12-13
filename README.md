@@ -156,7 +156,7 @@ Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server
   - Draaien aan het wiel laat het blad dicht; de kop volgt het wiel.
   - Het laatst gekozen tabblad blijft onthouden zolang de app open is. Een oranje stip bij Voorraad
     betekent: bijna op, op of drogen nodig.
-- **Meer:** Vandaag, Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
+- **Meer:** Vandaag, Bestellijst, Nieuw filament, Kleur zoeken (als Scan in de balk staat), Statistieken, Logboek,
   Import/export, thema (Auto/Licht/Donker), App installeren of Bijwerken, Uitloggen en de versie.
 - **Installeren als app:**
   - Android/Chrome/Edge: **Meer → App installeren** (op de computer: knop **Installeren** bovenin).
@@ -235,6 +235,23 @@ de vorige voorgevuld; winkels worden als keuzelijst aangeboden.
   (laatst toegevoegde spool met prijs). Bedragen met een punt als decimaalteken.
 - JSON-back-up: `price` en `shop` per spool. Een oudere back-up zonder die velden laat bestaande prijzen
   staan.
+
+### Bestellijst
+Wat je moet bijkopen, op één plek. Openen via **Vandaag** (knop onder *Bijna op of op*), het
+**Voorraad**-overzicht (knop **Bestellijst**) of op de telefoon **Meer → Bestellijst**.
+- **Automatisch** op de lijst: filamenten die op zijn, onder de grens "bijna op" zitten of bij dit
+  verbruikstempo binnen twee weken op zijn (dezelfde regels als *Bijna op of op* bij Vandaag).
+- **Zelf toevoegen**: filamentkaart → Voorraad → winkelwagentje. Zo'n regel heeft een kruisje om hem weer
+  weg te halen.
+- Per regel: status en restant, **Vorige keer** (prijs, winkel en datum van de laatst toegevoegde spool
+  met prijs) en **Goedkoopst** (laagste €/kg ooit betaald, alleen als dat goedkoper was dan de vorige keer).
+- **Afvinken** = besteld: de regel schuift naar *Besteld*. Voeg je daarna een nieuwe spool van dat
+  filament toe, dan verdwijnt hij vanzelf van de lijst. Dat geldt ook voor regels die je zelf toevoegde.
+- **Kopiëren** zet de nog te bestellen regels als tekst op het klembord, gegroepeerd per winkel;
+  **Delen** (telefoon/Android-app) opent het deelmenu (WhatsApp, mail, notities). De tekst volgt de taalkeuze.
+- Tik op een regel om het filament te openen.
+API: `GET /api/shopping`, `GET /api/shopping.txt?lang=nl|en`, `PUT /api/shopping/{id}`
+met `{"manual": true|false}` en/of `{"ordered": true|false}`. Tabel `shopping` (migratie 011), ook in back-ups.
 
 ### Statistieken
 
@@ -670,6 +687,8 @@ API-overzicht: `http://<server>:8090/docs`.
 | POST | `/api/spools/{nr}/use` | `{"grams": 42}` → verbruik aftrekken |
 | GET | `/api/tare?brand=eSun` | laatst gebruikte gewicht lege spool voor dit merk |
 | GET | `/api/stock.csv` | voorraadlijst |
+| GET | `/api/shopping` | bestellijst (`.txt?lang=` als tekst per winkel) |
+| PUT | `/api/shopping/{id}` | `{"manual": true}` / `{"ordered": true}` |
 | POST/DELETE | `/api/filaments/{id}/photo` | foto uploaden/verwijderen |
 | GET | `/photos/{bestand}` | foto |
 | GET | `/api/export?format=json\|csv` | export |
