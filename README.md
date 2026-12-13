@@ -115,8 +115,6 @@ omgevingsvariabele is dan alleen de standaard, en **Alles naar standaard** zet h
 | `BACKUP_DIR` | `/data/backups` | map voor back-ups; bij voorkeur een **andere schijf** (extra volume, zie [Back-up](#back-up)) |
 | `BACKUP_KEEP` | `14` | aantal automatische back-ups dat bewaard blijft; `0` = automatische back-up uit |
 | `BACKUP_HOUR` | `3` | uur (0–23) waarop de dagelijkse back-up draait |
-| `ANTHROPIC_API_KEY` | — | sleutel voor [AI-advies](#ai-advies-optioneel); een sleutel ingevuld in Instellingen gaat voor |
-| `AI_MODEL` | `claude-opus-5-5` | model voor AI-advies |
 
 ### Toegang van buitenaf (cloudflared)
 Laat een hostname in de cloudflared-add-on (Home Assistant) naar `http://<server>:8090` wijzen.
@@ -341,24 +339,8 @@ voor het materiaal.
 Voedselcontact is een richtlijn: geprinte voorwerpen hebben groeven waarin bacteriën blijven zitten,
 en niet elk filament of elke nozzle is voedselveilig. Controleer het bij de fabrikant.
 
-### AI-advies (optioneel)
-
-Met een eigen Anthropic API-sleutel kun je onderin het advies een vraag in je eigen woorden stellen
-(bv. *plantenbak voor op het balkon, moet passen bij grijze tegels*). Claude krijgt je voorraad, je
-printer, de keuzes hierboven en de beste regels-uitkomsten mee en noemt maximaal vijf filamenten met
-een korte uitleg; alleen filamenten die echt in je voorraad staan worden getoond. Een vraag kost enkele
-centen.
-
-- Sleutel invullen: **Instellingen → AI-advies** (wordt bewaard in `DATA_DIR/ai-key`, alleen leesbaar
-  voor de app, niet in de database en niet in back-ups), of via de omgevingsvariabele
-  `ANTHROPIC_API_KEY`. De sleutel in de app gaat voor.
-- Model: `AI_MODEL` (standaard `claude-opus-5-5`).
-- Alleen met de server. In de Android-app zonder server werkt het regels-advies wel, het AI-deel niet.
-
 API: `GET /api/advice/options`, `POST /api/advice` (`{"purpose": "buiten", "color_hex": "#607D8B",
-"relation": "contrast", "grams": 250, "in_stock": true, "limit": 8}`, alles optioneel),
-`GET /api/ai`, `PUT /api/ai/key` (`{"key": "sk-ant-…"}`, leeg = verwijderen),
-`POST /api/ai/advice` (`{"question": "…", "purpose": …, "lang": "nl"}`; 409 zonder sleutel).
+"relation": "contrast", "grams": 250, "in_stock": true, "limit": 8}`, alles optioneel).
 
 ## Kalibratie per nozzle
 
@@ -738,11 +720,8 @@ API-overzicht: `http://<server>:8090/docs`.
 | GET | `/api/tare?brand=eSun` | laatst gebruikte gewicht lege spool voor dit merk |
 | GET | `/api/stock.csv` | voorraadlijst |
 | GET | `/api/shopping` | bestellijst (`.txt?lang=` als tekst per winkel) |
-| GET | `/api/advice/options` | toepassingen, kleurrelaties, printer, AI-status |
+| GET | `/api/advice/options` | toepassingen, kleurrelaties, printer |
 | POST | `/api/advice` | printadvies (zie [Printadvies](#printadvies)) |
-| GET | `/api/ai` | AI-advies beschikbaar? (`available`, `source`, `model`) |
-| PUT | `/api/ai/key` | `{"key": "sk-ant-…"}`; leeg = verwijderen |
-| POST | `/api/ai/advice` | vrije vraag aan Claude (409 zonder sleutel) |
 | PUT | `/api/shopping/{id}` | `{"manual": true}` / `{"ordered": true}` |
 | POST/DELETE | `/api/filaments/{id}/photo` | foto uploaden/verwijderen |
 | GET | `/photos/{bestand}` | foto |

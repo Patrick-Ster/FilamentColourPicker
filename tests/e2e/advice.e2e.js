@@ -1,6 +1,6 @@
 // Browsertest printadvies: toepassing kiezen, kleur meenemen (ook vanuit Kleur zoeken), printer wijzigen in
 // Instellingen, niet-geschikt-lijst, kiezen opent de kaart, telefoon (Meer → Printadvies) in het Engels,
-// AI-blok zonder sleutel.
+// zonder AI-onderdeel.
 const { chromium, devices } = require('playwright');
 const OUT = process.env.SHOTS_DIR || 'shots/';
 const B = process.env.BASE_URL || 'http://localhost:8090';
@@ -26,7 +26,7 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   await page.waitForSelector('#advice[open] .adv-chips');
   check('leeg: vraagt om een keuze', (await page.textContent('#advice .adv-result')).includes('Kies een toepassing'));
   check('printer standaard', (await page.textContent('#advice .adv-printer')).includes('zonder behuizing · nozzle tot 260 °C · bed tot 100 °C'));
-  check('zonder sleutel: uitleg over AI', (await page.textContent('#advice .adv-ai')).includes('API-sleutel'));
+  check('geen AI-onderdeel', !(await page.$('#advice .adv-ai')));
 
   // Buiten: PLA valt af, PETG/ASA/TPU blijven; ASA met waarschuwing zonder behuizing.
   await page.click('#advice .adv-chip:has-text("Buiten")');
@@ -103,34 +103,6 @@ const B = process.env.BASE_URL || 'http://localhost:8090';
   await page.click('#match [data-act="advice"]');
   await page.waitForSelector('#advice[open] .adv-color-body:not([hidden])');
   check('Kleur zoeken → printadvies met kleur', (await page.inputValue('#advice [name="hex"]')) === '#C62828');
-  await page.click('#advice [data-act="close"]');
-
-  // AI-blok met een nagebootste server (geen echte API-aanroep): vraag, antwoord, keuzes, foutmelding.
-  let asked = null;
-  await page.route('**/api/advice/options', async (route) => {
-    const r = await route.fetch(); const j = await r.json();
-    j.ai = { available: true, source: 'app', model: 'test' };
-    await route.fulfill({ response: r, json: j });
-  });
-  await page.route('**/api/ai/advice', async (route) => {
-    asked = route.request().postDataJSON();
-    if (asked.question.includes('fout')) return route.fulfill({ status: 503, json: { detail: 'Geen verbinding met de AI-dienst' } });
-    await route.fulfill({ json: { answer: 'Neem wit ASA: UV-bestendig en blijft koel.', model: 'test',
-      picks: [{ filament_id: 'F014', reason: 'Wit en UV-bestendig', name: 'Bambu ASA Wit', color_hex: '#FAFAFA', stock: 'ok', remaining: 100 }] } });
-  });
-  await page.click('#advice-btn');
-  await page.waitForSelector('#advice [name="question"]');
-  await page.fill('#advice [name="question"]', 'Plantenbak voor op het balkon');
-  await page.click('#advice .adv-ai [type="submit"]');
-  await page.waitForSelector('#advice .adv-answer');
-  check('AI: antwoord en keuze', (await page.textContent('#advice .adv-ai-out')).includes('Neem wit ASA') && await page.isVisible('#advice .adv-ai-out [data-pick="F014"]'));
-  check('AI: vraag met toepassing en taal', asked.purpose === 'buiten' && asked.lang === 'nl' && asked.question === 'Plantenbak voor op het balkon', JSON.stringify(asked));
-  await page.fill('#advice [name="question"]', 'geeft een fout');
-  await page.click('#advice .adv-ai [type="submit"]');
-  await page.waitForSelector('#advice .adv-ai-out .form-error');
-  check('AI: foutmelding', (await page.textContent('#advice .adv-ai-out')).includes('Geen verbinding met de AI-dienst'));
-  await page.screenshot({ path: OUT + 'advice-ai.png' });
-  await page.unroute('**/api/advice/options'); await page.unroute('**/api/ai/advice');
   await page.click('#advice [data-act="close"]');
 
   // Telefoon in het Engels.

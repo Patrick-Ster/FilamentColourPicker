@@ -803,20 +803,15 @@ class LocalApi(
             val prices = Shopping.purchases(db).mapNotNull { (fid, p) -> (p["last"] as Map<*, *>?)?.let { fid to (it["price_per_kg"] as Double) } }.toMap()
             return Triple(fils, prices, pref().printer)
         }
-        // AI-advies draait alleen op de server (sleutel en internet); de app zonder server heeft de vaste regels.
-        val aiStatus = { linkedMapOf<String, Any?>("available" to false, "source" to "none", "model" to null, "local" to true) }
         get("/api/advice/options") {
             json(linkedMapOf("purposes" to Advice.purposes(), "relations" to Advice.RELATIONS.map { (k, v) -> linkedMapOf("id" to k, "label" to v) },
-                "printer" to pref().printer, "ai" to aiStatus()))
+                "printer" to pref().printer))
         }
         post("/api/advice") { req ->
             val data = body(req, Advice.IN)
             val (fils, prices, printer) = adviceInputs()
             json(Advice.advise(fils, data, printer, prices))
         }
-        get("/api/ai") { json(aiStatus()) }
-        put("/api/ai/key") { throw ApiError(409, "AI-advies werkt alleen met de server, niet in de app zonder server") }
-        post("/api/ai/advice") { throw ApiError(409, "AI-advies werkt alleen met de server, niet in de app zonder server") }
 
         // ---------- kalibratie per nozzle ----------
         put("/api/filaments/{fid}/variants/{nozzle}") { req ->

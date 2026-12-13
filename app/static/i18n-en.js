@@ -437,24 +437,6 @@ export const EN = {
   "Niets uit je voorraad past.": "Nothing in your stock fits.",
   "En nog {n} andere met een lagere score.": "And {n} more with a lower score.", "Niet geschikt ({n})": "Not suitable ({n})",
   "past goed": "good fit", "redelijk": "fair", "matig": "poor", "Score {n} van 100": "Score {n} out of 100",
-  "Vraag het de AI": "Ask the AI", "Vraag advies": "Ask for advice", "kost enkele centen per vraag": "costs a few cents per question",
-  "Beschrijf de print in je eigen woorden. Claude kiest uit je voorraad, met je printer en de keuzes hierboven als achtergrond.":
-    "Describe the print in your own words. Claude picks from your stock, with your printer and the choices above as background.",
-  "bv. plantenbak voor op het balkon, moet passen bij grijze tegels": "e.g. planter for the balcony, should go with grey tiles",
-  "Even denken… (dit duurt meestal 10 tot 30 seconden)": "Thinking… (this usually takes 10 to 30 seconds)",
-  "Vrije vragen aan de AI werken alleen met de server; hier in de app zonder server krijg je het advies van de vaste regels hierboven.":
-    "Free questions to the AI only work with the server; here in the app without a server you get the rule-based advice above.",
-  "Vrije vragen (“plantenbak voor op het balkon”) beantwoordt de AI als je een API-sleutel invult bij Instellingen → AI-advies.":
-    "Free questions (“planter for the balcony”) are answered by the AI once you enter an API key under Settings → AI advice.",
-  "Geen API-sleutel ingesteld: vul die in bij Instellingen → AI-advies": "No API key set: enter one under Settings → AI advice",
-  "AI-advies werkt alleen met de server, niet in de app zonder server": "AI advice only works with the server, not in the app without a server",
-  "De API-sleutel wordt geweigerd (ongeldig of ingetrokken)": "The API key is rejected (invalid or revoked)",
-  "De API-sleutel heeft geen toegang tot dit model": "The API key has no access to this model",
-  "Te veel vragen of tegoed op; probeer het later opnieuw": "Too many questions or credit used up; try again later",
-  "De AI-dienst gaf een fout ({n})": "The AI service returned an error ({n})", "Geen verbinding met de AI-dienst": "No connection to the AI service",
-  "De AI wilde deze vraag niet beantwoorden": "The AI declined to answer this question",
-  "Het AI-antwoord was te lang en is afgebroken": "The AI answer was too long and was cut off", "Het AI-antwoord was onleesbaar": "The AI answer could not be read",
-  "Dat lijkt geen Anthropic API-sleutel (die begint met sk-ant-)": "That does not look like an Anthropic API key (it starts with sk-ant-)",
   // toepassingen
   "Buiten / in de zon": "Outdoors / in the sun", "Warm (auto, bij een motor of lamp)": "Hot (car, near a motor or lamp)",
   "Water / vaatwasser": "Water / dishwasher", "Contact met voedsel": "Food contact", "Flexibel / demping": "Flexible / damping",
@@ -526,17 +508,11 @@ export const EN = {
   "Lichtgrijs laat de details het best zien en is een goede ondergrond voor verf.": "Light grey shows detail best and is a good base for paint.",
   "Gebruik een kleine nozzle (0,2–0,25 mm) en lage laaghoogte voor de fijnste details.": "Use a small nozzle (0.2–0.25 mm) and a low layer height for the finest detail.",
   "Gebruik voor een testprint de goedkoopste spool of een restje dat toch op moet.": "For a test print, use the cheapest spool or a leftover that needs using up anyway.",
-  // instellingen: printer en AI
+  // instellingen: printer
   "Voor het printadvies: materialen die je printer niet haalt vallen af. De waarden staan in de specificaties van je printer (nozzle- en bedtemperatuur, behuizing).":
     "For print advice: materials your printer cannot handle are left out. The values are in your printer's specifications (nozzle and bed temperature, enclosure).",
   "bv. Anycubic Kobra 3": "e.g. Anycubic Kobra 3", "Max. nozzle": "Max. nozzle", "Max. bed": "Max. bed", "(°C)": "(°C)",
   "Gesloten behuizing (nodig voor ABS, ASA, PC en nylon zonder kromtrekken)": "Closed enclosure (needed for ABS, ASA, PC and nylon without warping)",
-  "AI-advies": "AI advice",
-  "Optioneel: vrije vragen in het printadvies (\"plantenbak voor op het balkon, past bij grijze tegels\") beantwoordt Claude van Anthropic met je voorraad en printer. Daarvoor is een eigen API-sleutel nodig (console.anthropic.com → API keys); een vraag kost enkele centen. De sleutel blijft op de server en gaat niet mee in back-ups of exports.":
-    "Optional: Claude by Anthropic answers free questions in print advice (\"planter for the balcony, goes with grey tiles\") using your stock and printer. This needs your own API key (console.anthropic.com → API keys); a question costs a few cents. The key stays on the server and is not included in backups or exports.",
-  "Sleutel ingesteld.": "Key set.", "Sleutel ingesteld via de omgevingsvariabele ANTHROPIC_API_KEY.": "Key set via the ANTHROPIC_API_KEY environment variable.",
-  "Nog geen sleutel ingesteld.": "No key set yet.", "Andere sleutel": "Different key", "API-sleutel": "API key", "Sleutel verwijderen": "Remove key",
-  "API-sleutel verwijderd": "API key removed", "Sleutel niet opgeslagen ({n})": "Key not saved ({n})",
   // ---- rondleiding ----
   "Welkom bij Filament-wiel": "Welcome to Filament wheel",
   "Een kleurenwiel van je filamentsamples, met voorraad, kalibratie en verbruik. In een minuut zie je waar alles zit.":

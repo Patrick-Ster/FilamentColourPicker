@@ -2979,3 +2979,30 @@ pytest 320, e2e 610 controles, Kotlin-pariteit 312 (alleen de 6 bekende verschil
 ### Next step
 Printerkoppeling (Bambu/Klipper/OctoPrint/Anycubic) zodat de printer en het verbruik automatisch bekend zijn; of de
 AI-vraag ook in de app zonder server via een eigen sleutel op het toestel.
+
+## Onderdeel 34 — AI-advies verwijderd (server 1.25.1, app 0.6.1)
+
+### The goal
+Het AI-deel van Printadvies er voorlopig uit halen (keuze van de gebruiker); het printadvies met vaste regels blijft.
+
+### Where things stand
+Verwijderd en getest: pytest 317, Kotlin-pariteit advies/instellingen 13, browsertests advies (23) en instellingen (13)
+groen. Terug te halen uit commit `7bb5b9a`.
+
+### Files involved
+`app/ai.py` (weg), `app/main.py`, `mobile/shared/.../api/LocalApi.kt`, `app/static/advice.js`, `settings.js`,
+`style.css`, `i18n-en.js`, `requirements.txt`, `requirements-dev.txt`, `tests/test_advice.py`, `tests/test_auth.py`,
+`tests/e2e/advice.e2e.js`, `README.md`, `CHANGELOG.md`, `app/__init__.py`, `mobile/app/build.gradle.kts`
+
+### What changed
+- Endpoints `/api/ai`, `/api/ai/key`, `/api/ai/advice` weg; `GET /api/advice/options` heeft geen `ai` meer.
+- AI-blok in het advies en het fieldset "AI-advies" in Instellingen weg, met de vertalingen en CSS.
+- Afhankelijkheid `anthropic` weg. `httpx2` blijft in de dev-afhankelijkheden: Starlette's testclient raadt die aan.
+
+### What failed + why
+- Zonder `anthropic` viel `httpx2` weg en gaf Starlette een deprecation-waarschuwing; pin teruggezet.
+- Browsertests twee keer op dezelfde database gedraaid gaf valse fouten (voorraad al gewijzigd); per test een verse database.
+
+### Next step
+Synchronisatie tussen de app op de telefoon (eigen database, offline) en de eigen server, zodat pc, tablet en telefoon
+dezelfde gegevens zien.

@@ -4,7 +4,7 @@ import { lang } from "./i18n.js";
 // Printadvies (topbalk ✨, telefoon Meer → Printadvies, Kleur zoeken → Printadvies): welk filament uit de
 // voorraad past bij een print. Kies een toepassing (buiten, warm, lamp …) en/of de kleur van iets anders
 // (kiezer, pipet, foto) met een relatie (zelfde, harmonie, complementair, contrast, neutraal).
-// Vaste regels: POST /api/advice. Met een API-sleutel op de server ook een vrije vraag: POST /api/ai/advice.
+// Vaste regels: POST /api/advice.
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const HEX = /^#?([0-9a-f]{6})$/i;
@@ -22,7 +22,7 @@ export class Advice {
     this.dialog.addEventListener("click", (e) => this.click(e));
     this.dialog.addEventListener("change", (e) => this.change(e));
     this.dialog.addEventListener("input", (e) => this.input(e));
-    this.dialog.addEventListener("submit", (e) => { e.preventDefault(); this.ask(); });
+    this.dialog.addEventListener("submit", (e) => e.preventDefault());
   }
 
   state() {
@@ -58,7 +58,6 @@ export class Advice {
   render() {
     const s = this.s, o = this.opts;
     const chip = (id, label) => `<label class="adv-chip"><input type="radio" name="purpose" value="${esc(id)}"${(s.purpose || "") === id ? " checked" : ""}><span>${esc(label)}</span></label>`;
-    const ai = o.ai || {};
     this.dialog.innerHTML = `
       <form class="editor advice" novalidate>
         <header class="editor-head">
@@ -94,17 +93,6 @@ export class Advice {
           <p class="adv-printer hint-text">${icon("printer")}<span>${this.printerText()}</span>
             ${this.onSettings ? `<button type="button" class="link-btn" data-act="settings">Wijzigen</button>` : ""}</p>
           <div class="adv-result" aria-live="polite"></div>
-          <section class="adv-ai">
-            <h3>${icon("sparkles")}Vraag het de AI</h3>
-            ${ai.available ? `
-              <p class="hint-text">Beschrijf de print in je eigen woorden. Claude kiest uit je voorraad, met je printer en de keuzes hierboven als achtergrond.</p>
-              <textarea name="question" rows="2" maxlength="1000" placeholder="bv. plantenbak voor op het balkon, moet passen bij grijze tegels"></textarea>
-              <div class="adv-ai-actions"><button type="submit" class="btn primary">${icon("sparkles")}Vraag advies</button><span class="hint-text">kost enkele centen per vraag</span></div>
-              <div class="adv-ai-out" aria-live="polite"></div>`
-            : `<p class="hint-text">${ai.local
-              ? "Vrije vragen aan de AI werken alleen met de server; hier in de app zonder server krijg je het advies van de vaste regels hierboven."
-              : "Vrije vragen (“plantenbak voor op het balkon”) beantwoordt de AI als je een API-sleutel invult bij Instellingen → AI-advies."}</p>`}
-          </section>
         </div>
         <footer class="editor-foot"><span class="spacer"></span><button type="button" class="btn" data-act="close">Sluiten</button></footer>
       </form>`;
@@ -225,32 +213,5 @@ export class Advice {
       </span>
       <span class="adv-fit fit-${esc(x.fit)}" title="Score ${x.score} van 100">${FIT[x.fit]}<small>${x.score}</small></span>
     </button></li>`;
-  }
-
-  async ask() {
-    const q = this.dialog.querySelector('[name="question"]');
-    const out = this.dialog.querySelector(".adv-ai-out");
-    const btn = this.dialog.querySelector('.adv-ai [type="submit"]');
-    if (!q || q.value.trim().length < 3) { q?.focus(); return; }
-    const body = this.body();
-    btn.disabled = true;
-    out.innerHTML = `<p class="hint-text">Even denken… (dit duurt meestal 10 tot 30 seconden)</p>`;
-    try {
-      const res = await fetch("/api/ai/advice", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q.value.trim(), purpose: body.purpose, color_hex: body.color_hex, relation: body.color_hex ? body.relation : null, grams: body.grams, lang: lang() === "en" ? "en" : "nl" }),
-      });
-      const r = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof r.detail === "string" ? r.detail : `fout ${res.status}`);
-      out.innerHTML = `<p class="adv-answer" data-no-i18n>${esc(r.answer)}</p>
-        ${r.picks.length ? `<ol class="adv-list">${r.picks.map((p) => `<li><button type="button" class="adv-item" data-pick="${esc(p.filament_id)}">
-          <span class="swatch" style="${this.swatch(p.filament_id, p.color_hex)}" aria-hidden="true"></span>
-          <span class="adv-text"><span class="adv-name"><span class="rid">${esc(p.filament_id)}</span> ${esc(p.name)}${p.remaining != null && (p.stock === "ok" || p.stock === "low") ? ` <small class="hint-text adv-left">nog ${grams(p.remaining)}</small>` : ""}</span>
-          <small data-no-i18n>${esc(p.reason)}</small></span></button></li>`).join("")}</ol>` : ""}`;
-    } catch (e) {
-      out.innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
-    } finally {
-      btn.disabled = false;
-    }
   }
 }

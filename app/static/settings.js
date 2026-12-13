@@ -25,7 +25,6 @@ export class SettingsView {
       else if (act === "bf-choose") window.FilamentAndroid?.chooseBackupFolder?.();
       else if (act === "bf-sync") { window.FilamentAndroid?.syncBackupFolder?.(); this.folderBusy = true; this.updateFolder(); }
       else if (act === "bf-clear") window.FilamentAndroid?.clearBackupFolder?.();
-      else if (act === "ai-remove") this.removeKey();
     });
     this.dialog.addEventListener("submit", (e) => { e.preventDefault(); this.save(); });
     // Android (telefoon-modus) meldt een gekozen map en elke kopieerronde.
@@ -67,7 +66,6 @@ export class SettingsView {
       const r = await fetch("/api/settings");
       if (!r.ok) throw new Error(r.statusText || `fout ${r.status}`);
       this.data = await r.json();
-      this.ai = await fetch("/api/ai").then((x) => (x.ok ? x.json() : null)).catch(() => null);
     } catch (e) {
       this.dialog.innerHTML = `<div class="editor"><div class="editor-body"><p class="form-error">Instellingen niet te laden: ${esc(e.message)}</p></div>
         <footer class="editor-foot"><button type="button" class="btn" data-act="close">Sluiten</button></footer></div>`;
@@ -140,16 +138,6 @@ export class SettingsView {
             <label class="check"><input type="checkbox" name="printer_enclosed"${v.printer?.enclosed ? " checked" : ""}> Gesloten behuizing (nodig voor ABS, ASA, PC en nylon zonder kromtrekken)</label>
             <p class="err" data-err="printer"></p>
           </fieldset>
-          ${this.ai && !this.ai.local ? `<fieldset>
-            <legend>AI-advies</legend>
-            <p class="hint-text">Optioneel: vrije vragen in het printadvies ("plantenbak voor op het balkon, past bij grijze tegels") beantwoordt Claude van Anthropic met je voorraad en printer. Daarvoor is een eigen API-sleutel nodig (console.anthropic.com → API keys); een vraag kost enkele centen. De sleutel blijft op de server en gaat niet mee in back-ups of exports.</p>
-            <p class="ai-state">${this.ai.source === "app" ? "Sleutel ingesteld." : this.ai.source === "env" ? "Sleutel ingesteld via de omgevingsvariabele ANTHROPIC_API_KEY." : "Nog geen sleutel ingesteld."}</p>
-            <div class="grid">
-              ${field("ai_key", this.ai.source === "app" ? "Andere sleutel" : "API-sleutel",
-                `<input name="ai_key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">`, "")}
-              ${this.ai.source === "app" ? `<div class="field"><span>&nbsp;</span><button type="button" class="btn ghost" data-act="ai-remove">${icon("trash-2")}Sleutel verwijderen</button></div>` : ""}
-            </div>
-          </fieldset>` : ""}
           <fieldset>
             <legend>QR-labels</legend>
             ${field("public_url", "Adres in de QR-code",
@@ -247,16 +235,6 @@ export class SettingsView {
     try {
       const data = await this.put(this.collect());
       if (!data) return;
-      const key = this.dialog.querySelector('[name="ai_key"]')?.value.trim();
-      if (key) {
-        const r = await fetch("/api/ai/key", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
-        if (!r.ok) {
-          const e = await r.json().catch(() => ({}));
-          const box = this.dialog.querySelector('[data-err="ai_key"]');
-          box.textContent = typeof e.detail === "string" ? e.detail : `Sleutel niet opgeslagen (${r.status})`;
-          return;
-        }
-      }
       const wanted = this.dialog.querySelector('[name="lang"]').value;
       if (wanted !== lang()) return setLang(wanted);
       this.dialog.close();
@@ -269,13 +247,6 @@ export class SettingsView {
     }
   }
 
-  async removeKey() {
-    const r = await fetch("/api/ai/key", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: null }) });
-    if (!r.ok) return this.toast(`Niet gelukt (${r.status})`);
-    this.ai = await r.json();
-    this.render();   // let op: niet-opgeslagen wijzigingen in het formulier gaan hierbij verloren
-    this.toast("API-sleutel verwijderd");
-  }
 
   async reset() {
     if (!confirm("Alle instellingen terugzetten naar de standaard?")) return;

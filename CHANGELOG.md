@@ -2,6 +2,11 @@
 
 De versie staat rechtsonder in de app (met het bouwtijdstip van de image) en in `/healthz`.
 
+## 1.25.1 — 2026-12-13
+- **AI-advies verwijderd** (vrije vraag aan Claude, sleutel in Instellingen, `/api/ai*`, afhankelijkheid
+  `anthropic`). Het printadvies met vaste regels blijft. Een eerder opgeslagen `DATA_DIR/ai-key` wordt niet
+  meer gebruikt en mag weg. App 0.6.1.
+
 ## 1.25.0 — 2026-12-13
 - **Printadvies** (knop *Advies* in de kopbalk, Meer → Printadvies, of vanuit Kleur zoeken): welk
   filament uit je voorraad past bij je print. Kies een toepassing (buiten, warm, water, voedsel,

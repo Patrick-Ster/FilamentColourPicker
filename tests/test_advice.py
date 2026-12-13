@@ -1,10 +1,6 @@
-import json
-
 import pytest
 
-from .conftest import KOTLIN_URL, make
-
-python_only = pytest.mark.skipif(bool(KOTLIN_URL), reason="AI-sleutel en -vraag bestaan alleen op de server")
+from .conftest import make
 
 
 def stock(client, fid, grams=800, **kw):
@@ -40,7 +36,6 @@ def test_options(client):
     assert [p["id"] for p in r["purposes"]][:3] == ["buiten", "warm", "water"]
     assert {x["id"] for x in r["relations"]} == {"zelfde", "harmonie", "complementair", "contrast", "neutraal"}
     assert r["printer"] == {"name": None, "enclosed": False, "max_nozzle": 260, "max_bed": 100}
-    assert r["ai"]["available"] is False
 
 
 def test_outdoor_excludes_pla_and_warns_without_enclosure(client, shelf):
@@ -117,71 +112,3 @@ def test_grams_stock_and_validation(client, shelf):
     assert "niet op voorraad" in x["warnings"]
     for bad in ({"purpose": "maan"}, {"color_hex": "blauw"}, {"relation": "x", "color_hex": "#ffffff"}, {"limit": 0}, {"foo": 1}):
         assert client.post("/api/advice", json=bad).status_code == 422, bad
-
-
-def test_ai_without_key(client, shelf):
-    r = client.post("/api/ai/advice", json={"question": "Wat past bij mijn blauwe bureau?"})
-    assert r.status_code == 409
-
-
-@python_only
-def test_ai_key_storage(client, settings, shelf):
-    assert client.put("/api/ai/key", json={"key": "geheim"}).status_code == 422
-    r = client.put("/api/ai/key", json={"key": "sk-ant-test-123"})
-    assert r.json() == {"available": True, "source": "app", "model": r.json()["model"]}
-    path = settings.data_dir / "ai-key"
-    assert path.read_text() == "sk-ant-test-123" and oct(path.stat().st_mode & 0o777) == "0o600"
-    assert "sk-ant" not in json.dumps(client.get("/api/settings").json())
-    assert "sk-ant" not in client.get("/api/export?format=json").text
-    assert client.put("/api/ai/key", json={"key": ""}).json()["available"] is False
-    assert not path.exists()
-
-
-@python_only
-def test_ai_advice_filters_unknown_ids(client, settings, shelf, monkeypatch):
-    import anthropic
-
-    from app import ai
-
-    sent = {}
-
-    class Block:
-        type = "text"
-        text = json.dumps({"answer": "Neem ASA.", "picks": [
-            {"filament_id": shelf["asa"], "reason": "UV-bestendig"},
-            {"filament_id": "F999", "reason": "bestaat niet"},
-            {"filament_id": shelf["asa"], "reason": "dubbel"},
-        ]})
-
-    class Resp:
-        stop_reason = "end_turn"
-        content = [Block()]
-        model = "claude-opus-5-5"
-
-    class Fake:
-        def __init__(self, **kw):
-            sent["client"] = kw
-            self.beta = self
-            self.messages = self
-
-        def create(self, **kw):
-            sent["req"] = kw
-            return Resp()
-
-    monkeypatch.setattr(anthropic, "Anthropic", Fake)
-    ai.save_key(settings.data_dir, "sk-ant-test-123")
-    r = client.post("/api/ai/advice", json={"question": "Een plantenbak voor op het balkon", "purpose": "buiten", "lang": "en"})
-    assert r.status_code == 200, r.text
-    out = r.json()
-    assert out["answer"] == "Neem ASA."
-    assert [p["filament_id"] for p in out["picks"]] == [shelf["asa"]]
-    assert out["picks"][0]["name"] == "eSun ASA Grijs" and out["picks"][0]["stock"] == "ok"
-    req = sent["req"]
-    assert sent["client"]["api_key"] == "sk-ant-test-123"
-    assert req["model"] == ai.MODEL and req["fallbacks"] == "default"
-    assert req["output_config"]["format"]["type"] == "json_schema"
-    body = req["messages"][0]["content"]
-    assert "English" in body and "plantenbak" in body and shelf["asa"] in body
-    # weigering
-    Resp.stop_reason = "refusal"
-    assert client.post("/api/ai/advice", json={"question": "Een plantenbak"}).status_code == 502
